@@ -1,16 +1,19 @@
 // 发布浏览器半：旧「管理 API」原件原样嵌进左窗「媒体 API」页签，只换挂载点与同源路径；旧文件不改。
-// 「Agent 选择」页（子代理页.js／.css）和「软件」页（软件页.js／.css）是这个包自己的，原样嵌在媒体页后面。
-import { readFile, writeFile } from 'node:fs/promises'
+// 「软件」页（软件页.js／.css）是这个包自己的，原样嵌在媒体页后面。11-22：「Agent 选择」页撤了；11-25 用户要回来（「把 1.18 版本的外置节点的页，开关，整个这一页的设计都加回来」），子代理页.js／.css 从 1.1.8 原样拷回。
+import { readFile, writeFile as 写文件 } from 'node:fs/promises'
+// 内容没变就不写（11-28）：dsh 看 client.js 的修改时间、大小判断要不要把插件就地换新，白写一次 Blueprint 界面就从头来一次。
+const writeFile = async (url, text) => { if (await readFile(url, 'utf8').catch(() => null) === String(text)) return; await 写文件(url, text) }
 import { 界面语言段 } from '../../../viewer/界面语言生成.mjs'
 const root = new URL('../../../', import.meta.url)
 const read = path => readFile(new URL(path, root), 'utf8')
 const own = name => readFile(new URL(name, import.meta.url), 'utf8')
-const [connections, css, studio, page, agents, agentsCss, software, softwareCss] = await Promise.all([
+const [connections, css, studio, page, software, softwareCss, skills, skillsCss, scenarios, masters, mastersCss, agents, agentsCss, apiCss] = await Promise.all([
   read('viewer/connections.js'), read('viewer/connections.css'), read('viewer/studio.html'),
-  own('./媒体页.js'), own('./子代理页.js'), own('./子代理页.css'), own('./软件页.js'), own('./软件页.css'),
+  own('./媒体页.js'), own('./软件页.js'), own('./软件页.css'), own('./技能页.js'), own('./技能页.css'), own('./技能情境.js'),
+  own('./大师页.js'), own('./大师页.css'), own('./子代理页.js'), own('./子代理页.css'), own('./API页.css'),
 ])
-const marker = '//#旧连接界面原件', agentsMarker = '//#子代理页', softwareMarker = '//#软件页'
-for (const seam of [marker, agentsMarker, softwareMarker]) if (page.indexOf(seam) < 0 || page.indexOf(seam) !== page.lastIndexOf(seam)) throw new Error(`媒体页接缝不合：${seam}`)
+const marker = '//#旧连接界面原件', softwareMarker = '//#软件页', skillsMarker = '//#技能页', scenariosMarker = '//#技能情境', mastersMarker = '//#大师页', agentsMarker = '//#子代理页'
+for (const seam of [marker, softwareMarker, skillsMarker, scenariosMarker, mastersMarker, agentsMarker]) if (page.indexOf(seam) < 0 || page.indexOf(seam) !== page.lastIndexOf(seam)) throw new Error(`媒体页接缝不合：${seam}`)
 // 媒体页.js 的适配建立在旧文件这几处写法上；变了就拒绝生成，别让页签悄悄失灵。
 for (const seam of [
   "document.createElement('dialog')", 'document.body.append(dialog)', "const $ = id => document.getElementById(id)",
@@ -30,26 +33,33 @@ for (const [from, to] of [
 }
 const tokens = studio.match(/:root\{([\s\S]*?)\n\}/)?.[1]
 if (!tokens) throw new Error('studio 白板令牌形状不合')
-// 旧样式整份收进 .bpm；后面几条只管页签里的摆放：顶上一条插件标注，弹窗改成填满左窗的页内块、直角、页头只留「添加连接」。
+// 旧样式整份收进 .bpm；后面几条只管页签里的摆放（11-24 照 Skill 页）：旧界面只当编辑器，页头和侧栏藏起来，表单摊在展开的那一行里、直角。
 const style = `@scope (.bpm) { :scope {${tokens}} ${css} }
-.bpm-page{flex:1;min-height:0;display:flex;flex-direction:column;background:#fff}
-.bpm-note{margin:0;padding:12px 16px;border-bottom:1px solid #e6e6e6;font:12px/1.6 system-ui,-apple-system,sans-serif;color:#626262}
-.bpm-note strong{display:block;color:#171717;font-weight:600}
-.bpm{container:bpm/inline-size;min-width:0;flex:1;min-height:0;display:flex;flex-direction:column}
-.bpm .bpm-root{flex:1;min-height:0;display:flex;flex-direction:column}
-.bpm #api-dialog{position:relative;inset:auto;margin:0;width:100%;max-width:none;height:auto;flex:1;min-height:0;border:0;box-shadow:none;z-index:auto}
-.bpm #api-dialog[open]{display:flex;flex-direction:column}
-.bpm .api-shell{flex:1;min-height:0;height:auto}
+.bpm{container:bpm/inline-size;min-width:0;width:100%}
+.bpm #api-dialog{position:relative;inset:auto;margin:0;width:100%;max-width:none;height:auto;border:0;box-shadow:none;z-index:auto;background:transparent}
+.bpm #api-dialog[open]{display:block}
+.bpm .api-shell{height:auto}
+.bpm :is(.api-header,.api-sidebar){display:none}
+.bpm .api-workspace{display:block}
+.bpm .api-main{overflow:visible}
+.bpm .api-content{overflow:visible;padding:6px 0 0}
+.bpm .api-footer{padding:10px 0 2px;border-top-color:var(--bp-line);background:none}
+.bpm #api-dialog button{height:auto;line-height:1.3}
 .bpm #api-dialog :is(button,input,select,textarea,.api-connection-card,.api-key-wrap,.api-model){border-radius:0}
-.bpm #api-dialog :is(.api-heading,.api-close){display:none}
-.bpm .api-header{justify-content:flex-end;padding:12px 16px}
-.bpm :is(optgroup[label="对话模型"],optgroup[label="Chat models"]){display:none}
-@container bpm (max-width:640px){.bpm .api-workspace{grid-template-columns:170px minmax(0,1fr)}.bpm .api-content{padding:18px 16px}.bpm .api-grid,.bpm .api-preset-grid,.bpm .api-model-options{grid-template-columns:1fr;gap:0}.bpm .api-preset{margin-bottom:8px}}
+.bpm-adding .api-welcome{padding:0}
+.bpm-adding :is(.api-welcome-mark,.api-welcome h3,.api-welcome p){display:none}
+.bpm-adding .api-footer [data-action=refresh]{display:none}
+.bp-sk-add.bpm-add{margin:10px 14px;justify-items:stretch}
+.bpm-detail{padding:4px 14px 12px}
+@container bpm (max-width:640px){.bpm .api-grid,.bpm .api-preset-grid,.bpm .api-model-options{grid-template-columns:1fr;gap:0}.bpm .api-preset{margin-bottom:8px}}
 ${agentsCss}
-${softwareCss}`
+${softwareCss}
+${skillsCss}
+${mastersCss}
+${apiCss}`
 const install = `\n{ const tag = document.getElementById("blueprint-media/media.css") ?? document.createElement("style"); tag.id = "blueprint-media/media.css"; tag.textContent = ${JSON.stringify(style)}; if (!tag.isConnected) document.head.appendChild(tag); }\n`
 const language = await 界面语言段()
 const languageMarker = '    /*@界面语言*/'
 if (page.indexOf(languageMarker) < 0 || page.indexOf(languageMarker) !== page.lastIndexOf(languageMarker)) throw new Error('媒体页接缝不合：界面语言')
-await writeFile(new URL('./client.js', import.meta.url), page.replace(languageMarker, () => language).replace(marker, () => media).replace(agentsMarker, () => agents.trimEnd()).replace(softwareMarker, () => software.trimEnd()) + install)
-console.log('生成 @blueprint/media/client.js（viewer/connections 原件＋Agent 选择页＋软件页）')
+await writeFile(new URL('./client.js', import.meta.url), page.replace(languageMarker, () => language).replace(marker, () => media).replace(softwareMarker, () => software.trimEnd()).replace(scenariosMarker, () => scenarios.trimEnd()).replace(skillsMarker, () => skills.trimEnd()).replace(mastersMarker, () => masters.trimEnd()).replace(agentsMarker, () => agents.trimEnd()) + install)
+console.log('生成 @blueprint/media/client.js（viewer/connections 原件＋Agent 选择页＋软件页＋Skill 页＋大师页）')

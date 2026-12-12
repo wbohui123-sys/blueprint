@@ -1,10 +1,10 @@
-// 首页、新项目页与原生设置共用后端设置；浏览器不保存第二份目录偏好。
+// 新项目建在哪、原生设置共用后端设置；浏览器不保存第二份目录偏好。顶栏「打开文件夹」也用这里的选文件夹（11-22）。
 let blueprint共享项目存储 = null;
-function 输入项目保存位置(value) {
+function 输入项目保存位置(value, { 标题 = 译('更改项目保存位置'), 说明 = 译('用于之后新建的项目，已有项目保留在原位置。') } = {}) {
     return new Promise(resolve => {
         const dialog = document.createElement('dialog'); dialog.className = 'bp-storage-dialog';
         const form = document.createElement('form'), heading = document.createElement('h2'), hint = document.createElement('p');
-        heading.textContent = 译('更改项目保存位置'); hint.textContent = 译('用于之后新建的项目，已有项目保留在原位置。');
+        heading.textContent = 标题; hint.textContent = 说明;
         const input = document.createElement('input'); input.type = 'text'; input.value = value; input.required = true;
         input.setAttribute('aria-label', 译('文件夹完整路径')); input.spellcheck = false;
         const actions = document.createElement('div'); actions.className = 'bp-storage-actions';
@@ -42,15 +42,21 @@ function createBlueprintProjectStorage(ctx) {
             error => { if (!disposed) update({ phase: 'error', error: error.message }); throw error; }).finally(() => { loading = null; });
         return loading;
     };
+    async function 选文件夹(current, authorize, 文字) {
+        const desktop = window.blueprintDesktop;
+        if (authorize && desktop?.authorizeProjectDirectory) return desktop.authorizeProjectDirectory(current);
+        if (desktop?.chooseProjectDirectory) return desktop.chooseProjectDirectory(current);
+        // 网页版：dsh 自带的选目录（服务开在本机时）在这台电脑上弹系统的选文件夹窗口；用不了才退回输入路径。
+        const workspace = ctx.get?.('uiWorkspace');
+        if (workspace?.pickDirectory) { try { return await workspace.pickDirectory(); } catch {} }
+        return 输入项目保存位置(current, 文字);
+    }
     async function choose({ authorize = false } = {}) {
         if (state.getSnapshot().busy) return;
         update({ busy: true, error: '' });
         try {
             const value = await refresh();
-            const desktop = window.blueprintDesktop;
-            const picker = (authorize || value.access?.ok === false) && desktop?.authorizeProjectDirectory
-                ? desktop.authorizeProjectDirectory : desktop?.chooseProjectDirectory;
-            const path = picker ? await picker(value.defaultRoot) : await 输入项目保存位置(value.defaultRoot);
+            const path = await 选文件夹(value.defaultRoot, authorize || value.access?.ok === false);
             if (path === null) return;
             const next = await request({ path, revision: value.revision });
             update({ phase: 'ready', value: next, error: '' });
@@ -88,6 +94,11 @@ function createBlueprintProjectStorage(ctx) {
         return () => { off(); language(); line.remove(); error.remove(); };
     }
     const api = { state, refresh, choose, openFolder, mount,
+        /** 顶栏「打开文件夹」：选一个已有的文件夹（取消回 null），拿它当项目。 */
+        async 选一个文件夹() {
+            const value = await refresh().catch(() => null);
+            return 选文件夹(value?.defaultRoot || '', false, { 标题: 译('打开文件夹'), 说明: 译('选一个已有的文件夹，节点就在这个文件夹里干活。里面原来的文件不动。') });
+        },
         async ready() {
             if (state.getSnapshot().busy) throw new Error(译('保存位置正在更改，请稍后再创建'));
             const previous = state.getSnapshot().value, latest = await refresh();

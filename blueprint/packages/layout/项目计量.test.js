@@ -6,7 +6,7 @@ const source = readFileSync(new URL('../../../viewer/界面语言.js', import.me
 function render(props) {
   const context = { Intl, performance: { now: () => 1000 },
     react: { useState: initial => [initial, () => {}], useRef: initial => ({ current: initial }), useEffect() {} },
-    h: (tag, props, ...children) => ({ tag, props, children }) };
+    h: (tag, props, ...children) => ({ tag, props, children }), BlueprintToolbarQuotas: 'BlueprintToolbarQuotas' };
   vm.runInNewContext(source + '\nthis.render = BlueprintProjectMetrics;', context);
   return context.render(props);
 }
@@ -15,9 +15,10 @@ test('首页、项目未恢复与图纸未读取时，统计不访问空数据�
 });
 test('进入项目但计量未回来时呈现未知值，不能显示上个项目的用量', () => {
   const result = render({ active: true, project: { root: 'current', path: '/current' }, data: { tree: { project: 'previous', event_count: 10 } }, read() {} });
-  assert.equal(result.tag, 'details');
+  assert.equal(result.tag, 'div', '只是一行数，点不开（11-27）');
   assert.match(JSON.stringify(result), /—/);
-  assert.match(JSON.stringify(result), /bp-token-unit/);
+  assert.doesNotMatch(JSON.stringify(result), /\["总用量"\]/, '总用量那一格撤了（11-28），停在「运行」上看');
+  assert.match(JSON.stringify(result), /一共用了 — token/);
   assert.doesNotMatch(JSON.stringify(result), /NaN|Infinity/);
 });
 
@@ -47,7 +48,7 @@ function mountedMetrics(initialProps) {
         effects.push(() => { slots[index].cleanup?.(); slots[index].cleanup = effect(); });
       },
     },
-    h: (tag, props, ...children) => ({ tag, props, children }),
+    h: (tag, props, ...children) => ({ tag, props, children }), BlueprintToolbarQuotas: 'BlueprintToolbarQuotas',
   };
   vm.runInNewContext(source + '\nthis.render = BlueprintProjectMetrics;', context);
   const render = () => {
@@ -163,5 +164,37 @@ test('重复的运行快照不重置计时起点，顶栏时间不会倒退', as
   await mounted.advance(2000); assert.match(mounted.text(), /00:01:07/);
   await mounted.update({ ...props, data: { clock: { ...clock } } });
   await mounted.advance(1000); assert.match(mounted.text(), /00:01:08/);
+  mounted.dispose();
+});
+
+test('顶栏 DeepSeek 后面接着放 Codex／Claude Code 的额度（11-27），带着项目文件夹', () => {
+  const tree = render({ project: { root: 's1', path: '/p' }, data: null, read: async () => ({}), active: true });
+  const 找 = n => n && typeof n === 'object' ? (n.tag === 'BlueprintToolbarQuotas' ? n : [].concat(n.children || []).map(找).find(Boolean)) : null;
+  assert.equal(找(tree)?.props.root, '/p');
+});
+
+// 11-28：DeepSeek 余额并进「DeepSeek」那一格；官方没登录（后台回 null）不画，没花 DeepSeek 也照样有余额那一格。
+test('DeepSeek 余额：有就接在那一格里，赠金只在停上去的字里；没登录不画', () => {
+  const 用 = 余额 => { const context = { Intl, performance: { now: () => 1000 },
+      react: { useState: initial => [initial, () => {}], useRef: initial => ({ current: initial }), useEffect() {} },
+      h: (tag, props, ...children) => ({ tag, props, children }), BlueprintToolbarQuotas: 'BlueprintToolbarQuotas' };
+    vm.runInNewContext(source + '\nuseDeepSeek余额 = () => 余额值;\nthis.render = BlueprintProjectMetrics;', Object.assign(context, { 余额值: 余额 }));
+    return JSON.stringify(context.render({ active: true, project: { root: 'r', path: '/p' }, data: null, read() {} })); };
+  const 有 = 用({ 充值: [{ 币: 'CNY', 数: 86.321 }], 赠金: [{ 币: 'CNY', 数: 10 }] });
+  assert.match(有, /余额 ¥86\.32/);
+  assert.match(有, /赠金余额 ¥10\.00/);
+  assert.match(有, /"DeepSeek"/, '没花 DeepSeek 时也有这一格');
+  assert.match(用({ 失败: true }), /余额 —/);
+  assert.doesNotMatch(用(null), /余额|"DeepSeek"/);
+});
+
+// 11-28 用户：「好像开外置节点的时候不记录运行时间」——节点全是 Codex、Claude Code 的项目没有会话，按文件夹问。
+test('项目里没有会话（全是外置节点）：按文件夹问统计，运行时间照样出来', async () => {
+  const 问们 = [];
+  const read = async (endpoint, params) => { 问们.push(params); return { ...metricFixture(0), 工作时间: { project: '/ext', known: true, running: false, workedMs: 3723000, asOf: 1, sequence: 1 } }; };
+  const mounted = mountedMetrics({ active: true, project: { root: '', sessionIds: [], path: '/ext' }, data: null, read });
+  await mounted.flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(问们[0])), { 项目: '/ext', 要: '项目统计' });
+  assert.match(mounted.text(), /01:02:03/);
   mounted.dispose();
 });

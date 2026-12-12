@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { 接问答链, 创建恢复送答 } from './src/问答链.js';
-import { 写问答, 扫问答, 验人工回答 } from '../roster/src/问答.js';
+import { 写问答, 扫问答, 验人工回答 } from './src/借来的/问答.js';
 import { 创建问题投影 } from '../canvas/问题投影.js';
 import { 创建恢复问题 } from '../layout/问题恢复.js';
 
@@ -22,7 +22,7 @@ test('真实问答落盘后停机，冷启动重建审核和问题；跨项目�
             let handler;
             const root = join(projects, i ? '第二项目' : '第一项目'), session = i ? '第二会话' : '第一会话';
             接问答链({ on: (_event, fn) => { handler = fn; } }, 'user-questions/request', 'question', {
-                自动回答: async () => null, 我是谁: async () => ({ 号: '0' }), 写问答, 持久问题: records,
+                我是谁: async () => ({ 号: '0' }), 写问答, 持久问题: records,
                 pending, 答复口: mouths, send: frame => frames.push(frame), 送恢复回答: async () => {},
             });
             const controller = new AbortController(); controllers.push(controller);
@@ -42,6 +42,7 @@ test('真实问答落盘后停机，冷启动重建审核和问题；跨项目�
         const originalId = cold.find(record => record.frame.session === '第一会话').frame.rpcId;
         const plan = source.getSnapshot().get(originalId);
         assert.deepEqual(plan.questions, questions[0]);
+        // 问题照原样送到界面，选项也在（11-10 放开，流 116）。
         assert.deepEqual(cold.find(record => record.frame.session === '第二会话').frame.questions, questions[1]);
         const deliveries = [];
         const deliver = 创建恢复送答({ target: record => record.frame.session, resume: async session => deliveries.push(['resume', session]),

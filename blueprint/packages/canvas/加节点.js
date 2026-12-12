@@ -1,0 +1,480 @@
+// 加一个节点（自由蓝图设计稿第五节；工单段一 E4）：点加号——空图中间那个、根那一排旁边那个、卡上的 ➕——右边弹出一块面板（不是浮层）。
+// 先选左边一张（11-30 起 dsh、Codex、Claude Code，见 类型选项们）；dsh 里再挑通用、spark、plan 或一位专家；「＋ 新建大师」就地写一位；
+// 再写名字、一句话描述（卡上那一行）、几句关键信息（写进这个节点自己的文件）。建好不开工：你点开始、或直接对它说话，它才动。
+// POST `{动作:'加节点', 上一层, 类型, 名字, 描述, 关键信息, 大师?}`（接口 2.5）。
+// 模板不在这里（11-23 用户：「模板不是在新建节点这里面的，而是一个单独的启动路径」）：在主页左边一列（首页.js），存成模板在顶栏蓝图名下拉里。
+// 11-14 到 11-21 的"加号往右长出来的小框、只填名字、先灰着等上一级定章程"那一版搬进了 `回收站/驾驶舱-2026-11-22/`。
+import { 译 } from '../../../viewer/界面语言.js';
+import { 类型字 } from './台树.js';
+
+/**
+ * 左边几张（11-24 用户定的工作流：「用户不知道我要的东西应该是什么样……开 spark」「用户知道要什么，需要系统实现……开 plan」
+ * 「用户知道要什么，想要直接做……开执行节点（run）」）。按你自己心里有几成数分：spark 想清楚要什么、plan 想清楚怎么做、worker 直接做。
+ * spark、plan 是系统自带的两张专家卡，不放进专家目录。
+ * 11-27 用户：「通用变成专家目录中一种特殊的专家」「通用不在左边，他是 worker 里面的最一般的默认选项」「外置节点不在这里显示，如果点开 codex/Claudecode
+ * 其中一个，左边列表就变成四张卡，如果都打开，就变成五张卡」「主悬浮界面 agent 选择 tab 里面的开关」——worker 里不再分通用／专家／外置三格：
+ * 打开先是列表（最上面是通用、标着默认），挑一种才填名字，「换一个」回到列表；Codex、Claude Code 各是左边单独的一张，「Agent 选择」里开启且就绪才有（`外部可选`）。
+ * 改一个已经是 Codex／Claude Code 的节点（换类型、改方案里的一项）时，开关关着也给它那张，好看得到它现在是什么。
+ * `名` 是卡顶标签，`题` 是卡上名字那一行。11-24 起的「通用、专家、外置」三格、11-23 那版四格、原来的「总管节点」都撤了。
+ * 11-30 起 spark、plan 不再各占左边一张，自定义节点那张改叫 dsh（见下面）。
+ */
+export function 类型选项们(选项 = null, 现在的 = null) {
+  const 外置 = ['codex', 'claude-code'].filter(k => 外部可选(选项, k) || 现在的 === k);
+  return [
+    // 11-30 用户：「dsh，codex，Claude code并列，然后 dsh 点开之后就是图二的界面，然后 spark 和 plan 都是一种系统内置节点类型」——
+    // 左边只剩 dsh（键照旧是 run）和两家外置；spark、plan 挪进 dsh 的列表，排在通用后面、标「系统自带」。
+    { 键: 'run', 名: 'dsh', 题: 'DeepSeek Harness', 说: 译('在这里跑：默认通用，也能挑 spark、plan 或一个自定义节点。'), 能: true },
+    ...外置.map(k => ({ 键: k, 名: 类型字[k], 题: 类型字[k], 说: k === 'codex' ? 译('交给 Codex 做：在它自己的程序里跑，用你的 ChatGPT 账号。') : 译('交给 Claude Code 做：在它自己的程序里跑，用你的 Claude 账号。'), 能: true })),
+  ];
+}
+/** 系统自带的两种（11-24 用户定的工作流：不知道要什么开 spark、知道要什么要分工开 plan）：在 dsh 列表里通用后面，不进专家目录、不带星。 */
+export const 单列大师 = ['spark', 'plan'];
+export const 内置们 = () => [
+  { 名: 'spark', 题: 'spark' + 译('（想清楚）'), 说: 译('还说不清要什么时开它：不动手，陪你想清楚，写成一份设计文件。') },
+  { 名: 'plan', 题: 'plan' + 译('（计划清楚）'), 说: 译('知道要什么、要分工时开它：一起排出顺序和结构，写成执行方案。') },
+];
+/** 一个节点在左边哪一张：Codex、Claude Code 各是自己那张，别的（通用、spark、plan、专家）都在 dsh（键 run）。 */
+export const 落在哪张 = 类型 => 类型 === 'codex' || 类型 === 'claude-code' ? 类型 : 'run';
+
+/* 大师星标（11-23 用户：「这个地方可以星标一个专家，星标的就排在上面，plan 默认带星标」）：大师所有项目共用，星标也记在这台电脑上、不分项目；
+   只记你动过的（`{ 名: true|false }`），没动过的照默认——plan 默认带星。存不进照样能点，只是下次打开不记得。 */
+// 和左窗「大师」页签的收藏是同一份（11-23 起都记在 `blueprint.masterStars`，一列名字）；早先面板自己那份（`blueprint.masters.star`）读进来并上。
+const 星键 = 'blueprint.masterStars', 旧星键 = 'blueprint.masters.star';
+export const 读星 = () => {
+  const 星 = {};
+  try { const 旧 = JSON.parse(localStorage.getItem(旧星键) || '{}'); for (const [名, 亮] of Object.entries(旧 || {})) if (亮 === true) 星[名] = true; } catch {}
+  try { const 们 = JSON.parse(localStorage.getItem(星键) || '[]'); if (Array.isArray(们)) for (const 名 of 们) 星[String(名)] = true; } catch {}
+  return 星;
+};
+const 记星 = 星 => { try { localStorage.setItem(星键, JSON.stringify(Object.keys(星).filter(名 => 星[名] === true))); localStorage.removeItem(旧星键); } catch {} };
+/** 这一位带不带星：你动过就照你的，没动过都不带（plan 11-24 起不在专家目录里了，原来它默认带星）。 */
+export const 有星 = (星, 名) => typeof 星?.[名] === 'boolean' ? 星[名] : false;
+
+/** 大师列表：带星的排最上面；同样带星（或同样不带）的，系统自带的（接口里 `系统: true`）在前，其余照原来的先后。 */
+export const 排大师 = (们, 星 = {}) => [...(们 || [])].map((x, i) => [x, i])
+  .sort(([a, i], [b, j]) => Number(有星(星, b.名)) - Number(有星(星, a.名)) || Number(!!b.系统) - Number(!!a.系统) || i - j).map(([x]) => x);
+
+/** 面板标题：加在谁后面，还是最上面一排新开一个；方案里的（段二）是改一项、往方案里加一项。 */
+export const 加在哪 = (上一层, 名字, 方案 = null) => 方案?.键 != null ? 译('改方案里的「{name}」', { name: 方案.名字 || 方案.键 })
+  : 方案 ? 译('往方案里加一个') + (名字 ? ' · ' + 译('接在「{name}」后面', { name: 名字 }) : '')
+  : 上一层 == null ? 译('新开一个节点') : 译('接在「{name}」后面', { name: 名字 || 上一层 });
+
+/** 面板顶上一行：粗的是在做什么（新开、改方案、往方案里加），后面灰的是放在哪（最上面一排、接在谁后面）。 */
+export const 面板题 = (上一层, 名字, 方案 = null) => ({
+  题: 方案?.键 != null ? 译('改方案里的「{name}」', { name: 方案.名字 || 方案.键 }) : 方案 ? 译('往方案里加一个') : 译('新开一个节点'),
+  位: 方案?.键 != null ? '' : 上一层 == null ? 译('最上面一排') : 译('接在「{name}」后面', { name: 名字 || 上一层 }),
+});
+
+/**
+ * 建好以后它会是几号（11-23 用户：「写常规和专家的那个地方，写上这个节点建成之后的编号」）：后台给的 `下一个编号`（它记着删掉的最大号，和内核建节点同一套算法）
+ * 和图上现有最大号加一，取大的；没给就只看图上。灰的（方案里的）不算。
+ */
+export function 预计编号(nodes = [], 后台 = '') {
+  const 号们 = nodes.filter(n => n && !n.灰).map(n => Number(String(n.号 ?? n.node_id ?? '').replace(/^N/, ''))).filter(Number.isInteger);
+  // 第一个节点是 N0（11-26 用户）：图上一个都没有就是 0。后台给的 N0 也认（原来只认大于 0 的，空白图上显示成 N1，11-30 用户：「这个界面应该是 n0，为什么显示 n1」）。
+  const 图上 = 号们.length ? Math.max(...号们) + 1 : 0, 后 = String(后台 || '').trim() ? Number(String(后台).replace(/^N/, '')) : NaN;
+  // 后台的号是面板打开时取的；开着期间别处又建了节点（比如方案确认了），图上的号更新就用图上的。
+  return 'N' + (Number.isInteger(后) && 后 >= 0 ? Math.max(后, 图上) : 图上);
+}
+
+/** 卡上那一行描述：不再让你另写（11-22 晚用户：「去掉可自己编写节点类型描述的部分」），取关键信息的第一行，长了截到 25 字（11-26：卡上写满两行，和 propose_nodes 的简介上限一样）。 */
+export const 描述Of = 关键信息 => [...(String(关键信息 || '').split('\n').map(行 => 行.trim()).find(Boolean) || '')].slice(0, 25).join('');
+
+/** 交出去的那一份；缺东西 → { 错 }。外部的两种带上选的模型和思考程度（`外部模型`）。方案里的一项（`描述` 直接给）照旧带描述。 */
+/** 交出去的那一份；`继承上下文`（只对接在某个节点后面的有用）：新节点开工时带上那个节点的对话（11-23 用户：「新建下级节点的时候右上角有一个开关，继承 context」）。 */
+/** `模型`（12-04）：dsh 节点（通用、专家）自己的模型 `{ provider, model, reasoningEffort? }`；不给＝跟项目。 */
+export function 加节点要(上一层, { 类型, 大师, 名字, 描述, 关键信息, 外部模型, 继承上下文 = false, 模型 = null }) {
+  const 名 = String(名字 || '').trim();
+  if (!类型) return { 错: 译('先选一种') };
+  if (类型 === '专家' && !大师) return { 错: 译('要挑一个自定义节点') };
+  if (!名) return { 错: 译('要写名字') };
+  return { 动作: '加节点', 上一层: 上一层 ?? null, 类型, 名字: 名, 描述: 描述 != null ? String(描述).trim() : 描述Of(关键信息), 关键信息: String(关键信息 || '').trim(),
+    ...(类型 === '专家' ? { 大师 } : {}),
+    ...((类型 === 'codex' || 类型 === 'claude-code') && 外部模型?.model ? { 外部模型: { model: 外部模型.model, effort: 外部模型.effort || '' } } : {}),
+    ...(类型 !== 'codex' && 类型 !== 'claude-code' && 模型?.provider && 模型?.model ? { 模型: 模型干净(模型) } : {}),
+    ...(上一层 != null && 继承上下文 ? { 继承上下文: true } : {}) };
+}
+
+/**
+ * 换类型（11-26 用户：「我希望没启动的节点，用户可以点击节点上的按钮，来切换节点类型」；又：「不要显示只换名字，而是和新建节点的界面都一样，但是文字设定已经写好了」）：
+ * 图上还没开工的节点，卡顶一个钮打开和新建节点同一块面板，名字、关键信息填好它现在的（`初.名字`、`初.关键信息`），类型、名字、关键信息都能改。
+ * 交出去 `{动作:'改节点', 编号, 类型, 大师, 名字?, 关键信息?}`（大师给空串＝不是专家；名字、关键信息改了才带）；外部的两种带上选的模型，画布接着存。什么都没改 → { 错 }。
+ */
+/** 卡上给不给「换类型」钮：还没开工（后台状态「没开始」：没点过开始、它的对话也没跑过一轮）的才给；方案里的灰卡不给。 */
+export const 能换类型 = node => !!node && !node.灰 && !node.队员 && node.状态 === '没开始';
+export function 换类型要(编号, 初, { 类型, 大师, 名字, 关键信息, 外部模型, 模型 = null } = {}) {
+  if (!类型) return { 错: 译('先选一种') };
+  if (类型 === '专家' && !大师) return { 错: 译('要挑一个自定义节点') };
+  const 名 = 名字 === undefined ? String(初?.名字 || '') : String(名字).trim();
+  if (!名) return { 错: 译('要写名字') };
+  const 改名 = 名 !== String(初?.名字 || ''), 改字 = 关键信息 !== undefined && String(关键信息).trim() !== String(初?.关键信息 ?? '').trim();
+  const 换了 = 类型 !== (初?.类型 || '普通') || (类型 === '专家' && 大师 !== (初?.大师 || null));
+  // 模型（12-04）：dsh 节点挑的和它原来的不一样才带；null＝改回跟项目。
+  const dsh = 类型 !== 'codex' && 类型 !== 'claude-code', 新模型 = dsh && 模型?.provider && 模型?.model ? 模型干净(模型) : null;
+  const 改模型 = dsh && JSON.stringify(新模型) !== JSON.stringify(初?.模型 ? 模型干净(初.模型) : null);
+  if (!换了 && !改名 && !改字 && !改模型) return { 错: 译('还没改什么') };
+  return { 动作: '改节点', 编号: String(编号), 类型, 大师: 类型 === '专家' ? 大师 : '',
+    ...(改名 ? { 名字: 名 } : {}), ...(改字 ? { 关键信息: String(关键信息).trim() } : {}), ...(改模型 ? { 模型: 新模型 } : {}),
+    ...((类型 === 'codex' || 类型 === 'claude-code') && 外部模型?.model ? { 外部模型: { model: 外部模型.model, effort: 外部模型.effort || '' } } : {}) };
+}
+
+/* ── dsh 节点的模型（12-04 用户：「新建节点阶段，DeepSeek harness 节点的选项里面，可以有方便的切换不同的模型的前端，包括 DeepSeek，glm，minimax，Kimi」）：
+   模型、思考强度两个下拉框；模型按服务商分组，清单来自 dsh 的模型目录（RPC llm.models）。只有接上了的服务商才有模型。
+   挑了就存成这个节点自己的模型（内核 节点模型），开会话时盖过别的；「默认」就不带：自定义节点卡上设了模型就照卡上的，没设照项目的。
+   12-04 用户又：「自定义节点，模型和思考等级应该也是可以被选择的，不同自定义节点可以有不同的模型和思维等级」——左窗「自定义节点」页和这里的「新建自定义节点」
+   用的也是这一块（`模型挑选`，挂在 __blueprintShared 上给 media 包）。会话开起来以后，在对话里换模型照旧是 dsh 自己那一套。 ── */
+export const 模型家们 = [
+  { 键: 'deepseek', 名: 'DeepSeek', 认: /deepseek/i, 服务商: 'deepseek' },
+  { 键: 'glm', 名: 'GLM', 认: /glm|zhipu|bigmodel|^zai\b|z\.ai/i, 服务商: 'zai' },
+  { 键: 'minimax', 名: 'MiniMax', 认: /minimax/i, 服务商: 'minimax-cn / minimax' },
+  { 键: 'kimi', 名: 'Kimi', 认: /kimi|moonshot/i, 服务商: 'moonshotai-cn / moonshotai' },
+];
+const 模型干净 = 选 => ({ provider: String(选.provider), model: String(选.model), ...(选.reasoningEffort ? { reasoningEffort: String(选.reasoningEffort) } : {}) });
+/** dsh 模型目录里的一组（一个服务商）算哪一家：看服务商的编号和名字；认不出、而它的模型全是同一家的（自定义接口接的 GLM 之类）也算那家；都不是 → 'other'。 */
+export function 家Of(组) {
+  const 名 = `${组?.id || ''} ${组?.name || ''}`, 们 = 组?.models || [];
+  return (模型家们.find(x => x.认.test(名)) || (们.length ? 模型家们.find(x => 们.every(m => x.认.test(String(m?.id || '')))) : null))?.键 || 'other';
+}
+/** 按家分好的模型目录：{ 家键: [组…] }，没有模型的组不算。 */
+export function 分家(目录) {
+  const 表 = {};
+  for (const 组 of 目录?.groups || []) if (组?.models?.length) (表[家Of(组)] ||= []).push(组);
+  return 表;
+}
+/** 新挑一个模型时默认哪档思考：照节点种类偏的那一档（spark、plan 偏 low，别的偏 high），这个模型没有那一档就用它自己的默认；没有档 → ''。 */
+export function 起始档(模型, 偏 = 'high') {
+  return (模型?.reasoning?.efforts || []).find(x => x.id === 偏)?.id || 模型?.reasoning?.defaultEffort || '';
+}
+/** 模型的名字（目录里有就用它写的，没有就用编号）。 */
+export const 模型名Of = (目录, 选) => (目录?.groups || []).find(g => g.id === 选?.provider)?.models?.find(m => m.id === 选?.model)?.name || 选?.model || '';
+/** 打开 dsh 的模型设置（layout 听 `blueprint-open-model-settings`）。 */
+const 去API页 = () => window.dispatchEvent(new CustomEvent('blueprint-open-left-tab', { detail: { tab: 'media' } }));
+/** 读 dsh 的模型目录（和图纸工具条同一条 RPC）。 */
+export async function 读模型目录() {
+  const response = await fetch('/studio/api/rpc', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: 'llm.models', payload: {} }) });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.ok) throw new Error(data?.message || 译('模型目录读取失败'));
+  return data.value;
+}
+
+/** 面板里 dsh 那张的「模型」一块。`选`：null＝默认，或 { provider, model, reasoningEffort? }；`目录`：dsh 模型目录（null＝还在读）；`偏档`：新挑模型时默认的思考档。
+    `默认的`：点「默认」时实际用哪个（{ 模型, 从 }：从＝自定义节点卡的名字，没有＝项目）。 */
+function 节点模型块({ 目录, 目录错, 选, set选, 默认的 = null, 偏档 }) {
+  const 组们 = (目录?.groups || []).filter(g => g.models?.length);
+  const 实际选 = 选 || 默认的?.模型;
+  const 现模型 = 组们.find(g => g.id === 实际选?.provider)?.models.find(m => m.id === 实际选?.model);
+  const 档们 = 现模型?.reasoning?.efforts || [];
+  const 说明 = 目录错 ? 译('模型目录读取失败：{error}', { error: 目录错 })
+    : !目录 ? 译('正在读模型目录…')
+    : !选 ? (默认的?.模型?.model ? (() => { const name = 模型名Of(目录, 默认的.模型) + (默认的.模型.reasoningEffort ? ' · ' + 默认的.模型.reasoningEffort : '');
+        return 默认的.从 ? 译('照「{from}」设的：{name}', { from: 默认的.从, name }) : 译('跟项目：{name}', { name }); })()
+      : 默认的?.说 || 译('跟项目的模型')) : '';
+  return h('div', { className: 'bpc-add-model' },
+    h('div', { className: 'bpc-add-pick' },
+      h('label', null, h('span', null, 译('模型')),
+        h('select', { value: 选 ? 选.provider + '\n' + 选.model : '', onChange: e => {
+          if (!e.target.value) { set选(null); return; }
+          const [provider, model] = e.target.value.split('\n'), 模 = 组们.find(g => g.id === provider)?.models.find(m => m.id === model);
+          set选({ provider, model, reasoningEffort: 起始档(模, 偏档) });
+        } },
+          h('option', { value: '' }, 译('默认')),
+          选 && !组们.some(g => g.id === 选.provider && g.models.some(m => m.id === 选.model))
+            ? h('option', { value: 选.provider + '\n' + 选.model }, 选.model) : null,
+          组们.map(g => h('optgroup', { key: g.id, label: g.name || g.id },
+            g.models.map(m => h('option', { key: m.id, value: g.id + '\n' + m.id }, m.name || m.id)))))),
+      h('label', null, h('span', null, 译('思考强度')),
+        h('select', { value: 实际选?.reasoningEffort || '', disabled: !档们.length, onChange: e => set选({ ...实际选, reasoningEffort: e.target.value }) },
+          [h('option', { key: '__默认', value: '' }, 译('模型默认')), ...档们.map(档 => h('option', { key: 档.id, value: 档.id, title: 档.description || undefined }, 档.name || 档.id))]))),
+    说明 ? h('p', { className: 'bpc-add-note' }, 说明) : null,
+    目录 && !组们.length && !目录错 ? h('button', { type: 'button', className: 'bpc-add-goto', onClick: 去API页 }, 译('去 API 页')) : null);
+}
+
+/** 自己读目录的那一份：左窗「自定义节点」页（media 包）和这里的「新建自定义节点」用。`说`：点「默认」时的说明。 */
+function 模型挑选({ 选, set选, 偏档 = 'high', 说 = '' }) {
+  const [目录, set目录] = React.useState(null), [错, set错] = React.useState('');
+  React.useEffect(() => {
+    let 活 = true;
+    const 读 = () => 读模型目录().then(果 => { if (活) { set目录(果 || { groups: [] }); set错(''); } }).catch(error => { if (活) set错(error?.message || String(error)); });
+    void 读();
+    window.addEventListener('blueprint-models-changed', 读);
+    return () => { 活 = false; window.removeEventListener('blueprint-models-changed', 读); };
+  }, []);
+  return h(节点模型块, { 目录, 目录错: 错, 选, set选, 偏档, 默认的: { 说 } });
+}
+if (typeof globalThis !== 'undefined') (globalThis.__blueprintShared ||= {}).模型挑选 = 模型挑选;
+
+/* ── Codex、Claude Code 的就绪（原来左窗「Agent 选择」页里那两张卡，11-22 晚并进来）：程序、登录、测试三盏灯，检测、去登录，模型和思考程度。
+   接口照旧是 /studio/api/subagents（check、login、try、models）；开关、选择偏好是原来派活用的，撤了。 ── */
+const 外部键 = 类型 => 类型 === 'codex' ? 'codex' : 'claudeCode';
+const 外部名 = 类型 => 类型 === 'codex' ? 'Codex' : 'Claude Code';
+async function 子代理请求(path) {
+  const response = await fetch('/studio/api/subagents' + path, { credentials: 'same-origin', cache: 'no-store' });
+  const data = await response.json().catch(() => null);
+  if (!data) throw new Error(译('这一页的服务还没加载，重启 Blueprint 后再打开'));
+  if (!data.ok) throw new Error(data.message || 译('操作失败'));
+  return data.value;
+}
+/** 后台只返回已开启且就绪的外部节点。 */
+export const 外部可选 = (选项, 类型) => (选项?.外部们 || []).some(x => x.键 === (类型 === 'codex' ? 'codex' : 'claude_code'));
+
+function 外部模型选择({ 类型, 选, set选, 可选 }) {
+  const key = 外部键(类型);
+  const [目录, set目录] = React.useState(null), [话, set话] = React.useState('');
+  React.useEffect(() => {
+    let 活 = true;
+    子代理请求('/models').then(next => { if (活) set目录(next); })
+      .catch(error => { if (活) set话(error?.message || String(error)); });
+    return () => { 活 = false; };
+  }, [key]);
+  // 模型、思考程度：Codex 每个模型有自己的档；Claude Code 是一份档。没选就照它自己的默认。
+  let 模型们 = [], 档们 = [];
+  if (key === 'codex') {
+    模型们 = 目录?.codex?.模型们 || [];
+    const 这个 = 模型们.find(row => row.id === 选?.model);
+    档们 = 这个?.档们 || [];
+  } else { 模型们 = 目录?.claudeCode?.模型们 || [{ id: '', 名字: 译('跟随账号默认') }]; 档们 = 目录?.claudeCode?.档们 || []; }
+  return h('div', { className: 'bpc-add-agent' },
+    话 ? h('p', { className: 'bpc-add-note', role: 'status' }, 话) : null,
+    h('div', { className: 'bpc-add-pick' },
+      h('label', null, h('span', null, 译('模型')),
+        h('select', { value: 选?.model || '', disabled: !可选 || !目录, onChange: e => {
+          const 新 = 模型们.find(row => row.id === e.target.value);
+          set选({ model: e.target.value, effort: key === 'codex' ? (新?.默认档 || '') : (选?.effort || '') });
+        } }, [!模型们.some(row => row.id === (选?.model || '')) ? h('option', { key: '__默认', value: '' }, 译('它自己的默认')) : null,
+          ...模型们.map(row => h('option', { key: row.id || '默认', value: row.id }, row.名字 || row.id))])),
+      h('label', null, h('span', null, 译('思考程度')),
+        h('select', { value: 选?.effort || '', disabled: !可选 || !目录, onChange: e => set选({ ...选, effort: e.target.value }) },
+          [h('option', { key: '__默认', value: '' }, 'default'), ...档们.filter(Boolean).map(档 => h('option', { key: 档, value: 档 }, 档))]))));
+}
+
+/** 请左窗打开一个页签（框架.js 听 `blueprint-open-left-tab`）。 */
+export const 去左窗页签 = (tab, detail = {}) => window.dispatchEvent(new CustomEvent('blueprint-open-left-tab', { detail: { tab, ...detail } }));
+
+/**
+ * 右边那块面板，任何地方的加号都打开它（段二 2.5）。`目标`：{ 上一层, 名字, 次 }（null＝关着）；
+ * 方案里的（段二）多一栏 `方案: { 号, 键?, 名字?, 初? }`：有键＝改那一项（初＝它现在的值），没键＝往方案里加一项；方案里的没有关键信息（节点确认后自己写它的文件）。
+ * `新增()`：改方案里的一项时，面板下面那个「新增节点」。`选项们()`：问后台 { 外部们, dsh, 大师们 }（GET platform?加节点=1）；
+ * `提交(要)`：发 加节点，回编号；`关()`；`建好(编号)`：建好以后（画布拿去把镜头挪过去）。
+ */
+function 加节点面板(props) {
+  const 草稿们 = React.useRef(new Map());
+  const { 目标, 项目路径 } = props;
+  if (!目标) return null;
+  // 同一个加号保留草稿。每次打开仍重新读取可用 Agent 和模型。
+  const 草稿键 = !目标.方案 && !目标.换类型
+    ? JSON.stringify([项目路径, 目标.上一层, 目标.锚]) : null;
+  const 草稿 = 草稿键 ? 草稿们.current.get(草稿键) : undefined;
+  const 记草稿 = 草稿键 ? 值 => 草稿们.current.set(草稿键, 值) : null;
+  const 清草稿 = () => { if (草稿键) 草稿们.current.delete(草稿键); };
+  return h(加节点表单, { ...props, key: JSON.stringify([项目路径, 目标.锚, 目标.次]), 草稿, 记草稿, 清草稿 });
+}
+
+function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 建好, 新增, 改了, 读模型目录: 读模型目录Prop, 项目模型 = null, 草稿, 记草稿, 清草稿 }) {
+  const 方案 = 目标.方案 || null, 换 = 目标.换类型 || null, 初 = 方案?.初 || 换?.初 || null;
+  const 初张 = 落在哪张(初?.类型);
+  const [选项, set选项] = React.useState(null);
+  const [类型, set类型] = React.useState(草稿?.类型 ?? 初?.类型 ?? '普通');
+  const [挑着, set挑着] = React.useState(草稿?.挑着 ?? (!初 && 初张 === 'run')), [张, set张] = React.useState(草稿?.张 ?? 初张);
+  const [大师, set大师] = React.useState(草稿?.大师 ?? 初?.大师 ?? null);
+  const [名字, set名字] = React.useState(草稿?.名字 ?? 初?.名字 ?? ''), [描述, set描述] = React.useState(初?.描述 ?? '');
+  const [关键信息, set关键信息] = React.useState(草稿?.关键信息 ?? 初?.关键信息 ?? '');
+  const [错, set错] = React.useState(''), [忙, set忙] = React.useState(false);
+  const [外部模型, set外部模型] = React.useState(草稿?.外部模型 ?? { model: '', effort: '' });
+  const [模型, set模型] = React.useState(草稿?.模型 ?? 初?.模型 ?? null), [模型目录, set模型目录] = React.useState(null), [模型目录错, set模型目录错] = React.useState('');
+  const 名框 = React.useRef(null);
+  React.useEffect(() => {
+    let 活 = true;
+    let 选项次 = 0;
+    const 读选项 = () => { const 次 = ++选项次; return Promise.resolve(选项们?.()).then(果 => { if (活 && 次 === 选项次) set选项(果 || {}); }).catch(() => { if (活 && 次 === 选项次) set选项({}); }); };
+    void 读选项();
+    const 读目录 = () => Promise.resolve((读模型目录Prop || 读模型目录)()).then(果 => { if (活) { set模型目录(果 || { groups: [] }); set模型目录错(''); } })
+      .catch(error => { if (活) set模型目录错(error?.message || String(error)); });
+    void 读目录();
+    window.addEventListener('blueprint-models-changed', 读目录);
+    window.addEventListener('blueprint-agents-changed', 读选项);
+    window.addEventListener('blueprint-agents-readiness-changed', 读选项);
+    return () => {
+      活 = false;
+      window.removeEventListener('blueprint-models-changed', 读目录);
+      window.removeEventListener('blueprint-agents-changed', 读选项);
+      window.removeEventListener('blueprint-agents-readiness-changed', 读选项);
+    };
+  }, []);
+  React.useEffect(() => {
+    if (!选项 || 张 === 'run' || 张 === 初?.类型 || 外部可选(选项, 张)) return;
+    set张('run'); set类型('普通'); set大师(null); set挑着(true);
+    set外部模型({ model: '', effort: '' });
+  }, [选项, 张, 初?.类型]);
+  React.useEffect(() => { if (类型 && (类型 !== '专家' || 大师)) 名框.current?.focus({ preventScroll: true }); }, [类型, 大师]);
+  // 点图纸上的空白处就收起（11-22 晚用户：「点击空白处自动关闭这个界面」）：按下、松开没挪动（拖图纸不算），点在图纸里、不在面板里，
+  // 也不在卡片、按钮、输入框、收件箱这些有东西的地方。收起时保留草稿。
+  const 关Ref = React.useRef(关);
+  关Ref.current = () => { if (!忙) 关(); };
+  React.useEffect(() => {
+    let 起 = null;
+    const 空白 = t => t instanceof Element && t.closest('.bpc') && !面板Ref?.current?.contains(t)
+      && !t.closest('button, a, input, textarea, select, label, [role=button], [contenteditable], .ntree, .bpc-inbox, .bpc-confirm-dialog');
+    const 按 = e => { 起 = e.button === 0 && 空白(e.target) ? { x: e.clientX, y: e.clientY } : null; };
+    const 松 = e => { if (起 && Math.hypot(e.clientX - 起.x, e.clientY - 起.y) < 5 && 空白(e.target)) 关Ref.current?.(); 起 = null; };
+    document.addEventListener('pointerdown', 按, true); document.addEventListener('pointerup', 松, true);
+    return () => { document.removeEventListener('pointerdown', 按, true); document.removeEventListener('pointerup', 松, true); };
+  }, []);
+  const [星, set星] = React.useState(读星);
+  // 竖排时图上那张虚线卡跟着这里填的类型、名字变（画布给 `改了`）。
+  React.useEffect(() => { 改了?.({ 类型: 类型 || '普通', 大师: 大师 || '', 名字: 名字.trim() }); }, [类型, 大师, 名字]);
+  const [继承, set继承] = React.useState(草稿?.继承 ?? false);
+  // 就地新建一位大师（11-23 用户：「点击新建大师界面，现在是 bug，没有实现应该对应的状态」——空白蓝图上左窗是藏着的，原来跳「大师」页签什么也看不到）：
+  // 右边换成一张小表（名称、给上级看的一句、给它自己看的岗位页），存好回到这里、自动挑上它。带的技能照旧在左窗「大师」页签里加。
+  const [新大师, set新大师] = React.useState(草稿?.新大师 ?? null);
+  React.useLayoutEffect(() => {
+    记草稿?.({ 类型, 挑着, 张, 大师, 名字, 关键信息, 模型, 外部模型, 继承, 新大师 });
+  }, [类型, 挑着, 张, 大师, 名字, 关键信息, 模型, 外部模型, 继承, 新大师]);
+  const 切星 = 名 => set星(previous => { const 新 = { ...previous, [名]: !有星(previous, 名) }; 记星(新); return 新; });
+  const 类们 = 类型选项们(选项, 初?.类型 || null);
+  // spark、plan 在列表里单独两行（内置们），不和专家目录混排（11-24、11-30）。
+  const 大师们 = 排大师((选项?.大师们 || []).filter(x => !单列大师.includes(x.名)), 星);
+  const 存新大师 = async () => {
+    const 名 = String(新大师?.名 || '').trim();
+    if (!名) { set错(译('要写名称')); return; }
+    set忙(true); set错('');
+    try {
+      const response = await fetch('/studio/api/masters', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 动作: '存', 名, 一句: 新大师.一句 || '', 技能们: [], 岗位页: 新大师.岗位页 || '', 模型: 新大师.模型 || null }) });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) throw new Error(data?.message || 译('操作失败'));
+      const 存的 = data.value?.大师?.名 || 名;
+      set选项(当前 => ({ ...(当前 || {}), 大师们: data.value?.大师们 || [...(当前?.大师们 || []), { 名: 存的, 一句: 新大师.一句 || '', 模型: 新大师.模型 || null }] }));
+      set新大师(null); 挑(存的);
+    } catch (error) { set错(error?.message || String(error)); }
+    finally { set忙(false); }
+  };
+  const 交 = async event => {
+    event.preventDefault();
+    if (忙) return;
+    if (新大师) { await 存新大师(); return; }
+    const 外部 = 类型 === 'codex' || 类型 === 'claude-code';
+    if (外部 && 类型 !== 初?.类型 && !外部可选(选项, 类型)) { set错(译('{name} 尚未启用或未就绪', { name: 外部名(类型) })); return; }
+    if (换) {
+      const 要 = 换类型要(换.编号, 初, { 类型, 大师, 名字, 关键信息, 外部模型, 模型 });
+      if (要.错) { set错(要.错); return; }
+      set忙(true); set错('');
+      try { await 提交(要, 目标); 关(); 建好?.(null, 要); }
+      catch (error) { set错(error?.message || String(error)); set忙(false); }
+      return;
+    }
+    const 要 = 加节点要(目标.上一层, { 类型, 大师, 名字, 描述: 方案 ? 描述 : undefined, 关键信息, 外部模型, 继承上下文: 继承 && 能继承, 模型: 方案 ? null : 模型 });
+    if (要.错) { set错(要.错); return; }
+    set忙(true); set错('');
+    try { const 编号 = await 提交(要, 目标); 清草稿(); 关(); 建好?.(编号, 要); }
+    catch (error) { set错(error?.message || String(error)); set忙(false); }
+  };
+  const 外部 = 类型 === 'codex' || 类型 === 'claude-code';
+  // 卡头上类型字后面写它建好后的编号，照图纸上节点卡的样子（常规 N3）；方案里的确认了才有号。
+  const 号 = 换 ? String(换.编号) : 方案 ? (初?.编号 || 译('待定')) : 预计编号(目标.节点们, 选项?.下一个编号);
+  const 能继承 = !外部 && 目标.上一层类型 !== 'codex' && 目标.上一层类型 !== 'claude-code';
+  const 卡模型 = 类型 === '专家' && 大师 ? (选项?.大师们 || []).find(x => x.名 === 大师)?.模型 || null : null;
+  // worker 里：先看列表（最上面是通用、标着默认），挑一种再填；填的那页点「换一个」回到列表。
+  const 步 = 张 === 'run' && 挑着 ? 'master' : 'info';
+  const 题 = 换 ? { 题: 译('改节点「{name}」', { name: 初?.名字 || 换.编号 }), 位: 译('还没开工，类型也能换') } : 面板题(目标.上一层, 目标.名字, 方案);
+  // 11-30 用户：「这里，最上面一排显示自定义节点」——在最上面一排新开、选的是 dsh 那张时，顶上灰字写「自定义节点」。
+  // 又：「codex 和 Claude code 显示的最上面一排是什么东西，给我去掉」——这两张在最上面一排新开时不写灰字。
+  if (!换 && !方案 && 目标.上一层 == null) 题.位 = 张 === 'run' ? 译('自定义节点') : '';
+  // 左边选、右边填（11-22 晚样稿乙）；11-23 起左边那一列拆出面板、变成悬浮的节点卡（见下面 return 前的说明）。面板底下：左边一句提醒（有错就换成错），右边取消、建好。
+  // 自动填进去的名字（上一位大师名、spark、plan）跟着换；spark、plan 默认就叫这个名字。
+  const 换名 = 新 => { if (!名字.trim() || 名字 === 大师 || 单列大师.includes(名字)) set名字(新); };
+  /** worker 里挑一种：通用（`null`）或一位大师。挑完回到填名字那一步。 */
+  const 挑 = 名 => {
+    set挑着(false); set错('');
+    if (名) { set类型('专家'); set大师(名); 换名(名); } else { set类型('普通'); set大师(null); 换名(''); }
+  };
+  /** 左边换一张：dsh 打开是列表（类型先按通用算）；Codex、Claude Code 就是那一种外置节点。 */
+  const 选张 = k => {
+    if (张 === k) { set错(''); return; }
+    // 换到自定义节点也先停在列表（11-27 用户：spark 里填了名字再切过来，不要直接变成通用那一页）。
+    set张(k); set挑着(k === 'run'); set新大师(null);
+    if (k === 'run') { set类型('普通'); set大师(null); 换名(''); }
+    else { set类型(k); set大师(null); 换名(''); }
+    set外部模型({ model: '', effort: '' }); set错('');
+  };
+  const 行 = (x, i) => h('button', { key: x.键, type: 'button', className: 'bpc-add-kind', 'aria-pressed': 张 === x.键, disabled: !x.能, onClick: () => 选张(x.键), style: { '--i': i } },
+    // 11-23 用户：「这个界面的这个左侧列表本身就是四个和真实的节点一样的格式」——每一行画成图纸上的节点卡：左边一条脊、顶上一层类型字、名字一行、下面一行介绍。
+    h('i', { className: 'bpc-add-kind-spine', 'aria-hidden': true }),
+    // run 那张卡顶写它现在是哪一种（run · agent、run · Codex……）。
+    h('span', { className: 'bpc-add-kind-head' }, x.键 === 'run' && 张 === 'run' ? `dsh · ${类型 === '专家' && 大师 ? 大师 : 类型字.普通}` : x.名, h('b', null, 号)),
+    h('b', { className: 'bpc-add-kind-name' }, x.题),
+    h('span', { className: 'bpc-add-kind-say' }, x.说));
+  const 改新 = (k, v) => set新大师(当前 => ({ ...当前, [k]: v }));
+  const 右 = 步 === 'master' && 新大师 ? h('div', { className: 'bpc-add-step' },
+      h('p', { className: 'bpc-add-lead' }, 译('新建自定义节点'),
+        h('button', { type: 'button', className: 'bpc-add-back', onClick: () => { set新大师(null); set错(''); } }, 译('回到列表'))),
+      h('label', null, h('span', null, 译('名称')),
+        h('input', { value: 新大师.名, maxLength: 40, autoFocus: true, autoComplete: 'off', placeholder: 译('比如：PPT 制作'), onChange: e => 改新('名', e.target.value) })),
+      h('label', null, h('span', null, 译('一句话'), h('small', null, 译('给派活的人看：它擅长什么'))),
+        h('input', { value: 新大师.一句, maxLength: 600, autoComplete: 'off', placeholder: 译('比如：做演示文稿，大纲、版式、成品 .pptx'), onChange: e => 改新('一句', e.target.value) })),
+      // 这一类节点默认用的模型和思考程度（12-04）：用它开的节点都照这个，开的时候还能单独换。
+      h(模型挑选, { 选: 新大师.模型 || null, set选: v => 改新('模型', v), 说: 译('跟项目：用它开的节点照项目的模型') }),
+      h('label', { className: 'bpc-add-grow' }, h('span', null, 译('岗位页'), h('small', null, 译('给它自己看：它是谁、怎么干活、交什么'))),
+        h('textarea', { value: 新大师.岗位页, onChange: e => 改新('岗位页', e.target.value) })))
+    : 步 === 'master' ? h('div', { className: 'bpc-add-step' },
+      h('p', { className: 'bpc-add-lead' }, 译('挑一种')),
+      h('div', { className: 'bpc-add-masters', role: 'list' },
+        // 通用：worker 里最一般、默认的那一种（普通节点），排在专家们最上面，不带星。
+        h('div', { key: '·通用', role: 'listitem', className: 'bpc-add-master', 'data-general': '' },
+          h('button', { type: 'button', className: 'bpc-add-master-pick', 'aria-pressed': 类型 === '普通', onClick: () => 挑(null) },
+            h('b', null, 译('通用'), h('small', { className: 'bpc-add-system' }, 译('默认'))), h('span', null, 译('无预设')))),
+        // spark、plan：系统自带的两种，跟在通用后面，不带星（11-30）。
+        内置们().map(x => h('div', { key: '·' + x.名, role: 'listitem', className: 'bpc-add-master', 'data-general': '' },
+          h('button', { type: 'button', className: 'bpc-add-master-pick', 'aria-pressed': 类型 === '专家' && 大师 === x.名, onClick: () => 挑(x.名) },
+            h('b', null, x.题, h('small', { className: 'bpc-add-system' }, 译('系统自带'))), h('span', null, x.说)))),
+        大师们.map(x => { const 亮 = 有星(星, x.名); return h('div', { key: x.名, role: 'listitem', className: 'bpc-add-master', 'data-star': 亮 ? '' : undefined },
+          h('button', { type: 'button', className: 'bpc-add-master-pick', 'aria-pressed': 类型 === '专家' && 大师 === x.名, onClick: () => 挑(x.名) },
+            h('b', null, x.名, x.系统 ? h('small', { className: 'bpc-add-system' }, 译('系统自带')) : null), x.一句 ? h('span', null, x.一句) : null),
+          h('button', { type: 'button', className: 'bpc-add-star', 'aria-pressed': 亮, 'aria-label': 亮 ? 译('取消星标「{name}」', { name: x.名 }) : 译('星标「{name}」', { name: x.名 }),
+            title: 亮 ? 译('取消星标') : 译('星标：排到最上面'), onClick: () => 切星(x.名) }, 亮 ? '★' : '☆')); }),
+        h('button', { type: 'button', 'data-new-master': '', onClick: () => { set新大师({ 名: '', 一句: '', 岗位页: '' }); set错(''); } }, 译('＋ 新建自定义节点'))),
+      选项 && !大师们.length ? h('p', { className: 'bpc-add-note' }, 译('还没有别的自定义节点。点「新建自定义节点」写一个，存好就能挑。')) : null)
+    : h('div', { className: 'bpc-add-step' },
+      张 === 'run' ? h('p', { className: 'bpc-add-lead' }, ...(类型 === '专家' && 单列大师.includes(大师) ? [h('b', { key: 'b' }, 内置们().find(x => x.名 === 大师)?.题 || 大师)]
+          : 类型 === '专家' && 大师 ? [译('自定义节点'), h('b', { key: 'b' }, 大师)] : [h('b', { key: 'b' }, 译('通用'))]),
+        h('button', { type: 'button', className: 'bpc-add-back', onClick: () => { set挑着(true); set错(''); } }, 译('换一个'))) : null,
+      外部 && !方案 ? h(外部模型选择, { key: 类型, 类型, 选: 外部模型, set选: set外部模型, 可选: 外部可选(选项, 类型) }) : null,
+      // dsh 那张（通用、spark、plan、自定义节点）：挑模型（12-04）。方案里的一项不在这里挑，确认后照项目的。
+      张 === 'run' && !方案 ? h(节点模型块, { 目录: 模型目录, 目录错: 模型目录错, 选: 模型, set选: set模型,
+        // 「默认」用哪个：挑的自定义节点卡上设了模型就照卡上的，不然跟项目。
+        默认的: 卡模型 ? { 模型: 卡模型, 从: 大师 } : { 模型: 项目模型 },
+        偏档: 类型 === '专家' && 单列大师.includes(大师) ? 'low' : 'high' }) : null,
+      h('label', null, h('span', null, 译('名字')),
+        h('input', { ref: 名框, value: 名字, maxLength: 40, autoComplete: 'off', placeholder: 译('几个字，比如：关卡设计'), onChange: e => set名字(e.target.value) })),
+      // 卡上那一行描述不再另写（11-22 晚用户）：新建的取关键信息第一行；方案里的一项是提方案的节点写的，照旧能改。
+      方案 ? h('label', null, h('span', null, 译('描述'), h('small', null, 译('一句话，写在卡上'))),
+        h('input', { value: 描述, maxLength: 25, autoComplete: 'off', placeholder: 译('它管什么，比如：做每一关的地图和难度'), onChange: e => set描述(e.target.value) })) : null,
+      方案 ? h('p', { className: 'bpc-add-note' }, 译('这是还没确认的方案：你点方案旁边的「确认」它才建出来，建好以后由提方案的那个节点给它写好文件、让它开工。'))
+        : h('label', { className: 'bpc-add-grow' }, h('span', null, 译('关键信息'), h('small', null, 译('它一开始就会读到'))),
+          h('textarea', { value: 关键信息, maxLength: 4000, placeholder: 译('要做成什么样、边界在哪、交什么。几句话就行'), onChange: e => set关键信息(e.target.value),
+            onKeyDown: e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } } })));
+  // 11-23 用户：「把节点分开，变成一个磁块悬浮，最右侧还是一个界面……节点的设计与 blueprint 的节点完全一样」，挑了磁块样稿甲（`草稿/驾驶舱/加节点磁块样稿-2026-11-23.html`）：
+  // 几种节点各是一张悬浮的节点卡、竖着一列，图纸从新节点（虚线卡）用直角线分给每一张；选中的那张再连一条直角线到右边的面板。
+  // 外面这一层只管摆（画布按它定位、看点在不在它里面）；中间空着的地方点下去算点在图纸上。
+  return h('aside', { ref: 面板Ref, className: 'bpc-add-float', 'aria-label': 译('加一个节点'),
+    onKeyDown: event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); 关Ref.current(); } },
+    onPointerDown: event => event.stopPropagation() },
+    h('div', { className: 'bpc-add-kinds', role: 'list', 'aria-label': 译('选一种') }, 类们.map(行)),
+    h('section', { className: 'bpc-add-panel' },
+    h('header', null,
+      h('strong', null, 题.题), 题.位 ? h('span', null, 题.位) : null,
+      // 下一层的才有：右上角一个开关，开了新节点带上「上一层」那个节点的对话开工（方案里的不在这里定）。
+      // Codex、Claude Code 接不上对话（新节点或上一层是这两种）：开关灰掉、说明为什么。
+      目标.上一层 != null && !方案 && !换 ? h('button', { type: 'button', role: 'switch', className: 'bpc-add-inherit', 'aria-checked': 继承 && 能继承, disabled: !能继承,
+        title: 能继承 ? 译('开着：新节点开工时带上「{name}」的对话', { name: 目标.名字 || 目标.上一层 }) : 译('Codex、Claude Code 接不上别的节点的对话'), onClick: () => set继承(值 => !值) },
+        h('i', { 'aria-hidden': true }), 译('继承上下文')) : null,
+      h('button', { type: 'button', disabled: 忙, onClick: () => 关Ref.current(), 'aria-label': 译('关闭') }, '×')),
+    h('form', { className: 'bpc-add-body', onSubmit: 交, noValidate: true },
+      h('div', { className: 'bpc-add-side' }, 右),
+      h('div', { className: 'bpc-add-foot' },
+        错 ? h('p', { className: 'bpc-add-error', role: 'alert' }, 错) : h('p', { className: 'bpc-add-note' }, 新大师 ? 译('所有项目共用；要带技能，去左窗「自定义节点」页签') : 换 ? 译('改好以后照旧停着，点开始它才动') : 方案 ? 译('方案确认后才建') : 译('建好先停着，点开始它才动')),
+        方案?.键 != null && 新增 ? h('button', { type: 'button', className: 'bpc-add-more', onClick: 新增 }, 译('＋ 新增节点')) : null,
+        h('button', { type: 'button', disabled: 忙, onClick: () => { 清草稿(); 关(); } }, 译('取消')),
+        h('button', { type: 'submit', className: 'is-primary', disabled: 忙 || (步 !== 'info' && !新大师) }, 新大师 ? (忙 ? 译('正在存…') : 译('存好'))
+          : 忙 ? (换 ? 译('正在改…') : 译('正在建…')) : 换 ? 译('改好') : 方案?.键 != null ? 译('改好') : 方案 ? 译('加进方案') : 译('建好'))))));
+}

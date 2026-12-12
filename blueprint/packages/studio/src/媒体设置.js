@@ -1,6 +1,6 @@
 /** 媒体连接使用原生 Loader 配置，沿 blueprint-media 的 profile patch 保存。 */
 import z from '@deepseek-ai/schemastery'
-import { normalizeMedia } from '../../node/src/媒体服务.js'
+import { normalizeMedia } from './借来的/媒体服务.js'
 
 export const Config = z.object({
   connections: z.transform(z.dict(z.any()).default({}), connections => {

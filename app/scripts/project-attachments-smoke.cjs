@@ -73,7 +73,7 @@ app.on('browser-window-created', (_event, win) => {
       assert.equal(saved.ok, true, JSON.stringify(saved))
       await wait(() => run(`typeof window.npLoadModels === 'function' && !document.getElementById('np-go').disabled`))
       await run(`openNewProject(); true`)
-      await wait(() => run(`document.querySelector('#np-skills .np-skills-count')?.textContent.startsWith('已选') && [...document.getElementById('np-model').options].some(option=>option.textContent === ${JSON.stringify(model)})`))
+      await wait(() => run(`[...document.getElementById('np-model').options].some(option=>option.textContent === ${JSON.stringify(model)})`))
       await run(`(() => {
         const models = document.getElementById('np-model');
         models.value = [...models.options].find(option => option.textContent === 'brief-no-thinking-model').value;

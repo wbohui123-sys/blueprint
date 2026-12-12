@@ -82,6 +82,75 @@ function workspacePanelCells(kinds, wide) {
     const columns = wide && main.length > 0 && side.length > 0 ? [main, side] : [[...main, ...side]];
     return columns.flatMap((column, index) => column.map((kind, row) => ({ kind, column: index + 1, row: row + 1, rows: column.length })));
 }
+// 节点在对话里给的链接常写记忆里的路径（notes/D3/开场三十秒.md），文件却在项目的 .blueprint/memory/ 下，
+// 右侧预览从项目根找不到，报"文件不存在"（11-18 真跑，用户：「改界面」）。打开会话里的相对路径时：项目根下没有、记忆夹里有，就开记忆夹那一份。
+const 会话文件头 = "dsh-resource://file/session/";
+async function 有这个文件(绝对路径) {
+    const url = new URL("api/file?path=" + encodeURIComponent(绝对路径), location.href).href;
+    try {
+        let r = await fetch(url, { method: "HEAD", credentials: "same-origin" });
+        if (r.status === 405) r = await fetch(url, { credentials: "same-origin", headers: { Range: "bytes=0-0" } });
+        return r.ok;
+    } catch { return false; }
+}
+/** 会话里一个相对路径的地址：项目根下没有、记忆夹里有 → 记忆夹那一份的地址；别的 → null（照原地址开）。 */
+async function 记忆夹地址(ctx, address, 有 = 有这个文件) {
+    if (typeof address !== "string" || !address.startsWith(会话文件头)) return null;
+    const 余 = address.slice(会话文件头.length), 断 = 余.indexOf("/");
+    if (断 < 1) return null;
+    const 会话 = decodeURIComponent(余.slice(0, 断));
+    const 路 = 余.slice(断 + 1).split("/").map(decodeURIComponent).join("/");
+    if (!路 || 路.startsWith("/") || /^[A-Za-z]:[\\/]/.test(路) || 路.startsWith(".blueprint/")) return null;
+    const cwd = ctx.get("sessions")?.list?.getSnapshot?.()?.byId?.[会话]?.cwd;
+    if (!cwd) return null;
+    const 根 = String(cwd).replace(/\/+$/, ""), 记忆 = ".blueprint/memory/" + 路;
+    if (await 有(根 + "/" + 路)) return null;
+    if (!(await 有(根 + "/" + 记忆))) return null;
+    return 会话文件头 + encodeURIComponent(会话) + "/" + 记忆.split("/").map(encodeURIComponent).join("/");
+}
+// 正文里指向文件夹的链接（StellarSiege.app、build/mac/）点开，右侧预览只读普通文件，只显示"该路径不是普通文件"（11-21 真跑）。
+// 音视频同理：dsh 预览栏没有播放器，交给系统播放器（11-22 用户：「是不是这些应该直接链接用户的播放器」）。
+// 文件夹交给系统打开，和展示卡的「启动／打开目录」同一个后台接口：.app 会启动，普通文件夹在访达里打开（用户：「文件夹在访达里打开就行」）。
+// 先问后台是不是文件夹，后台按会话号认项目、查边界；不是文件夹、查不到、开不了，都照原样进预览。
+/** 会话里的相对路径地址 → { session, path }；绝对路径、跳出去的、别的地址 → null。 */
+function 会话相对路径(address) {
+    if (typeof address !== "string" || !address.startsWith(会话文件头)) return null;
+    const 余 = address.slice(会话文件头.length).split(/[?#]/)[0], 断 = 余.indexOf("/");
+    if (断 < 1) return null;
+    let 会话, 路;
+    try {
+        会话 = decodeURIComponent(余.slice(0, 断));
+        路 = 余.slice(断 + 1).split("/").map(decodeURIComponent).join("/").replace(/\/+$/, "");
+    } catch { return null; }
+    if (!路 || 路.startsWith("/") || /^[A-Za-z]:[\\/]/.test(路) || 路.split("/").includes("..")) return null;
+    return { session: 会话, path: 路 };
+}
+/** 是文件夹或音视频就交给系统打开，打开了回 true；别的或出错回 false（照原样进预览）。 */
+async function 系统打开文件夹(位, 发 = fetch) {
+    try {
+        const 查 = await 发("/studio/api/artifact-entry?session=" + encodeURIComponent(位.session) + "&path=" + encodeURIComponent(位.path), { credentials: "same-origin" });
+        const 项 = 查.ok ? (await 查.json())?.item : null;
+        if (!(项?.directory === true || (项?.opening === "system" && ["audio", "video"].includes(项.kind)))) return false;
+        const r = await 发("/studio/api/artifact-open", {
+            method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(位),
+        });
+        return r.ok && (await r.json())?.ok === true;
+    } catch { return false; }
+}
+// 正文里的行内代码能不能点，dsh 只认这一轮写过、展示过的文件，写法要和写的时候一样（交付物插件的 chatFileMentions）。
+// 节点写文件用 .blueprint/memory/notes/…，正文照记忆的说法写 notes/…，对不上就成了点不开的灰字（11-19 真跑，用户：「按第一条改」）。
+// 原生认不出、又是 notes/ 开头的，补上记忆夹前缀再认一次；认到的仍只是这一轮写过的文件。
+function 记忆夹提及(mentions) {
+    if (!mentions || typeof mentions.resolve !== "function") return mentions;
+    return {
+        resolve(value) {
+            const 认到 = mentions.resolve(value);
+            if (认到 !== undefined || typeof value !== "string" || !value.startsWith("notes/")) return 认到;
+            return mentions.resolve(".blueprint/memory/" + value);
+        },
+    };
+}
 function createWorkspaceTools(ctx) {
     const { createSnapshotStore } = require("@deepseek-ai/dsh-client-store");
     let hidden = {};
@@ -102,6 +171,32 @@ function createWorkspaceTools(ctx) {
     ctx.slots.inject("conversation.session.header.corner", () => ctx.slots.register({
         name: "conversation.session.header.corner", priority: -1,
     }, () => null));
+    // 打开会话里的相对路径：文件夹交给系统打开（系统打开文件夹，11-21）；项目根下没有就去记忆夹找（记忆夹地址，11-18）。对话里点链接、别处开文件都走这里。
+    ctx.inject(["sidebarRight"], scope => {
+        scope.effect(() => {
+            const dock = scope.get("sidebarRight");
+            if (!dock || typeof dock.openResource !== "function") return;
+            const 原 = dock.openResource;
+            dock.openResource = function (address, ...rest) {
+                if (typeof address !== "string" || !address.startsWith(会话文件头)) return 原.call(this, address, ...rest);
+                const 预览 = () => void 记忆夹地址(ctx, address).then(新 => 原.call(dock, 新 || address, ...rest), () => 原.call(dock, address, ...rest));
+                const 位 = 会话相对路径(address);
+                if (!位) return 预览();
+                void 系统打开文件夹(位).then(开了 => { if (!开了) 预览(); });
+            };
+            return () => { dock.openResource = 原; };
+        });
+    });
+    // 正文行内代码写 notes/… 也认得出这一轮写进记忆夹的那一页（记忆夹提及，11-19）。
+    ctx.inject(["chatFileMentions"], scope => {
+        scope.effect(() => {
+            const service = scope.get("chatFileMentions");
+            if (!service || typeof service.forClosing !== "function") return;
+            const 原 = service.forClosing;
+            service.forClosing = function (...args) { return 记忆夹提及(原.apply(this, args)); };
+            return () => { service.forClosing = 原; };
+        });
+    });
     // sidebar-right 依赖 layout，延后接它的服务，避免启动环。
     ctx.inject(["sidebarRight", "sidebarRightTabs"], scope => {
         scope.effect(() => {
@@ -153,7 +248,7 @@ function createWorkspaceTools(ctx) {
             restore(); entry = native;
             if (!entry) return;
             original = entry.component;
-            replacement = props => h(BlueprintToolPanels, { ...props, state, update, show });
+            replacement = 按界面(original, props => h(BlueprintToolPanels, { ...props, state, update, show }));   // 切到 dsh 原样时画原生右栏（界面模式.js）
             entry.component = replacement;
         };
         const stop = ctx.slots.subscribe("rightbar.session", sync); sync();

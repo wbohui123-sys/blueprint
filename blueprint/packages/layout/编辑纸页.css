@@ -1,0 +1,149 @@
+[data-blueprint-editorial-paper] .bp-frame {
+  --paper-font:Georgia,"Songti SC","Noto Serif CJK SC","Microsoft YaHei UI","Microsoft YaHei",serif;
+}
+[data-blueprint-editorial-paper] .bp-home-heading h1 {
+  font-family:var(--paper-font);
+}
+[data-blueprint-editorial-paper] .bp-frame :is(.bp-pane-head,.bp-win-head) {
+  background:#fff;
+  border-bottom-color:#ccc;
+}
+[data-blueprint-editorial-paper] .bp-frame :is(.bp-left-panel,.bp-win,.bp-panel) {
+  border-radius:4px;
+}
+[data-blueprint-editorial-paper] .bp-node-plate {
+  border-radius:0;
+  background:transparent;
+  color:var(--bp-ink);
+  padding-left:0;
+}
+[data-blueprint-editorial-paper] .bp-node-plate b {
+  font-family:var(--paper-font);
+  font-size:14px;
+}
+[data-blueprint-editorial-paper] .bp-node-plate :is(i,em) {
+  color:var(--bp-secondary);
+}
+[data-blueprint-editorial-paper] .bp-node-plate> :not(:first-child) {
+  border-left-color:var(--bp-line);
+}
+[data-blueprint-editorial-paper] .bp-chat-body {
+  --paper-reading-width:68ch;
+}
+[data-blueprint-editorial-paper] .bp-chat-body [class*="_markdown"] {
+  max-width:var(--paper-reading-width);
+  line-height:1.9;
+}
+[data-blueprint-editorial-paper] .bp-chat-body [class*="_markdown"] :is(h1,h2,h3) {
+  font-family:var(--paper-font);
+  line-height:1.5;
+  margin-block:1.4em .7em;
+}
+[data-blueprint-editorial-paper] .bp-chat-body [class*="_markdown"] p {
+  margin-block:.9em;
+}
+[data-blueprint-editorial-paper] .bp-chat-body [class*="_markdown"] blockquote {
+  border-left:2px solid #bfbfbf;
+  padding-left:16px;
+  color:var(--bp-secondary);
+}
+[data-blueprint-editorial-paper] .bp-skin-option {
+  border-radius:3px;
+}
+.bp-skin-preview[data-editorial-paper] {
+  background:#fff;
+  background-image:none;
+}
+.bp-skin-preview[data-editorial-paper] .bp-skin-preview-bar {
+  background:#fff;
+  border-bottom:1px solid #ddd;
+}
+.bp-skin-preview[data-editorial-paper] .bp-skin-preview-panel {
+  background:#fafafa;
+}
+.bp-skin-preview[data-editorial-paper] .bp-skin-preview-graph {
+  inset:24px 12px 9px 38%;
+  flex-direction:column;
+  gap:4px;
+  border:1px solid #ddd;
+  background:#fff;
+  padding:7px;
+}
+.bp-skin-preview[data-editorial-paper] .bp-skin-preview-graph::before {
+  display:none;
+}
+.bp-skin-preview[data-editorial-paper] .bp-skin-preview-graph i {
+  width:100%;
+  height:14px;
+  border:0;
+  border-bottom:1px solid #bbb;
+  border-left:2px solid var(--st-run-rail);
+  transform:none;
+}
+.bp-skin-preview[data-editorial-paper] .bp-skin-preview-graph i+i {
+  border-left-color:var(--st-ask-rail);
+}
+
+/* 阅读窗与目录采用同一套页边和细线。 */
+[data-blueprint-editorial-paper] .bp-frame .bp-pane-head {
+  height:58px;
+  padding-inline:20px;
+}
+[data-blueprint-editorial-paper] .bp-frame .bp-rail {
+  background:#fafafa;
+}
+[data-blueprint-editorial-paper] .bp-frame .bp-rail button[data-on] {
+  background:#eee;
+  box-shadow:inset 2px 0 #555;
+}
+[data-blueprint-editorial-paper] .bp-frame .bp-node-plate {
+  height:34px;
+}
+[data-blueprint-editorial-paper] .bp-frame .bp-node-plate b {
+  font-size:15px;
+  font-weight:600;
+}
+[data-blueprint-editorial-paper] .bp-frame .bp-node-plate i {
+  font-weight:400;
+  color:#777;
+}
+[data-blueprint-editorial-paper] .bp-chat-body [data-chat-flow-kind=assistant-step] [class*="_markdown"] {
+  max-width:68ch;
+  padding-inline:4px;
+  color:#303030;
+  font-size:14px;
+  line-height:1.95;
+}
+[data-blueprint-editorial-paper] .bp-chat-body [class*="_markdown"] :is(pre,table) {
+  font-family:var(--bp-font-mono);
+}
+[data-blueprint-editorial-paper] .bp-chat-body [class*="_markdown"] pre {
+  border:1px solid #e3e3e3;
+  border-radius:3px;
+  background:#fafafa;
+}
+[data-blueprint-editorial-paper] .bp-chat-body [data-composer-card] {
+  border-radius:5px;
+  border-color:#ccc;
+  box-shadow:0 2px 8px #00000006;
+}
+[data-blueprint-editorial-paper] .bp-entry-project-list {
+  border-top:2px solid #444;
+}
+[data-blueprint-editorial-paper] .bp-entry-project {
+  border-radius:0;
+  padding-block:16px;
+}
+[data-blueprint-editorial-paper] .bp-entry-project-name {
+  font-family:var(--paper-font);
+  font-size:16px;
+}
+[data-blueprint-editorial-paper] .bp-entry-project-icon {
+  border:0;
+  background:none;
+}
+[data-blueprint-editorial-paper] .bp-entry-project-meta {
+  color:#777;
+  font-size:10px;
+  letter-spacing:.02em;
+}

@@ -11,7 +11,6 @@ import { 装纸条等待 } from '../../blueprint/packages/node/src/纸条等待.
 import { 装会话事实 } from '../../blueprint/packages/node/src/会话事实.js'
 import { 落新名册, 改名册, 记会话, 读名册, 行Of, 写工作文档, 新工作文档, 改纸条, 新纸条, 加行 } from '../../blueprint/packages/roster/src/index.js'
 import { 装思考开头, 思考开头来路 } from '../../blueprint/packages/node/src/思考开头.js'
-import { 重建原文 } from '../../blueprint/packages/node/src/上下文重建.js'
 import { 一段, 只回一段字 } from '../../blueprint/packages/prompt/src/index.js'
 import { fixtureProjectRoot as 项目路径 } from './project-fixture-root.mjs'
 import { 持续目标操作, 停用会话持续目标 } from '../../blueprint/packages/studio/src/持续目标.js'
@@ -63,7 +62,7 @@ async function fixture(t) {
 }
 
 // 选 20：有 Goal 的节点和没有的一样，开头（职责与纸条原文）接在每个 Goal 轮第一步的末尾，系统提示不加持续工作段；
-// 叫醒话原样送，一轮中途到的不插第二份；技能结果不接开头；文档重建照常带开头。清除 Goal 后的普通输入也照样接开头。
+// 叫醒话原样送，一轮中途到的不插第二份；技能结果不接开头。清除 Goal 后的普通输入也照样接开头（11-08 起不再有文档重建）。
 test('Goal 每轮第一步末尾接开头、系统提示不变；中途到的叫醒话原样进、不重复插；技能结果不接开头；清除后照旧', async t => {
   const f = await fixture(t), gate = Promise.withResolvers()
   t.after(() => gate.resolve())
@@ -92,8 +91,6 @@ test('Goal 每轮第一步末尾接开头、系统提示不变；中途到的叫
   const pending = f.agent.inbox.nextStep.find(message => message.id === 'goal-context-business-input')
   assert.deepEqual(pending.content, [{ type: 'text', text: '本次变化的业务原文' }])
   const fixed = 一段('重置/开头', { 职责: '', 等你的: '', 你等的: '' }).split('\n\n').slice(1, -1).join('\n\n')
-  const rebuilt = (await 重建原文(f.ctx, f.agent)).map(block => block.text || '').join('\n')
-  assert.ok(rebuilt.includes(fixed), '文档重建照常带开头（不再由系统提示接管）')
   gate.resolve()
   await wait(() => f.agent.status === 'idle' && 当前持续目标(f.ctx, f.agent).blockedReason?.code === 'round-limit')
   assert.equal(f.requests.length, 3, 'Goal 第一轮两步（技能结果之后一步）＋第二轮一步')

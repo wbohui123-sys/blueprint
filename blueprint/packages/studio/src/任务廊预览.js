@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {dirname, extname, join} from 'node:path'
 import {promisify} from 'node:util'
 import {产物路径, 产物类型, 安全产物文件} from './产物.js'
-import {网页入口} from '../../node/src/产物.js'
+import {网页入口} from './借来的/产物.js'
 
 const execute = promisify(execFile)
 const pngHeader = Buffer.from('89504e470d0a1a0a', 'hex')

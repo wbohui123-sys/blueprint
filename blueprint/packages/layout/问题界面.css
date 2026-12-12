@@ -1,6 +1,6 @@
 /* 审核与问卷使用工作台同一层白面、细边、直角按钮；不另起黄色横幅。 */
 .bp-review-frame{padding:8px 10px 10px;min-width:0}
-.bp-review-card{box-sizing:border-box;min-width:0;max-height:calc(100dvh - 150px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--bp-line);border-left:3px solid #B58A3A;background:var(--bp-surface);color:var(--bp-ink)}
+.bp-review-card{box-sizing:border-box;min-width:0;max-height:calc(100dvh - 150px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--bp-line);border-left:3px solid var(--st-wait-rail);background:var(--bp-surface);color:var(--bp-ink)}
 .bp-review-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;padding:0 14px;border-bottom:1px solid var(--bp-line)}
 .bp-review-status{font:500 11px/20px var(--bp-font-ui);color:var(--bp-secondary);letter-spacing:.08em}
 .bp-review-preview{flex:none;padding:4px 0;border:0;background:none;color:var(--bp-secondary);font:11px/20px var(--bp-font-ui);cursor:pointer}
@@ -32,7 +32,7 @@
 .bp-review-actions .bp-review-primary{background:var(--bp-ink);border-color:var(--bp-ink);color:var(--bp-surface)}
 .bp-review-actions button:disabled{opacity:.45;cursor:default}
 .bp-question-persistent [data-question-key]{padding:8px 10px 10px}
-.bp-question-persistent [data-question-key]>section{border:1px solid var(--bp-line);border-left:3px solid #B58A3A;border-radius:0;box-shadow:none;background:var(--bp-surface)}
+.bp-question-persistent [data-question-key]>section{border:1px solid var(--bp-line);border-left:3px solid var(--st-ask-rail);border-radius:0;box-shadow:none;background:var(--bp-surface)}
 .bp-question-persistent [data-question-key] header{padding:12px 14px;background:var(--bp-surface);border-bottom:1px solid var(--bp-line)}
 .bp-question-persistent [data-question-scroll] [class*="_detail"]{margin:0;padding:8px 14px 12px;font:13px/22px var(--bp-font-ui)}
 .bp-question-persistent [data-question-key] h2{font-size:14px;line-height:22px}

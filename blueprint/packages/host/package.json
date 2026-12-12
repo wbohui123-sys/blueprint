@@ -1,0 +1,22 @@
+{
+  "name": "@blueprint/host",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Blueprint 的宿主：读插件、存装配、选底座、在 dsh 的钩子上跑插件，给界面读写（协议 第五节，平台说明）。",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./节点插件": "./src/节点插件.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.2.1-alpha.2 <0.3.0"
+  },
+  "dependencies": {
+    "yaml": "^2.8.1"
+  }
+}

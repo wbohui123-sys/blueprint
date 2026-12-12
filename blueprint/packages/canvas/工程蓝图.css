@@ -1,0 +1,298 @@
+/* 工程图纸的层次来自线宽、状态轨和工作区密度。 */
+[data-blueprint-engineering-skin] .bpc {
+  --engineering-line:#b4c7d9;
+  --engineering-header:#eaf1f8;
+  --engineering-navy:#172d46;
+  --engineering-panel-shadow:0 2px 3px #172d4610,0 9px 24px -12px #172d4633;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-wires .bpc-zone {
+  stroke:var(--engineering-line);
+  stroke-dasharray:5 3;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-wires .bpc-zone-name {
+  fill:#415d76;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-wires path[data-from][stroke="var(--ink)"] {
+  stroke:#476b8c;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-wires path[data-cross] {
+  stroke:#476b8c;
+}
+
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ncompact:is(.ntree,.nhead):not(.sel,.o-dead,.o-gone) {
+  border-color:var(--engineering-line);
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ncompact:is(.ntree,.nhead).sel {
+  border-color:var(--selection-line);
+  outline:2px solid var(--selection-line);
+  outline-offset:2px;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ncompact.ndock.ntree {
+  --dock-meta-paper:var(--engineering-header);
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ncompact.ntree.o-idle {
+  opacity:1;
+}
+[data-blueprint-engineering-skin] .bpc .ntree .node-status-mark {
+  color:var(--ink);
+}
+[data-blueprint-engineering-skin] .bpc .ntree>.band.s-wait>.node-status-mark {
+  background:var(--st-wait-rail);
+}
+[data-blueprint-engineering-skin] .bpc .ntree>.band.s-idle>.node-status-mark {
+  background:var(--st-idle-rail);
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ntree>.band.s-ask>.node-status-mark {
+  animation:none;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ntree .node-role-number {
+  color:#244968;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ntree .node-tree-status {
+  overflow:hidden;
+  max-width:52%;
+  text-overflow:ellipsis;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.bpc-add {
+  background:var(--surface);
+  border-color:var(--engineering-line);
+  color:#244968;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.bpc-add:hover {
+  border-color:var(--selection-line);
+  background:var(--engineering-header);
+}
+[data-blueprint-engineering-skin] .bpc .bpc-brief-box>header {
+  background:var(--engineering-header);
+}
+[data-blueprint-engineering-skin] .bpc .bpc-brief-top:has(>.bpc-plat) {
+  margin-left:0;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-brief-top:has(>.bpc-plat)>.bpc-brief-cmd {
+  margin-top:5px;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-brief-top>.bpc-plat {
+  border-color:var(--engineering-line);
+  border-bottom:1px solid var(--engineering-line);
+}
+[data-blueprint-engineering-skin] .bpc .bpc-brief-box.is-inbox:not([data-box="看收"])>header {
+  box-shadow:inset 3px 0 var(--st-ask-rail);
+}
+[data-blueprint-engineering-skin] .bpc :is(.bpc-command-strip,.bpc-tools) {
+  border-color:var(--engineering-line);
+  box-shadow:none;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-command-strip {
+  min-height:42px;
+  padding:4px;
+  flex-wrap:wrap;
+}
+
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ncompact.ntree:not(.sel,.o-dead,.o-gone) {
+  box-shadow:0 1px 2px #172d4610;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ncompact.nblueprint.nhead>.bhead {
+  background:var(--engineering-header);
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ncompact.nblueprint.nhead .node-root-spine {
+  background:var(--engineering-navy);
+  color:#fff;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-stage>.ntree .node-tree-status {
+  padding-inline:4px;
+  background:var(--engineering-header);
+  font-weight:650;
+}
+[data-blueprint-engineering-skin] .bpc .bpc-wires path[data-from] {
+  stroke-linejoin:round;
+  stroke-linecap:round;
+}
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus=ask] .bpc-stage>.ncompact:not(.o-ask),
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus=stop] .bpc-stage>.ncompact:not(.o-stop),
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus=run] .bpc-stage>.ncompact:not(.o-run),
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus=wait] .bpc-stage>.ncompact:not(.o-wait),
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus=done] .bpc-stage>.ncompact:not(.o-done),
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus=idle] .bpc-stage>.ncompact:not(.o-idle),
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus=dead] .bpc-stage>.ncompact:not(.o-dead) {
+  opacity:.48;
+}
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus] .bpc-stage>.ncompact:is(:hover,:focus-within,.sel) {
+  opacity:1;
+}
+
+.bpc .bpc-engineering-deck {
+  width:fit-content;
+  max-width:100%;
+  margin-top:6px;
+  border:1px solid var(--engineering-line);
+  background:var(--surface);
+  box-shadow:var(--engineering-panel-shadow);
+  pointer-events:auto;
+}
+.bpc .bpc-engineering-deck-head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  column-gap:6px;
+  padding:3px 5px 3px 10px;
+  background:var(--engineering-navy);
+  color:#fff;
+}
+.bpc .bpc-engineering-deck-head>span {
+  margin-right:auto;
+  padding-block:3px;
+  font:600 11px/15px var(--font-ui);
+}
+.bpc .bpc-engineering-deck-head button,
+.bpc .bpc-engineering-index>header button {
+  border:1px solid #62788f;
+  border-radius:3px;
+  padding:3px 7px;
+  background:transparent;
+  color:#fff;
+  font:500 11px/16px var(--font-ui);
+  cursor:pointer;
+}
+.bpc .bpc-engineering-deck-head button:is(:hover,[aria-expanded=true]),
+.bpc .bpc-engineering-index>header button:hover {
+  background:#37516e;
+}
+.bpc .bpc-engineering-status {
+  display:flex;
+  flex-wrap:wrap;
+  gap:1px;
+  padding:1px;
+  background:var(--engineering-line);
+}
+.bpc .bpc-engineering-status button {
+  display:grid;
+  flex:1 1 auto;
+  align-content:center;
+  justify-items:start;
+  gap:2px;
+  min-height:46px;
+  min-width:56px;
+  padding:5px 8px 5px 9px;
+  border:0;
+  border-top:3px solid var(--engineering-state);
+  background:var(--surface);
+  color:var(--ink-2);
+  font:500 10px/1.2 var(--font-ui);
+  cursor:pointer;
+}
+.bpc .bpc-engineering-status b {
+  grid-row:1;
+  color:var(--engineering-navy);
+  font:650 17px/1 var(--font-mono);
+  font-variant-numeric:tabular-nums;
+}
+.bpc .bpc-engineering-status button:is(:hover,:focus-visible) {
+  background:var(--engineering-header);
+}
+.bpc .bpc-engineering-status button[aria-pressed=true] {
+  background:#dbe9f6;
+  box-shadow:inset 0 -2px var(--selection-line);
+}
+.bpc :is(.bpc-engineering-deck,.bpc-engineering-index) :is(button,input):focus-visible {
+  outline:2px solid var(--selection-line);
+  outline-offset:-2px;
+}
+.bpc :is(.bpc-engineering-deck-head,.bpc-engineering-index>header) button:focus-visible {
+  outline-color:#d6ebff;
+}
+
+.bpc .bpc-engineering-index {
+  position:absolute;
+  z-index:24;
+  right:16px;
+  bottom:58px;
+  display:flex;
+  flex-direction:column;
+  width:min(278px,calc(100% - 32px));
+  max-height:min(420px, max(150px, calc(100% - var(--bpc-command-bottom, 104px) - 70px)));
+  border:1px solid var(--engineering-line);
+  background:var(--surface);
+  color:var(--ink);
+  box-shadow:var(--engineering-panel-shadow);
+}
+.bpc[data-panel-side=r] .bpc-engineering-index {
+  right:auto;
+  left:16px;
+}
+.bpc .bpc-engineering-index>header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:5px 8px 5px 12px;
+  background:var(--engineering-navy);
+  color:#fff;
+}
+.bpc .bpc-engineering-index>header button {
+  font-size:14px;
+}
+.bpc .bpc-engineering-search {
+  padding:8px;
+  border-bottom:1px solid var(--engineering-line);
+  background:var(--engineering-header);
+}
+.bpc .bpc-engineering-search input {
+  display:block;
+  width:100%;
+  min-height:30px;
+  padding:3px 7px;
+  border:1px solid var(--engineering-line);
+  background:var(--surface);
+  color:var(--ink);
+  font:12px/18px var(--font-ui);
+}
+.bpc .bpc-engineering-results {
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.bpc .bpc-engineering-results ul {
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.bpc .bpc-engineering-results li+li {
+  border-top:1px solid var(--engineering-header);
+}
+.bpc .bpc-engineering-results li button {
+  display:grid;
+  grid-template-columns:34px minmax(0,1fr) max-content 12px;
+  align-items:center;
+  gap:6px;
+  width:100%;
+  min-height:34px;
+  padding:4px 8px;
+  border:0;
+  border-left:3px solid var(--engineering-state);
+  background:transparent;
+  color:var(--ink);
+  text-align:left;
+  cursor:pointer;
+}
+.bpc .bpc-engineering-results li button:hover {
+  background:var(--engineering-header);
+}
+.bpc .bpc-engineering-results code {
+  color:#244968;
+  font:600 11px/1.2 var(--font-mono);
+}
+.bpc .bpc-engineering-result-name {
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.bpc .bpc-engineering-results small {
+  color:var(--ink-2);
+  font-size:10px;
+}
+.bpc .bpc-engineering-results p {
+  margin:0;
+  padding:12px;
+  color:var(--ink-2);
+}

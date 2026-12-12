@@ -1,7 +1,7 @@
 /* 底部活条保留三格波：当前为思考时点击展开当前原文，其他阶段只报状态。 */
 .bp-chat-body [data-chat-running]{color:var(--bp-secondary);font:11.5px/24px var(--bp-font-mono)}
 .bp-chat-body [data-chat-running] [class*="_runningContent"]{gap:10px;min-height:24px}
-.bp-chat-body [data-chat-running] [class*="_runningIcon"]{width:18px;height:14px;gap:3px;align-items:center;color:#14A177}
+.bp-chat-body [data-chat-running] [class*="_runningIcon"]{width:18px;height:14px;gap:3px;align-items:center;color:var(--st-run-ink)}
 .bp-chat-body [data-chat-running] [class*="_runningIcon"]::before,
 .bp-chat-body [data-chat-running] [class*="_runningIcon"]::after{content:""}
 .bp-chat-body [data-chat-running] [class*="_runningIcon"]::before,

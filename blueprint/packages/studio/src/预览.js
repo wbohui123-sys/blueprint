@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, open, rename, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 
 export const 预览类型 = {
@@ -17,6 +17,22 @@ export const 预览类型 = {
   woff:'font/woff', woff2:'font/woff2', ttf:'font/ttf', otf:'font/otf',
   mp3:'audio/mpeg', wav:'audio/wav', ogg:'audio/ogg', m4a:'audio/mp4',
   mp4:'video/mp4', webm:'video/webm', mov:'video/quicktime',
+}
+
+// 打开音频时呈现小播放器；媒体元素和项目网页读取的仍是原始字节。
+function 音频播放页(file, url) {
+  const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]))
+  const source = new URL(url, 'http://localhost')
+  source.searchParams.set('raw', '1')
+  const name = escape(basename(file))
+  return `<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${name}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f6f6;color:#252525;font-family:system-ui,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+main{width:min(480px,100%);padding:24px}h1{margin:0 0 20px;font-size:14px;font-weight:500;text-align:center;overflow-wrap:anywhere}audio{display:block;width:100%}
+</style>
+<main><h1>${name}</h1><audio controls preload="metadata" aria-label="${name}" src="${escape(source.search)}"></audio></main></html>`
 }
 
 /** 单个字节范围；多范围与无效范围明确返回 416。 */
@@ -115,6 +131,17 @@ export async function 发送预览文件(req, res, file, {thumbnailDir} = {}) {
       'Content-Type':预览类型[extname(file).slice(1).toLowerCase()] || 'application/octet-stream',
       'Content-Disposition':'inline', 'Cache-Control':versioned ? 'private, max-age=31536000, immutable' : 'no-store',
       'Access-Control-Allow-Origin':'*', 'Accept-Ranges':'bytes', ETag:etag,
+    }
+    if (headers['Content-Type'].startsWith('audio/')) {
+      headers.Vary = 'Sec-Fetch-Dest, Accept'
+      const navigation = ['document', 'iframe'].includes(req.headers['sec-fetch-dest']) || /\btext\/html\b/i.test(req.headers.accept || '')
+      if (query.get('raw') !== '1' && navigation) {
+        const page = 音频播放页(file, req.url || '/')
+        res.writeHead(200, {'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store', Vary:headers.Vary,
+          'Content-Length':Buffer.byteLength(page)})
+        res.end(req.method === 'HEAD' ? undefined : page)
+        return
+      }
     }
     const ifRange = req.headers['if-range']
     const range = req.method === 'GET' && (!ifRange || ifRange === etag)

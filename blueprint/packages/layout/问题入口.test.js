@@ -1,3 +1,4 @@
+import { 界面模式桩 } from './界面模式桩.js'
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ test('原生问卷晚登记仍可接管恢复卡；保留注入、草稿与子�
     }, effect: callback => effects.push(callback()), slots: {
         entries: () => entries, subscribe: (key, callback) => { listeners.set(key, callback); return () => listeners.delete(key); },
     } };
-    const context = vm.createContext({ h: (type, props, ...children) => ({ type, props, children }), react: {}, fetch: () => { requests++; } });
+    const context = vm.createContext({ ...界面模式桩, h: (type, props, ...children) => ({ type, props, children }), react: {}, fetch: () => { requests++; } });
     const 界面语言 = readFileSync(new URL('../../../viewer/界面语言.js', import.meta.url), 'utf8').replace(/^export /gm, '');
     vm.runInContext(界面语言 + '\n' + readFileSync(new URL('./问题恢复.js', import.meta.url), 'utf8').replace(/^import .*\n/gm, '').replace(/^export /gm, '') + '\nthis.register=注册持久问题;', context);
     assert.doesNotThrow(() => context.register({ inject: (_keys, setup) => setup(scope) }));

@@ -1,0 +1,149 @@
+/* 人文夜间：连续的炭灰纸面、灰白文字与细线，提亮留给选中和浮出内容。 */
+html[data-blueprint-soft-night] .bpc{
+  color:var(--skin-ink);color-scheme:dark;
+  --frame:var(--skin-soft);--sys-fill:var(--skin-surface);--sys-ink:var(--skin-ink);
+  --sys-border:var(--skin-line);--sys-head:var(--skin-surface);--chip:var(--skin-hover);
+  --soft-shadow:0 1px 3px #0002;
+  --soft-shadow-raised:0 2px 5px #0003,0 6px 14px -5px #0005;
+  --soft-shadow-floating:0 2px 6px #0004,0 10px 24px -8px #0007
+}
+
+/* 节点保留一张完整暗纸；编号与工具退后，运行、待答和选中承担阅读重点。 */
+html[data-blueprint-soft-night] .bpc .ncompact.ndock{--dock-meta-paper:transparent;--dock-meta-ink:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact:is(.ntree,.nhead){background:var(--skin-surface)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree>.bhead{background:transparent}
+html[data-blueprint-soft-night] .bpc .ncompact.nblueprint.nseat{
+  --seat-rule:var(--skin-control);--seat-hair:var(--skin-line);--seat-bed:var(--skin-inset);--seat-fill:var(--skin-surface)
+}
+html[data-blueprint-soft-night] .bpc .nseat .node-root-spine>.seat-spine-name{background:var(--skin-surface);color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpc :is(.bhead,.band,.bfoot,.band>.cell,.nmodel>div,.nmenu div,.nknot,.nfold .cnt){border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .bhead .btype{border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bpc .bfoot .bar{background:var(--skin-inset)}
+html[data-blueprint-soft-night] .bpc .pn{background:var(--skin-soft)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree.o-idle{background:var(--skin-surface);opacity:1}
+html[data-blueprint-soft-night] .bpc .ntree.o-idle .bhead :is(.num,.bname){color:var(--st-idle-ink)}
+html[data-blueprint-soft-night] .bpc :is(.s-idle,.s-done) :is(.r1,.r2){color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpc .s-idle .pn{background:var(--skin-soft);color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpc .s-dead :is(.r1,.r2,.pn){color:var(--st-dead-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-stage :is(.nbrick.ncompact.o-done,.band.s-done){--soft-status-rail:color-mix(in srgb,var(--st-done-rail) 60%,var(--skin-muted))}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact:is(.ntree,.nhead).o-done::before{width:2px}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree .s-run .node-tree-status{color:var(--st-run-ink);font-weight:600}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree .s-ask .node-tree-status{color:var(--st-ask-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree .s-wait .node-tree-status{color:var(--st-wait-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree .s-stop .node-tree-status{color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree .s-dead .node-tree-status{color:var(--st-dead-ink)}
+html[data-blueprint-soft-night] .bpc .s-gone{background:var(--skin-inset);color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpc :is(.o-gone,.g-gone,.g-dead){border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .g-dead .goal{color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree.is-gray{border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree.sel{border-color:var(--skin-ink);outline-color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree.sel::after{border-color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree :is(.node-tools,.node-actions) button:not(.node-versions,.node-mark.is-on,.node-undo-delete){color:#919191}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree:is(.sel,:hover,:focus-within) :is(.node-tools,.node-actions) button:not(:disabled,[aria-disabled=true],.node-versions,.node-mark.is-on){color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree :is(.node-tools,.node-actions) button:hover:not(:disabled){background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:not(.is-reset):hover:not(:disabled),
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree .node-tools button.node-undo-delete:hover{background:var(--skin-primary);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked .node-actions button.node-mark.is-on:hover{background:var(--mark-rail);color:var(--mark-ink)}
+html[data-blueprint-soft-night] .bpc .nbrick .nplugins{background:var(--skin-surface);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .nbrick :is(.nplug,.nplug-open){background:var(--skin-surface);color:var(--skin-secondary);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bpc .nbrick .nplug.gate{background:var(--skin-primary);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] .bpc .nbrick :is(.nplug.inherited,.nplug-open){color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpc .nbrick .nplug.gate.inherited{background:var(--skin-soft);color:var(--skin-muted);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .bpc-wires path[stroke]:not([data-cross]){stroke:var(--skin-wire)}
+html[data-blueprint-soft-night] .bpc .bpc-wires path[data-cross]{stroke:var(--skin-focus)}
+html[data-blueprint-soft-night] .bpc .bpc-wires .bpc-zone{stroke:var(--skin-line)}
+
+/* 首页保留人文标题；输入本体局部提亮，内部操作不再另铺一条灰带。 */
+html[data-blueprint-soft-night] .bpc .bpc-home-heading h1{font-family:var(--bp-editorial,Georgia,"Songti SC","Microsoft YaHei UI","Microsoft YaHei",serif);font-weight:400;line-height:1.12;letter-spacing:-.025em}
+html[data-blueprint-soft-night] .bpc .bpc-home-list{background:var(--skin-nav);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .bpc-home-ask{background:var(--skin-raised);border-color:var(--skin-line);border-radius:10px;box-shadow:var(--soft-shadow)}
+html[data-blueprint-soft-night] .bpc .bpc-home-ask:is(:focus-within,[data-drag]){border-color:var(--skin-focus)}
+html[data-blueprint-soft-night] .bpc .bpc-home-ask-bar{background:transparent;border-radius:0 0 9px 9px}
+html[data-blueprint-soft-night] .bpc :is(.bpc-home-attach,.bpc-home-mode-btn){background:transparent;border-color:transparent;color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-home-attach:hover,.bpc-home-model:hover,.bpc-home-mode-btn:hover){background:var(--skin-hover);border-color:transparent;color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-home-attach[aria-pressed=true],.bpc-home-mode-btn[aria-expanded=true]){background:var(--skin-selected);border-color:var(--skin-line);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-home-model option{background:var(--skin-raised);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-home-modes{background:var(--skin-raised);border-color:var(--skin-line);border-radius:8px;box-shadow:var(--soft-shadow-floating)}
+html[data-blueprint-soft-night] .bpc .bpc-home-modes button:is(:hover,:focus-visible){background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bpc .bpc-home-go{background:var(--skin-primary);border-color:var(--skin-primary);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] .bpc .bpc-home-go:hover:not(:disabled){background:var(--skin-primary-hover);border-color:var(--skin-primary-hover);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] .bpc .bpc-home-file{background:var(--skin-inset);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .bpc-home-file[data-bad]{border-color:var(--st-stop-line)}
+html[data-blueprint-soft-night] .bpc .bpc-home-card{background:var(--skin-surface);border-color:var(--skin-line);border-radius:7px;overflow:hidden}
+html[data-blueprint-soft-night] .bpc .bpc-home-card:is(:hover,:focus-visible){background:var(--skin-hover);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bpc .bpc-home-card>button{color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpc .bpc-home-card>button:hover{background:var(--skin-hover);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-home-card>button[aria-pressed=true]{color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-home-card>button[data-confirm]{background:var(--st-stop-paper);color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-home-card>button[aria-disabled=true]:hover{background:transparent;color:var(--skin-disabled)}
+html[data-blueprint-soft-night] .bpc .bpc-home-ghost rect.box{fill:var(--skin-surface);stroke:var(--skin-control)}
+html[data-blueprint-soft-night] .bpc .bpc-home-ghost rect.strip{fill:var(--skin-line)}
+
+/* 控制带与卡片同级，真正浮出的菜单提亮一级；收件靠语义侧标提示。 */
+html[data-blueprint-soft-night] .bpc :is(.bpc-command-strip,.bpc-plan-bar,.bpc-tools){background:var(--skin-surface);border-color:var(--skin-line);box-shadow:var(--soft-shadow)}
+html[data-blueprint-soft-night] .bpc .bpc-command-strip{--bpc-overlay-divider:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .bpc-tools{color:var(--skin-secondary);box-shadow:0 1px 2px #0002}
+html[data-blueprint-soft-night] .bpc :is(.bpc-command-strip .nmodel .seg.open,.bpc-command-strip .nmenu div.on,.bpc-tools button[aria-pressed=true]){background:var(--skin-selected);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-command-strip .nmodel>.nmenu,.bpc-collab-menu){background:var(--skin-raised);border-color:var(--skin-line);box-shadow:var(--soft-shadow-floating)}
+html[data-blueprint-soft-night] .bpc .bpc-inbox{background:var(--skin-surface);border-color:var(--skin-line);border-radius:8px}
+html[data-blueprint-soft-night] .bpc .bpc-inbox-head{background:var(--skin-surface);color:var(--st-ask-ink);border-bottom:1px solid var(--skin-line);border-radius:7px 7px 0 0;box-shadow:inset 3px 0 var(--st-ask-rail)}
+html[data-blueprint-soft-night] .bpc .bpc-inbox[data-level=确认] .bpc-inbox-head{background:var(--skin-surface);color:var(--st-wait-ink);border-color:var(--skin-line);box-shadow:inset 3px 0 var(--st-wait-rail)}
+html[data-blueprint-soft-night] .bpc .bpc-inbox-pick:last-child{border-radius:0 0 7px 7px}
+html[data-blueprint-soft-night] .bpc .bpc-plan-bar button:hover{background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bpc .bpc-plan-bar button.is-primary:hover{background:var(--skin-primary-hover);border-color:var(--skin-primary-hover);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] .bpc .bpc-vs-card{background:var(--skin-surface);border-radius:9px}
+html[data-blueprint-soft-night] .bpc .bpc-vs-head{background:var(--skin-surface);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .bpc-vs-head>em.is-run{color:var(--st-run-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-vs-card[data-at=mid]{box-shadow:0 0 0 1px var(--skin-focus),var(--soft-shadow-raised)}
+html[data-blueprint-soft-night] .bpc .bpc-vs-card.is-reset{background:repeating-linear-gradient(135deg,var(--skin-surface) 0 6px,var(--skin-line) 6px 7px);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bpc .bpc-vs-card.is-reset .bpc-vs-head{background:transparent}
+html[data-blueprint-soft-night] .bpc .bpc-vs-card.is-reset[data-at=mid]:hover{background:repeating-linear-gradient(135deg,var(--skin-soft) 0 6px,var(--skin-control) 6px 7px)}
+html[data-blueprint-soft-night] .bpc .bpc-vs-rail>button:hover:not(:disabled){background:var(--skin-hover)}
+
+/* 新建节点与确认框沿用相同的暗纸与轻边线，表头不额外铺亮色。 */
+html[data-blueprint-soft-night] .bpc .bpc-add-panel{background:var(--skin-surface);border-color:var(--skin-line);border-radius:10px;box-shadow:var(--soft-shadow-floating)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-add-panel>header,.bpc-add-foot){background:var(--skin-surface);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .bpc-add-kind{border-radius:9px;overflow:hidden;box-shadow:none}
+html[data-blueprint-soft-night] .bpc .bpc-add-kind-spine{background:var(--st-idle-rail)}
+html[data-blueprint-soft-night] .bpc .bpc-add-kind[aria-pressed=true]{box-shadow:0 0 0 1px var(--skin-focus)}
+html[data-blueprint-soft-night] .bpc .bpc-add-kind[aria-pressed=true] .bpc-add-kind-spine{background:var(--skin-focus)}
+html[data-blueprint-soft-night] .bpc .bpc-add-panel :is(input,textarea,select){background:var(--skin-inset);border-color:var(--skin-control);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-add-panel :is(input,textarea,select):disabled{color:var(--skin-disabled)}
+html[data-blueprint-soft-night] .bpc .bpc-add-panel .bpc-add-masters :is(.bpc-add-master-pick,[data-new-master],.bpc-add-star):hover{background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bpc .bpc-add-foot button:hover:not(:disabled){background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bpc .bpc-add-foot button.is-primary:hover:not(:disabled){background:var(--skin-primary-hover);border-color:var(--skin-primary-hover);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] .bpc .bpc-add-panel>header .bpc-add-inherit[aria-checked=true] i::after{background:var(--skin-canvas)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.bpc-add-veil{background:rgb(0 0 0 / .42)}
+html[data-blueprint-soft-night] .bpc .bpc-add-wire path.is-rest{stroke:var(--skin-muted)}
+
+/* 当前运行的标题与分组只作细线索引，状态文字保持可读。 */
+html[data-blueprint-soft-night] .bpc .bpc-running-panel{background:var(--skin-surface);border-color:var(--skin-line);box-shadow:var(--soft-shadow-floating);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-running-panel>header,.bpc-running-group,.bpc-running-row){background:transparent;border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc .bpc-running-group{color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpc .bpc-running-toggle{color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-running-toggle b,.bpc-running-main,.bpc-running-note button){color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-running-toggle:not([data-active]) .bpc-running-mark{color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-running-toggle:hover,.bpc-running-toggle[aria-expanded=true]){background:var(--skin-hover);border-color:var(--skin-control);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-running-row p{color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-running-kind,.bpc-running-note,.bpc-running-row-head>span,.bpc-running-panel>header>span,.bpc-running-group>span){color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpc .bpc-running-stop{background:transparent;border-color:var(--skin-control);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-running-stop:hover:not(:disabled),button.bpc-running-main:hover){background:var(--skin-hover);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bpc .bpc-running-stop:disabled{color:var(--skin-disabled)}
+html[data-blueprint-soft-night] .bpc .bpc-running-row .bpc-running-error{color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-message,.bpc-operation-message,.bpc-soft-note){background:var(--skin-raised);border-color:var(--skin-line);color:var(--skin-secondary);box-shadow:var(--soft-shadow-floating)}
+html[data-blueprint-soft-night] .bpc :is(button,input,textarea,select):focus-visible{outline-color:var(--skin-focus)}
+html[data-blueprint-soft-night] .bpc :is(.bpc-home-attach,.bpc-home-mode-btn,.bpc-home-go,.bpc-home-modes button,.bpc-home-file,.bpc-plan-bar button,.bpc-vs-rail>button,.bpc-add-panel input,.bpc-add-panel textarea,.bpc-add-panel select,.bpc-add-panel button,.bpc-running-stop){border-radius:5px}
+html[data-blueprint-soft-night] .bpc .bpc-soft-note{border-radius:7px}
+
+/* 删除确认框挂在 body，单独接回颜色变量；破坏性操作仍用语义色。 */
+html[data-blueprint-soft-night] .bpc-confirm-dialog{
+  --surface:var(--skin-surface);--ink:var(--skin-ink);--ink-2:var(--skin-secondary);--ink-3:var(--skin-muted);
+  --edge:var(--skin-control);--hairline:var(--skin-line);
+  color-scheme:dark;background:var(--skin-surface);color:var(--skin-ink);border-color:var(--skin-line);border-radius:10px;box-shadow:var(--soft-shadow-floating,0 2px 6px #0004)
+}
+html[data-blueprint-soft-night] .bpc-confirm-dialog button{border-radius:5px}
+html[data-blueprint-soft-night] .bpc-confirm-dialog::backdrop{background:rgb(0 0 0 / .6)}
+html[data-blueprint-soft-night] .bpc-confirm-dialog button:hover{background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bpc-confirm-dialog button[value=delete]{background:var(--skin-st-stop-paper);border-color:var(--skin-st-stop-line);color:var(--skin-st-stop-ink)}
+html[data-blueprint-soft-night] .bpc-confirm-dialog button[value=delete]:hover{background:var(--skin-st-stop-rail);border-color:var(--skin-st-stop-rail);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] .bpc-confirm-dialog button:focus-visible{outline:2px solid var(--skin-focus);outline-offset:2px}

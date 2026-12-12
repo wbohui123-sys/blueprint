@@ -22,8 +22,46 @@
      inst.nodePos(nodeId)  // {x,y} 开屏对准用
    宿主要自己排位置（Blueprint 新界面的座位图纸）就传 `排布(vis, 尺)`，见下面 opts 那一行。
 */
+/* 绕路的直角线（图纸宿主给 `路: {干, 横}`）：从右边出、横到竖干、竖到那一道、横到那一块正下方、往上进它的下边。 */
+function 绕路线(从, 到, 路) {
+  return `M${从.x},${从.y} H${路.干} V${路.横} H${到.x} V${到.y}`;
+}
+/* 树上的直角线：从总节点右边出，走到竖干（`折距`），竖着到那一块的高度，再横着进它的左边。 */
+function 直角线(从, 到, 折距, 圆角 = 0) {
+  if (Math.abs(从.y - 到.y) < .001) return `M${从.x},${从.y} H${到.x}`;
+  const 中 = 从.x + Math.min(折距, Math.max(0, 到.x - 从.x - 4));
+  if (圆角 && 到.x > 从.x) {
+    const 半高 = Math.abs(到.y - 从.y) / 2, 方向 = Math.sign(到.y - 从.y);
+    const 出角 = Math.min(圆角, 半高, 中 - 从.x);
+    const 入角 = Math.min(圆角, 半高, 到.x - 中);
+    return `M${从.x},${从.y} H${中 - 出角} Q${中},${从.y} ${中},${从.y + 出角 * 方向} V${到.y - 入角 * 方向} Q${中},${到.y} ${中 + 入角},${到.y} H${到.x}`;
+  }
+  return `M${从.x},${从.y} H${中} V${到.y} H${到.x}`;
+}
+
+/* 竖着的直角线（自由蓝图 11-22，上一层在上、后面的在下）：从上面那张卡下边中点出，竖着下到两排正中（`折距`），横到下面那张卡的正上方，再竖着进它的上边。 */
+function 竖直角线(从, 到, 折距, 圆角 = 0) {
+  if (Math.abs(从.x - 到.x) < .001) return `M${从.x},${从.y} V${到.y}`;
+  const 中 = 从.y + Math.min(折距, Math.max(0, 到.y - 从.y - 4));
+  if (圆角 && 到.y > 从.y) {
+    const 方向 = Math.sign(到.x - 从.x), 半宽 = Math.abs(到.x - 从.x) / 2;
+    const 出角 = Math.min(圆角, 半宽, 中 - 从.y), 入角 = Math.min(圆角, 半宽, 到.y - 中);
+    return `M${从.x},${从.y} V${中 - 出角} Q${从.x},${中} ${从.x + 出角 * 方向},${中} H${到.x - 入角 * 方向} Q${到.x},${中} ${到.x},${中 + 入角} V${到.y}`;
+  }
+  return `M${从.x},${从.y} V${中} H${到.x} V${到.y}`;
+}
+
+const 节点状态们 = ['gone','dead','done','idle','run','wait','ask','stop'];
+const 节点带状态 = band => 节点状态们.includes(band.状态) ? band.状态 : 'idle';
+const 节点状态权重 = ['gone','stop','ask','dead','run','wait','done','idle'];
+function 节点砖态(bands) {
+  return bands.map(节点带状态).sort((a,b) => 节点状态权重.indexOf(a) - 节点状态权重.indexOf(b))[0] || 'idle';
+}
+
 window.MirrorRender = function(opts){
   const stage = opts.stage, wires = opts.wires;
+  const toolbar = opts.projectToolbar;
+  const modelToolbar = toolbar && (opts.projectModelToolbar || toolbar);
   const onSelect = opts.onSelect || (()=>{});
   const onRestart = opts.onRestart || (()=>{});
   /* 新图纸的紧凑节点；保留选项名兼容宿主，不传时沿用旧 Studio 的尺寸与 part 格。 */
@@ -31,7 +69,7 @@ window.MirrorRender = function(opts){
   // 新图纸取消子树折叠；未传时保留旧 Studio 的交互。
   const 子树折叠 = opts.子树折叠 !== false;
   const 节点操作态 = opts.节点操作态 || (()=>({}));
-  /* 宿主提供节点附属控件：{宽, 签, 建(), 位置?}。宽计入排布，dock 的「铭牌」位置不占正文。 */
+  /* 宿主提供节点附属控件：{宽, 签, 建()}。宽计入排布。 */
   const 节点侧栏 = opts.节点侧栏 || (()=>null);
   const onToggle = opts.onToggle || (()=>{});
   /* PULSE 那块词块被按了 —— 宿主页面拿去发请求（`onPulse(要开, 柜)`）。 */
@@ -68,6 +106,9 @@ window.MirrorRender = function(opts){
   const lastPos = {};            // node_id → {x,y} 渲染后可查(开屏对准)
   const 砖缓存 = new Map();
   let 缓存项目 = null, 上回线 = '';
+  /* 图纸宿主给的"点中才画的线"（`台树.js` 的 选中线）和上一次排好的锚点：select 时照它重画，不重排。 */
+  let 选线Of = null, 选锚 = {};
+  let 工具栏签 = null, 工具栏目录 = null;
   const 挪 = (el, x, y) => {
     if(el.style.left !== x+'px') el.style.left = x+'px';
     if(el.style.top !== y+'px') el.style.top = y+'px';
@@ -88,6 +129,17 @@ window.MirrorRender = function(opts){
     stop: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="4" y="4" width="8" height="8" fill="currentColor"/></svg>',
     restart: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M12.5 6.5a4.7 4.7 0 1 0 .1 3M12.5 2.8v3.7H8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>',
     busy: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><g fill="currentColor"><circle cx="3" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="13" cy="8" r="1"/></g></svg>',
+    /* 11-14 晚：卡顶右边的扳手（插槽）和删除；11-22 加 ➕（在后面接一个节点）。 */
+    add: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></svg>',
+    slots: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10.6 2.2a3.4 3.4 0 0 0-3.9 4.5L2.4 11a1.3 1.3 0 0 0 1.9 1.9l4.3-4.3a3.4 3.4 0 0 0 4.5-3.9l-2 2-1.9-.5-.5-1.9Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter"/></svg>',
+    delete: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 4.5h10M6.5 4.5V2.8h3v1.7M4.5 4.5l.6 8.7h5.8l.6-8.7M7 7v4M9 7v4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square"/></svg>',
+    /* 11-26：重置（逆时针回转，和 restart 那枚左右相反）——版本钮只有一版时画它。 */
+    reset: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 6.5a4.7 4.7 0 1 1-.1 3M3.5 2.8v3.7h3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>',
+    /* 11-26：换类型（两道相反的箭头）。 */
+    swap: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square" stroke-linejoin="miter"/></svg>',
+    /* 11-27：标记（一面小旗）——卡上开始钮旁边那枚开关；按亮时旗子是实心的。 */
+    mark: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 14V2.5M4 3h8l-2 3 2 3H4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" stroke-linejoin="miter"/></svg>',
+    marked: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 14V2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/><path d="M4 3h8l-2 3 2 3H4Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter"/></svg>',
   };
 
   /* 拍子轨（`DESIGN_GUIDE.md` 3.4）：一根到底，段与段之间一道竖分隔。
@@ -139,7 +191,7 @@ window.MirrorRender = function(opts){
     return `<div class="nkz"><div class="nkill${字?' busy':''}" role="button" tabindex="0"`
       + ` title="${esc(译('停下当前项目的全部节点与辅助会话。输入框的「停」只停止当前对话节点'))}">`
       + `<div class="cell rail"><i>■</i></div>`
-      + `<div class="cell pn">stop all</div>`
+      + `<div class="cell pn">${toolbar ? esc(译('全部停止')) : 'stop all'}</div>`
       + `<div class="cell st">${esc(字 || 'NOW')}</div>`
       + `</div>`
       + `<span class="ksay">${esc(译('停止当前项目所有节点'))}</span>`
@@ -154,7 +206,7 @@ window.MirrorRender = function(opts){
     return `<div class="nkz"><div class="nstart${字?' busy':''}" role="button" tabindex="0"`
       + ` title="${esc(译('给这个项目里停着、还没交付的节点各发一句「继续」：被你停下的、被重启切断的、出事故断掉的、没东西可等卡住的。在跑的不打扰。只管这个项目'))}">`
       + `<div class="cell rail"><i aria-hidden="true"><svg width="10" height="10" viewBox="0 0 12 12" style="display:block"><path d="M3 1.5 10 6 3 10.5Z" fill="currentColor"/></svg></i></div>`
-      + `<div class="cell pn">start all</div>`
+      + `<div class="cell pn">${toolbar ? esc(译('全部启动')) : 'start all'}</div>`
       + `<div class="cell st">${esc(字 || 'GO')}</div>`
       + `</div>`
       + `<span class="ksay">${esc(译('启动当前项目所有节点'))}</span>`
@@ -162,18 +214,13 @@ window.MirrorRender = function(opts){
   };
 
   /* 原生七态与名册 gone 显示态 → CSS 类。 */
-  const STATES = ['gone','dead','done','idle','run','wait','ask','stop'];
-  const stOf = n => STATES.indexOf(n.状态) >= 0 ? n.状态 : 'idle';
+  const STATES = 节点状态们;
+  const stOf = 节点带状态;
   /* **一块砖两条带、两个状态时，最外那圈边听谁的：视觉重量最重的那一条。**
      （DESIGN_GUIDE 3.3，2026-09-03 定。）带只管纸、条、字；**边只有一圈，落在砖上** ——
      两条带各画一圈就成了四个框，而它是一块砖。
      顺序＝ 3.3 那张表从重到轻，`indexOf` 小的赢。 */
-  const 重量 = ['gone','stop','ask','dead','run','wait','done','idle'];
-  const 砖态 = n => {
-    const b = (n.带们||[]).map(stOf);
-    if(!b.length) return 'idle';
-    return b.sort((x,y) => 重量.indexOf(x) - 重量.indexOf(y))[0];
-  };
+  const 砖态 = n => 节点砖态(主带们(n));
 
   /* 镜像只认两件事：废掉 → 沉底；**交差了（服务端给的 `n.交了`）→ 虚变实**。跟卡的七态无关。 */
   const 账齐 = n => !!n.交了;
@@ -204,33 +251,109 @@ window.MirrorRender = function(opts){
   const MH=32, MGAP=10;
   const KW=子树折叠 ? 20 : 0;                   /* 分叉结那一格的宽（贴在砖右侧，DESIGN_GUIDE 3.10） */          /* Model 带：高、离 PULSE 的缝（DESIGN_GUIDE 3.8b） */
   const PITCH = CW + COL_GAP, GPITCH = GW + 40;
-  // 新图纸按真实节点类型区分总设计师、dock 和 run；座位外壳不决定节点身份。
-  const 节点角色 = n => 顶栏右签 && ['helm', 'dock'].includes(n.类型) ? n.类型 : '';
-  const 内容宽 = n => 节点角色(n) === 'helm' ? 248 : CW;
-  const 顶栏高 = n => 节点角色(n) === 'dock' ? 56 : 节点角色(n) === 'helm' ? 68 : HEAD;
+  // 新图纸只为项目入口加铭牌。根节点可以由不同类型的旧记录投影出来。
+  const 项目根 = n => 顶栏右签 && n.是Blueprint;
+  /* 图纸上的卡（自由蓝图 11-22：只有一种卡，节点全部平级）：顶上一层写类型和编号，右边 ➕、设置、删除；第二层名字和开始／暂停；
+     下面一行描述，右边写在跑／停着。11-14 到 11-21 的 Owner／Worker 两种卡、Chief of Staff 小头、企业工牌在 git 和回收站里。 */
+  const 类型字 = { 普通: 'agent', 专家: 'expert', codex: 'Codex', 'claude-code': 'Claude Code' };
+  /* 卡顶的类型字（和内核 节点叫法、canvas 台树.js 同一套）：agent、它那一类的名字（plan、Blender 建模……；11-30 起不写 expert）、Codex、Claude Code。 */
+  // 队员（11-27 用户：「标签从 codex 改成 codex team，dsh 和 Claude code 也是一样」）：照它那一种的字后面加 team（AGENT TEAM、CODEX TEAM、CLAUDE CODE TEAM）。
+  // 11-30 用户：「图上卡顶的 expert 也改」「我觉得就是节点名字，类型的名字」——自定义节点只写它那一类的名字（Blender 建模），和 spark、plan 一样。
+  const 本类型字 = n => n.类型 === '专家' && n.大师 ? n.大师 : (类型字[n.类型] || 类型字.普通);
+  const 卡类型字 = n => n.队员 ? 本类型字(n) + ' team' : 本类型字(n);
+  const 是树卡 = n => 顶栏右签 && !n.是Blueprint && n.种类 === 'node';
+  /* 紧凑 Dock 与 Run 同宽。Dock 的双层顶栏与单带正文合计 86px，另计两道外边。树上的卡都照这个样子。 */
+  const 是dock = n => 顶栏右签 && !n.是Blueprint && (n.类型 === 'dock' || 是树卡(n));
+  const 根座 = n => 项目根(n) ? T?.rootSeat : null;
+  /* Producer 小头的宽由图纸宿主定。 */
+  const 小头宽 = () => opts.rootWidth?.() ?? 224;
+  const 小头 = n => 项目根(n) && !根座(n);
+  const 内容宽 = n => {
+    if (项目根(n)) return 根座(n)?.width ?? 小头宽();
+    return CW;
+  };
+  const 顶栏高 = n => 项目根(n) ? (根座(n) ? 41 : 28) : 是dock(n) ? 41 : HEAD;
   const snap = v => Math.round(v/U)*U;
   /* **带高一律 40**（2026-09-16 用户：砖太高，够宽松地放下两行就行）。
      两行正文只占 32（16 ＋ 1 ＋ 15），40 里上下各余 4 —— 双带砖一直是 40，
      已经证过不局促。**独一条 60 那一档撤了**：它让单带砖白高 20。
      于是砖只剩两档：一条带 80／60，两条带 120。
      数值那一半在 `mirror.css` 的 `.band`，两边同一个数。 */
-  const 带数 = n => Math.max(1,(n.带们||[]).length);
-  const BANDH = n => 节点角色(n) ? 64 : BAND;
+  /* sub（新图纸 11-09）：节点用 subagent、Codex 开的帮手并进开它的卡，画成卡下面一条矮的窄条（用户：「短一截的特别窄的一条，不是和节点一个大小宽度的」），不算带。 */
+  const 是sub带 = b => 顶栏右签 && b?.种类 === 'sub';
+  const 主带们 = n => (n.带们||[]).filter(b => !是sub带(b));
+  const sub带们 = n => (n.带们||[]).filter(是sub带);
+  const SUBH = 20;
+  const 挂高 = n => sub带们(n).length ? sub带们(n).length * SUBH + 1 : 0;
+  const BANDH = n => 项目根(n) ? (根座(n) ? 58 : 60) : 是dock(n) ? 45 : BAND;
+  const 总览状态 = () => [
+    ['ask', 译('待回答')], ['stop', 译('已停止')], ['run', 译('正在运行')],
+    ['wait', 译('等待中')], ['done', 译('已完成')], ['idle', 译('未启动')], ['dead', 译('废掉')],
+  ];
+  /* 一条带点下去进哪里：它的会话；交给外部 agent 的进它的过程页；还没开过会话的内核节点（名册登记的那块，node_id 是「登记:号」）
+     也点得进——画布拿这个号去请宿主把它的对话开好（11-21 用户：「而不是一个实的可以点击的未开始的节点」）。 */
+  const 带点处 = (n, b) => b.会话 || (b.外部 ? '外部:' + b.号 : String(n.node_id || '').startsWith('登记:') ? n.node_id : 是树卡(n) ? '节点:' + n.node_id : '');
+  /* 卡上的状态字：名册的六个状态（没开始、在做、等你、等节点、交了、停了），等节点写在等谁。没有就空，照带上的颜色说。 */
+  // 等你的时候分两种（11-25，后台给 `等你什么`）：它问了问题＝待回答；它交了东西请你看＝待确认（对话页滑到底就算看过、成交了）。没给照旧。
+  const 等你字 = n => n.等你什么 === '回答' ? 译('待回答') : n.等你什么 === '确认' ? 译('待确认') : 译('等你回应');
+  const 待确认 = n => n.节点状态 === '等你' && n.等你什么 === '确认';
+  const 节点状态词 = (n, st) => {
+    if (st === 'stop') return 译('已停止');
+    if (st === 'ask') return 等你字(n);
+    const s = n.节点状态;
+    // 段二 2.7 五个；段五加回「等节点」：它放的一件交给了第一个节点（收件箱归它）、还没回——写等的是谁（「等 N1」，台树给 `等谁`）。
+    if (s === '等节点') return n.等谁 ? 译('等 {list}', { list: n.等谁 }) : 译('等待中');
+    return ({ 没开始: 译('等你指令'), 在做: 译('在做'), 等你: 等你字(n), 交了: 译('交了'), 停了: 译('停了') })[s] || '';
+  };
+  let 总览 = null;
+  const 是全局卡 = n => 项目根(n) && 总览 !== null;
+  const 状态格 = (section, label, count) =>
+    `<button type="button" data-work-section="${section}"${count ? '' : ' disabled'} title="${esc(label)}"><span>${esc(label)}</span><b>${count}</b></button>`;
+  const 工作格 = (work, ask) => [
+    状态格('todo', 译('未开始'), work.todo.length),
+    状态格('doing', 译('进行中'), work.doing.length),
+    状态格('decision', 译('待决策'), ask),
+    状态格('done', 译('已完成'), work.done.length),
+  ].join('');
   // 新界面使用 border-box；上下各 1px 外框单独计入排布，栏位不挤压。
   const 外边 = 顶栏右签 ? 2 : 0;
-  /* 执行砖高 ＝ 顶栏 20 ＋ 带高 × 带数 ＋ 底栏（**有拍子轨才有底栏**；run 没有）。 */
+  /* 执行砖高 ＝ 顶栏 ＋ 各带高度 ＋ 底栏（有拍子轨才有）。 */
   const FH = n => (n.拍子 && n.拍子.length) ? FOOT : 0;
-  const BH = n => 顶栏高(n) + BANDH(n)*带数(n) + FH(n) + 外边;
+  /* 驾驶舱（11-13）：卡上一排插件小标志（Producer 小头不画）；用户放的、还没开始的那一块，这一排末尾有「等你点开始」。 */
+  const PLUGH = 22;
+  const 插件字 = { steps: '段', compass: '衡', door: '门', chat: '说', eye: '看', bell: '铃', layers: '层', shield: '盾', check: '验', bookmark: '记', dot: '·' };
+  /* 11-14 晚用户要撤掉组织图卡底下这一行：插槽改从卡顶的扳手进。 */
+  const 有插件条 = n => !是树卡(n) && !项目根(n) && !小头(n) && !n.空位 && !!((n.插件们 && n.插件们.length) || (n.专家们 && n.专家们.length));
+  const 插件条 = n => `<div class="nplugins" data-plugins="${esc(n.node_id)}" title="${esc(译('插槽'))}">`
+    + (n.插件们 || []).map(p => `<span class="nplug${p.关卡 ? ' gate' : ''}${p.浅 ? ' inherited' : ''}" title="${esc([p.标题, p.关卡 ? 译('关卡') : '', p.浅 ? p.来自 : ''].filter(Boolean).join(' · '))}">${esc(插件字[p.标志] || String(p.标题 || '?').slice(0, 1))}</span>`).join('')
+    + (n.专家们 || []).map(名 => `<span class="nplug expert" title="${esc(译('专家') + ' · ' + 名)}">专</span>`).join('')
+    + `<button type="button" class="nplug-open" title="${esc(译('插槽'))}" aria-label="${esc(译('插槽'))}">＋</button></div>`;
+  /* 11-18：卡底的「等你判」撤了，等你看的都在 Chief of Staff 下面的收件箱里（canvas 的 板.js）。 */
+  const BH = n => 顶栏高(n) + (主带们(n).length * BANDH(n) || BANDH(n)) + FH(n) + 外边 + (根座(n)?.height || 0) + (有插件条(n) ? PLUGH : 0);
   /* **镜像高 ＝ 顶栏 20 ＋ 一格 40**（DESIGN_GUIDE 3.5，2026-09-29）：跟一条带的砖一样高，目标最多两行。
      行高按两边大的那个排，两边才不会撞行。 */
   const GH = () => HEAD + BAND + 外边;
   /* 行高 ＝ 两边大的那个。 */
-  const 体高 = n => Math.max(BH(n), GH(n));
+  /* 小头比镜像矮，不再按镜像撑高：命令栏要紧贴在它下面。 */
+  const 体高 = n => 小头(n) ? BH(n) : Math.max(BH(n) + 挂高(n), GH(n));
   const RH = n => 体高(n);
 
 
   function setData(data){
     T = data;
+    总览 = null;
+    if(opts.onLocateStatus){
+      const counts = tally(T.fullTree || T);
+      const groups = 总览状态().filter(([state]) => counts[state]).map(([state, label]) => [state, label, counts[state]]);
+      const work = T.workGroups || null;
+      // 总节点这一行讲整个系统（11-07 用户：「还需要让用户知道现在系统运行的状态如何，是都在有效运转，还是有节点出问题了，
+      // 还是有很多问题有待回复，还是都做完了」）。从重到轻：出问题 > 等你回答 > 在推进 > 在等 > 做完 > 没事。
+      // 待看不算等你回答（solo 下记给你回来看的，节点照常往下做）；0 号能不能接新事画在下面那条输入栏上（清单磁块）。
+      const 有事 = work && (work.todo.length || work.doing.length);
+      const state = counts.stop ? 'stop' : work?.decision.some(row => row.state === 'ask') || counts.ask ? 'ask'
+        : counts.run ? 'run' : counts.wait ? 'wait' : counts.done && !有事 && !counts.idle ? 'done' : counts.dead && !counts.idle ? 'dead' : 'idle';
+      总览 = { total: counts.总 - counts.gone, counts, groups, work, state, 有事: !!有事 };
+    }
     byId = Object.fromEntries((T.nodes||[]).map(n => [n.node_id, n]));
     父 = {};
     for(const n of T.nodes||[]) for(const c of n.children||[]) 父[c] = n.node_id;
@@ -265,7 +388,7 @@ window.MirrorRender = function(opts){
     const 侧焦 = 焦侧?.contains(document.activeElement)
       ? {id:焦砖, index:[...焦侧.querySelectorAll('button')].indexOf(document.activeElement)} : null;
     stage.querySelectorAll('.npz,.nkz,.nmodel,.nmenu').forEach(el=>el.remove());
-    关菜单 = 空关;
+    if(!toolbar) 关菜单 = 空关;
 
     const vis = [];
     const 折 = 折们();
@@ -278,6 +401,15 @@ window.MirrorRender = function(opts){
       if(!折.has(id)) (n.children||[]).filter(c=>byId[c]).forEach(walk);
     }
     for (const id of T.roots || []) walk(id);
+    const 工具栏在 = toolbar && opts.showProjectToolbar?.() && vis.length > 0;
+    const 签 = 工具栏在 ? JSON.stringify([T.project, 当前语言(), !!T.全启, T.全局模型, killLabel(), startLabel()]) : null;
+    const 目录 = 工具栏在 ? 模型目录() : null;
+    const 工具栏变 = toolbar && (签 !== 工具栏签 || 目录 !== 工具栏目录);
+    if(工具栏变){
+      关菜单(); toolbar.replaceChildren();
+      if(modelToolbar !== toolbar) modelToolbar.replaceChildren();
+      工具栏签 = 签; 工具栏目录 = 目录;
+    }
     const inVis = new Set(vis.map(n=>n.node_id));
     for(const [id,c] of 砖缓存) if(!inVis.has(id)){
       c.砖.remove(); c.镜?.remove(); c.折条?.remove(); c.结?.remove(); 砖缓存.delete(id);
@@ -328,6 +460,7 @@ window.MirrorRender = function(opts){
     const 侧栏们 = new Map(vis.map(n => [n.node_id, 节点侧栏(n)]));
     const 侧宽 = n => 侧栏们.get(n.node_id)?.宽 || 0;
     const 宿主 = 排布 && 排布(vis, {高: 体高, 宽: n => 内容宽(n) + 侧宽(n) + (!n.是Blueprint && 真孩子(n).length ? KW : 0), 结宽: n => !n.是Blueprint && 真孩子(n).length ? KW : 0, 孩子: 图kidsOf});
+    const 是台树 = Array.isArray(宿主?.框们);
     if(宿主) Object.assign(pos, 宿主.pos);
     else for(const r of 根们) place(r);
     const 列 = n => pos[n.node_id].col;
@@ -361,11 +494,15 @@ window.MirrorRender = function(opts){
 
     const anchors = {};
     for(const k in lastPos) delete lastPos[k];
+    const 放总控 = (el, host = toolbar) => {
+      (host || stage).appendChild(el);
+      if(!toolbar) 顺序.push(el);
+    };
 
     /* ── PULSE：压在 Blueprint 砖头上，一根引下线接进去。**不进 anchors** ——
            它不是节点，没有边，也不参与选中／悬停那一套。 ── */
-    if(!宿主 || 总控){
-    if(!宿主 && T.脉搏){
+    if(toolbar ? 工具栏在 && 工具栏变 : !宿主 || 总控){
+    if(!toolbar && !宿主 && T.脉搏){
       const P = T.脉搏;
       const el = document.createElement('div');
       el.innerHTML = 脉搏块(P);
@@ -388,15 +525,14 @@ window.MirrorRender = function(opts){
       const el = document.createElement('div');
       el.innerHTML = 停块();
       const 区 = el.firstChild;
-      区.style.cssText = `left:${总控x}px;top:${停y}px;width:${总控?.w || CW}px;height:${SH}px`;
+      if(!toolbar) 区.style.cssText = `left:${总控x}px;top:${停y}px;width:${总控?.w || CW}px;height:${SH}px`;
       /* 能点的只有那条带；右边那行字点了不许停 */
-      if(总控) 区.classList.add('bpc-project-control');
+      if(总控 || toolbar) 区.classList.add('bpc-project-control');
       const 带 = 区.querySelector('.nkill');
       带.addEventListener('mousedown', e => e.stopPropagation());
       带.addEventListener('click', e => { e.stopPropagation(); onKill(); });
       带.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); onKill(); } });
-      stage.appendChild(区);
-      顺序.push(区);
+      放总控(区);
     }
 
     /* ── Start：Stop 正下方。服务端给了「叫谁」那张单才长 ── */
@@ -404,15 +540,14 @@ window.MirrorRender = function(opts){
       const el = document.createElement('div');
       el.innerHTML = 启块();
       const 区 = el.firstChild;
-      区.style.cssText = `left:${总控x}px;top:${启y}px;width:${总控?.w || CW}px;height:${SH}px`;
-      if(总控) 区.classList.add('bpc-project-control');
+      if(!toolbar) 区.style.cssText = `left:${总控x}px;top:${启y}px;width:${总控?.w || CW}px;height:${SH}px`;
+      if(总控 || toolbar) 区.classList.add('bpc-project-control');
       const 带 = 区.querySelector('.nstart');
       const 按 = () => onStart(T.全启);
       带.addEventListener('mousedown', e => e.stopPropagation());
       带.addEventListener('click', e => { e.stopPropagation(); 按(); });
       带.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); 按(); } });
-      stage.appendChild(区);
-      顺序.push(区);
+      放总控(区);
     }
 
     /* ── Model 带（`DESIGN_GUIDE.md` 3.8b）：PULSE 正上方 `[Model][模型名 ▾][档位 ▾]`。**一个字都不判断** ——
@@ -428,20 +563,20 @@ window.MirrorRender = function(opts){
       const 档 = (值 && 值.reasoningEffort) || '';
       const 档名 = (档们.find(x => x.id === 档) || {}).name || 档 || '—';
       const 带 = document.createElement('div');
-      带.className = 'nmodel' + (总控 ? ' bpc-project-control' : '');
-      带.style.cssText = `left:${总控x}px;top:${模y}px;width:${总控?.w || 220}px;height:${MH}px`;
+      带.className = 'nmodel' + (总控 || toolbar ? ' bpc-project-control' : '');
+      if(!toolbar) 带.style.cssText = `left:${总控x}px;top:${模y}px;width:${总控?.w || 220}px;height:${MH}px`;
       带.title = 译('全局模型：改的这一下，这个项目所有节点都换成它；之后单独改某个节点它不管');
+      const 模型签 = toolbar ? esc(译('模型')) : 'Model';
       /* `占位` ＝ 宿主给的一句默认文字（新项目还没建时）：只摆字，两段都点不动，不冒充哪个模型 */
       if(G.占位){
-        带.innerHTML = `<div class="pn">Model</div>`
+        带.innerHTML = `<div class="pn">${模型签}</div>`
           + `<div class="seg m dead"><span>${esc(G.占位)}</span></div>`
           + `<div class="seg e dead"><span>—</span></div>`;
         带.title = G.占位;
         带.addEventListener('mousedown', e => e.stopPropagation());
-        stage.appendChild(带);
-        顺序.push(带);
+        放总控(带, modelToolbar);
       }else{
-      带.innerHTML = `<div class="pn">Model</div>`
+      带.innerHTML = `<div class="pn">${模型签}</div>`
         + `<div class="seg m" role="button" tabindex="0"><span>${esc(当前 ? 当前.name : 译('读取中…'))}</span><i>▾</i></div>`
         + (档们.length
             ? `<div class="seg e" role="button" tabindex="0"><span>${esc(档名)}</span><i>▾</i></div>`
@@ -459,7 +594,8 @@ window.MirrorRender = function(opts){
         段.querySelector('i').textContent = '▴';
         const 单子 = document.createElement('div');
         单子.className = 'nmenu';
-        单子.style.cssText = `left:${总控x + 段.offsetLeft}px;top:${模y + 带.offsetHeight}px;min-width:${段.offsetWidth + 2}px`;
+        单子.style.cssText = toolbar ? `right:0;top:100%;min-width:${段.offsetWidth + 2}px`
+          : `left:${总控x + 段.offsetLeft}px;top:${模y + 带.offsetHeight}px;min-width:${段.offsetWidth + 2}px`;
         单子.innerHTML = 项们.map((x,i) => `<div role="button" tabindex="0" data-i="${i}"${x.on?' class="on"':''}>${esc(x.名)}</div>`).join('');
         单子.addEventListener('mousedown', e => e.stopPropagation());
         单子.addEventListener('click', e => {
@@ -477,7 +613,7 @@ window.MirrorRender = function(opts){
             rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
           }
         });
-        stage.appendChild(单子);
+        (toolbar ? 带 : stage).appendChild(单子);
         关菜单 = () => { 单子.remove(); 段.classList.remove('open'); 段.querySelector('i').textContent = '▾'; 关菜单 = 空关; };
       };
       const 可按 = (段, 按) => {
@@ -485,7 +621,8 @@ window.MirrorRender = function(opts){
         段.addEventListener('keydown', e => {
           if(e.key==='Enter'||e.key===' '){
             e.preventDefault(); 按();
-            (stage.querySelector('.nmenu .on') || stage.querySelector('.nmenu [data-i]'))?.focus();
+            const controls = modelToolbar || stage;
+            (controls.querySelector('.nmenu .on') || controls.querySelector('.nmenu [data-i]'))?.focus();
           }
         });
       };
@@ -500,8 +637,7 @@ window.MirrorRender = function(opts){
         const x = 档们[i];
         if(x && x.id !== 档 && 当前) onGlobalModel({provider:当前.provider, model:当前.model, reasoningEffort:x.id}, G['会话']);
       }));
-      stage.appendChild(带);
-      顺序.push(带);
+      放总控(带, modelToolbar);
       }
     }
     }
@@ -512,26 +648,32 @@ window.MirrorRender = function(opts){
          配对线就差 10 像素，画出来是一道弯。现在矮的那块往下让一半，
          两块的正中落在同一条横线上，线是直的。 */
       const 行y = pos[n.node_id].y, 行中 = 行y + 体高(n)/2;
-      const x = xOf(n), h = BH(n), y = 行中 - h/2, 带们 = n.带们||[];
+      /* 卡连着下面的 sub 条一起在这一行里居中；线挂在卡本身的正中，竖线从 sub 条底下出。 */
+      const x = xOf(n), h = BH(n), 挂 = 挂高(n), y = 行中 - (h + 挂)/2, 带们 = 主带们(n), subs = sub带们(n);
+      const 卡中 = y + h/2, 卡底 = y + h + 挂;
       const gx = 宿主 ? 0 : xR(列(n)), gh = GH(n), 关 = 折.has(n.node_id);
       const 折计 = !n.是Blueprint && 真孩子(n).length && 关 ? 数枝(n) : null;
       const 会话 = 带们.find(b => b.主会话 || b.会话)?.主会话 || 带们.find(b => b.会话)?.会话;
-      const 操作态 = 顶栏右签 ? 节点操作态(会话) : null;
+      const 操作态 = 顶栏右签 ? 节点操作态(会话, n) : null;
+      let 操作内容 = 节点图标[操作态?.busy ? 'busy' : 操作态?.running ? 'stop' : 'start'];
+      /* 组织图的卡上启停也用图标（11-14 晚用户：「启动的中文换成方框的标志」），和重启、扳手、删除同宽。 */
+      if (是台树 && !操作态?.busy && typeof 操作态?.running !== 'boolean') 操作内容 = 节点图标.busy;
       /* 交给 Codex／Claude Code 的 run（叶 6）没有会话：不画启停、重启钮，停和接着做跟着整个项目走；点它看过程。 */
       const 外部带 = 带们.find(b => b.外部);
       const 结框 = 宿主?.分叉结?.[n.node_id];
       const 结右 = 结框 ? 结框.x + 结框.w + 1 : x + 内容宽(n) + KW;
       const 结中 = 结框 ? 结框.y + 结框.h / 2 : 行中;
       const 侧 = 侧栏们.get(n.node_id), 砖宽 = 内容宽(n) + 侧宽(n);
-      const 铭牌轮 = 节点角色(n) === 'dock' && 侧?.位置 === '铭牌';
-      const 签 = JSON.stringify([当前语言(), n, 关, 折计, !!结框, 侧?.宽, 侧?.位置, 侧?.签, ...(顶栏右签 ? [操作态] : [])]);
+      const 座 = 根座(n);
+      const 项目名 = 座 ? T.projectName || 译('未命名项目') : null;
+      const 签 = JSON.stringify([当前语言(), n, 砖宽, 关, 折计, !!结框, 侧?.宽, 侧?.位置, 侧?.签, ...(顶栏右签 ? [操作态] : []), 项目根(n) ? 总览 : null, 座, 项目名, 是台树]);
       const 旧 = 砖缓存.get(n.node_id);
       if(旧 && 旧.签 === 签 && 旧.砖.parentNode === stage && (!旧.镜 || 旧.镜.parentNode === stage)){
         挪(旧.砖, x, y); if(旧.镜) 挪(旧.镜, gx, 行中-gh/2);
         if(旧.结) 摆分叉(旧.结, 结框);
         if(旧.折条) 挪(旧.折条, 结右, 结中-10);
-        anchors[n.node_id] = {execR:{x:x+旧.出边, y:行中}, execL:{x, y:行中},
-          stageTop:{x:x+砖宽/2,y}, stageBottom:{x:x+砖宽/2,y:y+h}, ...(旧.镜 ? {goalL:{x:gx,y:行中}} : {})};
+        anchors[n.node_id] = {execR:{x:x+旧.出边, y:卡中}, execL:{x, y:卡中},
+          stageTop:{x:x+砖宽/2,y}, stageBottom:{x:x+砖宽/2,y:卡底}, ...(旧.镜 ? {goalL:{x:gx,y:行中}} : {})};
         lastPos[n.node_id] = {x, y};
         顺序.push(旧.砖); if(旧.结) 顺序.push(旧.结); if(旧.折条) 顺序.push(旧.折条); if(旧.镜) 顺序.push(旧.镜);
         continue;
@@ -543,70 +685,184 @@ window.MirrorRender = function(opts){
       const 砖 = document.createElement('div');
       /* `multi` ＝ 这块砖不止一条带 → 每条带压到 40（样式在 mirror.css）。
          **认的是带数，不是座位名。** */
-      const 态 = 砖态(n), 角色 = 节点角色(n);
+      // Chief of Staff 小头只说它自己（11-20 收敛）：轮廓、色条照它自己那条带，不照全项目的总览。
+      const 态 = 是全局卡(n) && !小头(n) ? 总览.state : 砖态(n), 是项目根 = 项目根(n), 是台 = 是dock(n);
       /* `o-<态>` ＝ **砖的最外轮廓**（边宽、虚实、外晕）。`s-<态>` 在带上，管纸／条／字。
          「等你回应」那份呼吸也挂在砖上 —— 3.3 写的是"整卡呼一下"，不是"半张卡呼一下"。 */
-      砖.className = 'nbrick o-' + 态 + (态==='ask' ? ' live' : '') + (外部带 || n.sub ? ' has-xtag' : '')
-                   + (带们.length>1 ? ' multi' : '')
-                   + (n.是根 || n.是Blueprint ? ' nroot' : '') + (n.后代在跑 ? ' echo' : '') + (顶栏右签 ? ' ncompact' : '') + (角色 ? ' n' + 角色 : '') + (铭牌轮 ? ' has-round-register' : '') + (n.空位 ? ' nempty' : '');
+      砖.className = 'nbrick o-' + 态 + (态==='ask' && !待确认(n) ? ' live' : '') + (待确认(n) ? ' is-confirm' : '') + (外部带 || n.sub ? ' has-xtag' : '') + (n.灰 ? ' is-gray' : '') + (n.待改 ? ' is-pending-edit' : '') + (n.待删 != null ? ' is-pending-delete' : '') + (n.标记 && !n.灰 ? ' is-marked' + (n.标记色 === 'red' ? ' is-marked-red' : '') : '') + (n.队员 ? ' is-teammate' : '')
+                   + (带们.length>1 ? ' multi' : '') + (是树卡(n) ? ' ntree' : '')
+                   + (n.是根 || n.是Blueprint ? ' nroot' : '') + (n.后代在跑 ? ' echo' : '') + (顶栏右签 ? ' ncompact' : '') + (是项目根 ? ' nblueprint' : '') + (小头(n) ? ' nhead' : '') + (是台 ? ' ndock' : '') + (n.种类 ? ' k-' + n.种类 : '') + (是树卡(n) ? ' t-' + (n.类型 || '普通') : '') + (n.空位 ? ' nempty' : '')
+                   + (座 ? ' nseat' : '') + (T.rootSeat?.id === n.node_id ? ' nseated-dock' : '');
       砖.style.cssText = `left:${x}px;top:${y}px;width:${砖宽}px;height:${h}px`;
+      if(座) 砖.style.setProperty('--seat-slot-height', 座.height + 'px');
       /* 外部 run 的角标骑在上边框右侧（2026-10-18 用户选 C）：墨底反白写 CODEX／CLAUDE，不加色相；小签只留 run。
          run 用 subagent 开的会话同一个位置写 SUB（2026-10-18 用户：「右上角加一个 sub 的角标」）。 */
       const 外 = 外部带?.外部;
-      const 身份标 = !角色 ? '' : '<svg class="node-role-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">'
-        + (角色 === 'helm'
-          ? '<path class="node-role-register" d="M2 10V2H10M22 2H30V10M30 22V30H22M10 30H2V22M16 2V7M16 25V30M2 16H7M25 16H30"/><path d="M16 7L25 16L16 25L7 16Z"/><path d="M13 16H19M16 13V19"/>'
-          : '<path d="M8 3H3V29H8M24 3H29V29H24M11 6H21V26H11Z"/><path class="node-role-register" d="M11 12H21M11 20H21M6 16H11M21 16H26"/>') + '</svg>';
-      const 身份号 = 角色 ? `<span class="node-role-kind">${角色.toUpperCase()}</span><span class="node-role-number">${esc(顶号(n))}</span>` : esc(顶号(n));
+      const 名字 = 项目名 ?? (是项目根 ? 'Chief of Staff' : n.名字);
+      const 根说明 = 是项目根 ? [译('总节点'), ['Blueprint', 'Superagent', 'Producer', 'Chief of Staff', 项目名].includes(n.名字) ? '' : n.名字].filter(Boolean).join(' · ') : '';
+      const 名牌 = 是项目根 && opts.onOpenProfile
+        ? `<button type="button" class="bname node-profile" title="${esc(座 ? 名字 + ' · ' + 译('档案') : 译('节点信息'))}">${esc(名字)}${座 ? '' : `<small>${esc(译('档案'))} ↗</small>`}</button>`
+        : `<span class="bname" title="${esc(名字)}">${esc(名字)}</span>`;
+      const 根对话钮 = 小头(n) && 宿主?.框们 && opts.onOpenRootChat
+        ? `<button type="button" class="node-root-chat">${esc(译('对话'))} ↗</button>` : '';
+      /* 树上的卡顶上一层：种类字和编号。（11-17 起 Worker 就排在请它的那一块右边，不再另写"发回哪块"。）
+         11-18：Integrator 是岗位叫 Integrator 的 Owner，种类字照岗位写；11-20 改名 Platform（要求账构 111）。 */
+      /* 卡顶右边（11-14 晚）：扳手进这一块的插槽，删除这一块。只有组织图上的卡有，交出去的帮手没有。 */
+      const 管这块 = 是树卡(n) && !外部带 && !n.sub;
+      /* 灰的是待定分工方案里的节点（段二）：还没建出来，只能 ➕ 往方案里接、删掉，没有插槽、开始。 */
+      const 插槽钮 = 管这块 && !n.灰 && opts.onOpenPlugins ? `<button type="button" class="node-slots" title="${esc(译('插槽'))}" aria-label="${esc(译('{n} 的插槽', { n: n.号 }))}">${节点图标.slots}</button>` : '';
+      /* 版本（段三，11-24 用户挑了乙「原地上下翻」）：卡顶右边一枚写着现在第几版（v3）的钮，点开这张卡原地变成一摞，上下翻历代版本，最底下是重置。 */
+      // 还没开过对话的（一版都没有）不画：没有可翻的、也没有可重置的。
+      // 没重置过的第一版显示重置图标；重置后的新版本即使还没开会话，也显示当前的 v2、v3。
+      const 只一版 = !n.已重置 && Math.max(Number(n.版本数) || 0, Number(n.当前版) || 0) <= 1;
+      const 版本钮 = 管这块 && !n.灰 && !n.队员 && opts.onOpenVersions && Number(n.版本数) > 0 ? `<button type="button" class="node-versions${只一版 ? ' is-reset' : ''}" title="${esc(只一版 ? 译('重置') : 译('版本'))}" aria-label="${esc(只一版 ? 译('重置 {n}', { n: n.号 }) : 译('{n} 的版本', { n: n.号 }))}">${只一版 ? 节点图标.reset : 'v' + esc(String(n.当前版 || Math.max(1, Number(n.版本数) || 0)))}</button>` : '';
+      /* 换类型（11-26 用户：「我希望没启动的节点，用户可以点击节点上的按钮，来切换节点类型」；又指着扳手：「把这个按键换成切换节点模式的按键把，这个不怎么用」）：
+         放在扳手原来的位置，每张卡都有；还没开工的点得开（宿主 `能换类型(n)` 定），开工过的灰着、停上去说为什么（aria-disabled，好让提示照样出来）。 */
+      const 能换 = !!opts.能换类型?.(n);
+      const 换类型钮 = 管这块 && !n.灰 && !n.队员 && opts.onSwitchType ? `<button type="button" class="node-switch" title="${esc(能换 ? 译('换类型') : 译('已经开工过，不能换类型；要换就新建一个'))}" aria-label="${esc(译('{n} 换类型', { n: n.号 }))}"${能换 ? '' : ' aria-disabled="true"'}>${节点图标.swap}</button>` : '';
+      const 删除钮 = 管这块 && opts.onDeleteNode ? `<button type="button" class="node-delete" title="${esc(译('删除节点'))}" aria-label="${esc(译('删除节点 {n}', { n: n.号 }))}">${节点图标.delete}</button>` : '';
+      // 段二 2.7「节点本身不要重新设计」：卡顶右边照旧只有扳手和删除；➕ 挂在卡下面的出线上（画布画，和 11-14 起贴在卡外的加号一样）。
+      // 扳手（插槽）11-26 起不放在卡上了（插槽页还在，左窗照旧能进），它的位置给了换类型。
+      void 插槽钮;
+      // 卡顶右边只剩换类型和删除；版本钮在第二排开始钮左边（下面 操作钮）。
+      // 方案里要删的那片（11-26）：卡顶不放换类型、删除；最上面那张放一个「不删了」，点了从方案里撤掉删它的那一项。
+      const 不删钮 = n.待删根 && opts.onUndoDelete ? `<button type="button" class="node-undo-delete" title="${esc(译('从方案里撤掉：不删这一片了'))}">${esc(译('不删了'))}</button>` : '';
+      const 卡顶钮 = n.待删 != null ? (不删钮 ? `<span class="node-tools" role="group" aria-label="${esc(译('节点管理'))}">` + 不删钮 + '</span>' : '') : 换类型钮 || 删除钮 ? `<span class="node-tools" role="group" aria-label="${esc(译('节点管理'))}">` + 换类型钮 + 删除钮 + '</span>' : '';
+      const 铭牌 = 是台
+        ? `<i class="num"><span class="node-role-kind" title="${esc(是树卡(n) ? 卡类型字(n) : '')}">${esc(是树卡(n) ? 卡类型字(n) : 译('节点'))}</span><span class="node-role-number">${esc(n.灰 ? (n.号 || 译('待定')) : 顶号(n))}</span></i>`
+          + 卡顶钮
+          + 名牌
+        : (座 || 小头(n) ? '' : `<i class="num">${esc(顶号(n))}</i>`) + 名牌;
+      /* 启停、重启两个钮（名字那一层右边；Worker 卡上和扳手、删除一起收进鼠标停上去才出来的那一组）。 */
+      const 有操作 = !(是项目根 || 外部带 || n.sub || n.灰);
+      // Codex 自己开的队员（11-28 用户：「codex 的 team 去掉暂停开始按钮」）：Codex 不让外面直接给它的队员送话，开始会被拒；队员归带队的管，停带队的就连队员一起停。
+      // 只认「由」，不看卡头字；Claude Code 的队员照旧有。
+      const 启停钮 = 有操作 && 顶栏右签 && !(n.队员 && n.由 === 'codex') ? `<button class="node-toggle" type="button" data-session="${esc(会话 || '')}" data-number="${esc(n.号)}" data-action="${操作态.running ? 'stop' : 'start'}" title="${esc(操作态.busy ? 译('正在处理节点操作') : typeof 操作态.running !== 'boolean' ? 译('正在读取运行状态') : 操作态.running ? 译('停止节点 {n}', {n: n.号}) : 译('启动节点 {n}', {n: n.号}))}" aria-label="${esc(操作态.running ? 译('停止节点 {n}', {n: n.号}) : 译('启动节点 {n}', {n: n.号}))}"${(!会话 && !是树卡(n)) || 操作态.busy || typeof 操作态.running !== 'boolean' ? ' disabled' : ''}>${操作内容}</button>` : '';
+      const 重启钮 = 有操作 && !是树卡(n) ? `<button class="node-restart" type="button" data-session="${esc(会话 || '')}" data-number="${esc(n.号)}" title="${esc(会话 ? 译('重启节点 {n}', {n: n.号}) : 译('节点尚未启动'))}" aria-label="${esc(译('重启节点 {n}', {n: n.号}))}"${!会话 || 操作态?.busy ? ' disabled' : ''}>${顶栏右签 ? 节点图标.restart : '↻'}</button>` : '';
+      /* 标记：无→黄→红→无；边框和小旗使用同色，独立于节点运行状态。 */
+      // 队员（11-27，节点自己开的子 agent）：卡上只有开始／暂停和删除（用户：「只能删除或者开始暂停」；Codex 的队员 11-28 起只有删除）——没有标记、版本、换类型，下面也没有 ➕。
+      const 标记动作 = !n.标记 ? 译('标为黄色') : n.标记色 === 'red' ? 译('取消标记') : 译('标为红色');
+      const 标记钮 = 有操作 && 顶栏右签 && 是树卡(n) && !n.队员 && opts.onMark ? `<button class="node-mark${n.标记 ? ' is-on' : ''}" type="button" data-number="${esc(n.号)}" aria-pressed="${n.标记 ? 'true' : 'false'}" title="${esc(标记动作)}" aria-label="${esc(译('标记 {n}', {n: n.号}) + ' · ' + 标记动作)}">${n.标记 ? 节点图标.marked : 节点图标.mark}</button>` : '';
+      const 操作钮 = !有操作 ? '' : (顶栏右签 ? '<span class="node-actions" role="group" aria-label="' + esc(译('节点操作')) + '">' + 标记钮 + 版本钮 + 启停钮 : '') + 重启钮 + (顶栏右签 ? '</span>' : '');
       let inner = (外 ? `<span class="xtag" title="${esc([译('交给 {who} 做', {who: 外.执行者 || n.执行者全名 || n.执行者}), 外.model, 外.effort].filter(Boolean).join(' · '))}">${esc(String(外.短名 || n.执行者 || '').toUpperCase())}</span>`
           : n.sub ? '<span class="xtag" title="' + esc(译('run 用 subagent 交出去的一块，不在名册上')) + '">SUB</span>' : '')
-        + (角色 ? '<div class="node-role-edge" aria-hidden="true"></div>' : '')
-        + `<div class="bhead">${身份标}<i class="num">${身份号}</i><span class="bname" title="${esc(n.名字)}">${esc(n.名字)}</span>` + (n.类型 === 'run' ? (n.执行者 && !外 ? `<span class="btype" title="run · ${esc(译('交给 {who} 做', {who: n.执行者全名 || n.执行者}))}">run · ${esc(n.执行者)}</span>` : '<span class="btype">run</span>') : '')
-        + (外部带 || n.sub ? '' : (顶栏右签 ? '<span class="node-actions" role="group" aria-label="' + esc(译('节点操作')) + '">'
-          + `<button class="node-toggle" type="button" data-session="${esc(会话 || '')}" data-number="${esc(n.号)}" data-action="${操作态.running ? 'stop' : 'start'}" title="${esc(操作态.busy ? 译('正在处理节点操作') : typeof 操作态.running !== 'boolean' ? 译('正在读取运行状态') : 操作态.running ? 译('停止节点 {n}', {n: n.号}) : 译('启动节点 {n}', {n: n.号}))}" aria-label="${esc(操作态.running ? 译('停止节点 {n}', {n: n.号}) : 译('启动节点 {n}', {n: n.号}))}"${!会话 || 操作态.busy || typeof 操作态.running !== 'boolean' ? ' disabled' : ''}>${节点图标[操作态.busy ? 'busy' : 操作态.running ? 'stop' : 'start']}</button>` : '')
-        + `<button class="node-restart" type="button" data-session="${esc(会话 || '')}" data-number="${esc(n.号)}" title="${esc(会话 ? 译('重启节点 {n}', {n: n.号}) : 译('节点尚未启动'))}" aria-label="${esc(译('重启节点 {n}', {n: n.号}))}"${!会话 || 操作态?.busy ? ' disabled' : ''}>${顶栏右签 ? 节点图标.restart : '↻'}</button>`
-        + (顶栏右签 ? '</span>' : '')) + '</div>';
-      for(const b of 带们){
-        const st = stOf(b);
-        const mark = st==='run' ? RUNMARK : `<i>${GLYPH[st]||''}</i>`;
-        inner += `<div class="band s-${st}" data-node="${esc(b.会话 || (b.外部 ? '外部:' + b.号 : ''))}">`
-              +  `<div class="cell rail">${mark}</div>`
-              +  (顶栏右签 ? '' : `<div class="cell pn">${esc(印(b.part))}</div>`)
-              +  `<div class="cell txt"><div class="r1" title="${esc(b.一行)}">${esc(b.一行)}</div>`
-              +  (b.二行 ? `<div class="r2" title="${esc(b.二行全 || b.二行)}">${esc(b.二行)}</div>` : '')
+        + (座 ? `<span class="node-root-spine s-${态}" aria-hidden="true"><span class="rail">${态 === 'run' ? RUNMARK : `<i>${GLYPH[态] || ''}</i>`}</span><span class="seat-spine-name">CHIEF</span></span>`
+          : 是项目根 ? `<span class="node-root-spine" aria-hidden="true">${是台树 ? 'C' : 'CHIEF'}</span>` : '')
+        + `<div class="bhead">${铭牌}` + (小头(n) ? 根对话钮 : 是项目根 ? `<span class="node-root-label" title="${esc(根说明)}">${esc(座 ? 译('分工与派发') : 根说明)}</span>`
+          : !是台 && n.类型 === 'run' ? (n.执行者 && !外 ? `<span class="btype" title="run · ${esc(译('交给 {who} 做', {who: n.执行者全名 || n.执行者}))}">run · ${esc(n.执行者)}</span>` : '<span class="btype">run</span>') : '')
+        + 操作钮 + '</div>';
+      const 用状态标 = 是台树 && 是树卡(n);
+      const 画布状态词 = 是台树 ? Object.fromEntries(总览状态()) : {};
+      for(const [index, b] of 带们.entries()){
+        const st = 是全局卡(n) && index === 0 && !小头(n)
+          ? 总览.state
+          : stOf(b);
+        const mark = st==='run' ? RUNMARK : `<i>${用状态标 && st === 'idle' ? '−' : st === 'ask' && 待确认(n) ? '!' : GLYPH[st] || ''}</i>`;
+        /* 树上的卡：状态字写在第二行右边，待回答和停止时照状态带写；其余保留名册状态和依赖详情。 */
+        // 状态字照原来那套（11-20 起只认内核）：后台给的 状态 折成的那个字；方案里的灰节点另写一句。
+        const 状态词 = 用状态标 && (n.待删 != null && index === 0 ? 译('确认后删除') : n.灰 ? (n.方案 === '新' ? 译('建好以后在这里') : 译('方案里的，确认后才建')) : index === 0 && 节点状态词(n, st) || 画布状态词[st]);
+        const 角色标 = mark;
+        const 标类 = 用状态标 ? ' node-status-mark' : '';
+        const 标注 = 状态词 ? ` title="${esc(状态词)}" aria-hidden="true"` : '';
+        const 摘要 = 是全局卡(n) && index === 0;
+        inner += `<div class="band s-${st}"${摘要 ? '' : ` data-node="${esc(带点处(n, b))}"`}>`
+              +  `<div class="cell rail${标类}"${标注}>${角色标}</div>`
+              +  (顶栏右签 ? '' : `<div class="cell pn">${esc(印(b.part))}</div>`);
+        if(摘要){
+          const work = 总览.work;
+          const ask = work?.decision.length || 总览.groups.find(([state]) => state === 'ask')?.[2] || 0;
+          const statusLabel = { dead: 译('已关停'), stop: 译('有节点出问题'), ask: 译('等你回答'),
+            run: 译('都在推进'), wait: 译('在等待'), done: 译('都做完了'), idle: 总览.有事 ? 译('没在跑') : 译('等你交代事情') }[总览.state];
+          const heading = !work ? 译('正在读取…')
+            : work.doing.length ? 译('{n} 件事进行中', { n: work.doing.length })
+            : work.todo.length ? 译('{n} 件事待处理', { n: work.todo.length })
+            : work.done.length ? 译('暂无待处理事项') : 译('等你交代事情');
+          const health = `<i></i><strong>${esc(statusLabel)}</strong>`;
+          const states = `<div class="node-project-summary-states" title="${esc(译('全局节点'))} ${总览.total}">
+              <span>${esc(译('节点'))} ${总览.total}</span>
+              ${总览.groups.map(([state, label, count]) => `<button type="button" data-locate-state="${state}" style="--node-summary-color:var(--st-${state}-rail)" title="${esc(label)}"><i aria-hidden="true"></i><span>${esc(label)}</span><b>${count}</b></button>`).join('')}
+            </div>`;
+          const 待答钮 = ask ? `<button type="button" class="node-project-attention" data-work-section="decision">${esc(译('{n} 件待回答', { n: ask }))} ↗</button>` : '';
+          if(小头(n)){
+            /* Chief of Staff 小头（11-20 收敛，用户：「cos 都回答好了工作完成了，怎么还显示等我回答状态？」）：和别的卡一样只说它自己——
+               内核给它算的状态（色块＋一个词，studio 照内核折好的那条带）。原来这一行写的是全项目的总览和"N 件待回答"，
+               读起来像它在等你；全项目要你回的几件在下面收件箱里数，各状态几块在工具栏下面那一行。 */
+            const 词 = 节点状态词(n, st) || Object.fromEntries(总览状态())[st] || '';
+            inner += `<div class="cell txt node-project-summary">
+              <div class="node-head-duty">${esc(译('整体方向和分工，和我说'))}</div>
+              <div class="node-head-status"><div class="node-project-health" data-health="${st}"><i></i><strong>${esc(词)}</strong></div></div></div></div>`;
+            continue;
+          }
+          inner += `<div class="cell txt node-project-summary" role="group" aria-label="${esc(译('全局节点'))}">
+            ${座 ? `<details class="node-seat-health"><summary class="node-project-health" data-health="${总览.state}" title="${esc(译('全局节点'))}">${health}</summary>${states}</details>`
+              : `<div class="node-project-health" data-health="${总览.state}">${health}</div>
+                ${待答钮 || `<div class="node-project-summary-total">${esc(heading)}</div>`}`}
+            <div class="node-project-work">${work ? 工作格(work, ask) : 待答钮}</div>
+            ${座 ? '' : states}</div></div>`;
+          continue;
+        }
+        const 次行 = b.二行 ? `<div class="r2" title="${esc(b.二行全 || b.二行)}">${esc(b.二行)}</div>` : '';
+        // 树上的卡没有第二行字时（11-26 用户：「这个部分的字数限制改成……25 个字差不多？不然第二行空着没用」）：简介最多写满两行，第二行接在右下角的状态字左边。
+        if (状态词 && !次行 && 用状态标) {
+          inner += `<div class="cell txt"><div class="r1 r1-two" title="${esc(b.一行)}"><span class="r1-gap" aria-hidden="true"></span><span class="node-tree-status">${esc(状态词)}</span>${esc(b.一行)}</div></div></div>`;
+          continue;
+        }
+        inner += `<div class="cell txt"><div class="r1" title="${esc(b.一行)}">${esc(b.一行)}</div>`
+              +  (状态词 ? `<div class="node-tree-detail">${次行}<span class="node-tree-status">${esc(状态词)}</span></div>` : 次行)
               +  `</div></div>`;
       }
+      if(有插件条(n)) inner += 插件条(n);
+      /* sub 条：卡下面一条一条挂着，比卡短一截（从状态条右边起），矮的一行写号和名字；点它进那个员工的对话。 */
+      if(subs.length) inner += `<div class="nsubs">${subs.map(b => {
+        const st = stOf(b), 名 = [b.号, b.名字].filter(Boolean).join(' ');
+        return `<div class="band nsub s-${st}" data-node="${esc(b.会话 || '')}" data-number="${esc(b.号 || '')}" style="--sub-signal:var(--st-${st}-rail)" title="${esc([名, b.二行].filter(Boolean).join(' · '))}">`
+          + `<i aria-hidden="true"></i><span>${esc(名)}</span>${b.外部 ? `<b>${esc(String(b.外部.短名 || b.外部.执行者 || '').toUpperCase())}</b>` : ''}</div>`;
+      }).join('')}</div>`;
       if(FH(n)) inner += 拍子轨(n);
+      if(座){
+        const at = 座.options.findIndex(option => option.id === 座.id);
+        const count = i => String(i).padStart(2, '0');
+        const states = Object.fromEntries(总览状态());
+        inner += `<div class="node-seat-extension" style="--seat-dock-height:${座.dockHeight}px">
+          <div class="node-seat-well" aria-hidden="true"></div>
+          ${座.options.length > 1 ? `<button type="button" class="node-seat-index" data-seat-toggle aria-expanded="${!!座.open}"><span>${esc(译('切换 Dock'))}</span><b>${count(at + 1)} / ${count(座.options.length)} <i aria-hidden="true">↕</i></b></button>`
+            : 座.id != null ? `<div class="node-seat-index"><span>${esc(译('当前 Dock'))}</span><b>01 / 01</b></div>` : ''}
+          ${座.id == null ? `<span class="node-seat-empty">${esc(译('等待派出 Dock 台'))}</span>` : ''}
+          <div class="node-seat-track" style="left:calc(${座.x - 1}px - var(--root-spine-width));top:${座.inset}px">
+          ${座.open ? `<div class="node-seat-choices">${座.options.filter(option => option.id !== 座.id).map(option =>
+            `<button type="button" data-seat-choice="${esc(option.id)}" class="s-${esc(option.state)}" style="--seat-signal:var(--st-${esc(option.state)}-rail)">
+              <span class="node-seat-number">${esc(option.number)}</span><span><strong>${esc(option.name)}</strong><small>${esc(states[option.state] || '')}</small></span>
+              <span class="rail" aria-hidden="true"></span>
+            </button>`).join('')}</div>` : `${at > 0 ? '<i class="node-seat-peek is-above"></i>' : ''}${at >= 0 && at < 座.options.length - 1 ? '<i class="node-seat-peek"></i>' : ''}`}
+          </div></div>`;
+      }
       /* `空位` ＝ 宿主给的占位（座位图纸：helm 还没派出总 dock 时卡里那一块）：只留外框，不印号、名字、按钮和带 */
       if(n.空位) inner = '';
       砖.innerHTML = inner;
-      let 控件区 = null;
-      if(角色 === 'dock' && !n.空位){
-        const 顶栏 = 砖.querySelector('.bhead'), 操作 = 顶栏.querySelector('.node-actions');
-        if(操作 || 铭牌轮){
-          控件区 = document.createElement('div'); 控件区.className = 'node-controls';
-          if(操作) 控件区.appendChild(操作);
-          顶栏.appendChild(控件区);
-        }
-      }
       const 侧栏 = 侧?.建();
       if(侧栏){
-        if(铭牌轮){
-          (控件区 || 砖.querySelector('.bhead')).appendChild(侧栏);
-        }else{
-          砖.style.paddingRight = 侧.宽 + 'px';
-          侧栏.style.cssText = `position:absolute;right:0;top:0;bottom:0;width:${侧.宽}px`;
-          砖.appendChild(侧栏);
-        }
+        砖.style.paddingRight = 侧.宽 + 'px';
+        侧栏.style.cssText = `position:absolute;right:0;top:0;bottom:0;width:${侧.宽}px`;
+        砖.appendChild(侧栏);
       }
       stage.appendChild(砖);
+      for (const [选, 做] of [['.node-versions', () => opts.onOpenVersions?.(n.node_id, 砖)], ['.node-switch', () => { if (能换) opts.onSwitchType?.(n.node_id); }], ['.node-undo-delete', () => opts.onUndoDelete?.(n.node_id)], ['.node-slots', () => opts.onOpenPlugins?.(n.node_id)], ['.node-delete', () => opts.onDeleteNode?.(n.号, n.名字, n.node_id)]]) {
+        const 钮 = 砖.querySelector(选);
+        if (!钮) continue;
+        钮.addEventListener('mousedown', e => e.stopPropagation());
+        钮.addEventListener('click', e => { e.stopPropagation(); 做(); });
+      }
+      砖.querySelector('.nplugins')?.addEventListener('click', e => {
+        e.stopPropagation();
+        opts.onOpenPlugins?.(n.node_id);
+      });
       顺序.push(砖);
       新砖.push(砖);
       /* **所有线都挂在砖的正中**：右缘中点出，左缘中点进（DESIGN_GUIDE 五，
          2026-09-03 用户裁定）。理由跟禁令 11 同一条 —— 一块砖一个号一个名字，
          线是**这块砖**伸出去的，不是它下半截那条带伸出去的，而那一格的号卡上根本没印。
          原来出线挂在最底下那条带上，读起来像"这条线是 Helm 拉的"。 */
-      anchors[n.node_id] = {execR:{x:x+砖宽, y:行中}, execL:{x, y:行中}, stageTop:{x:x+砖宽/2,y}, stageBottom:{x:x+砖宽/2,y:y+h}};
+      anchors[n.node_id] = {execR:{x:x+砖宽, y:卡中}, execL:{x, y:卡中}, stageTop:{x:x+砖宽/2,y}, stageBottom:{x:x+砖宽/2,y:卡底}};
       lastPos[n.node_id] = {x, y};
 
       /* ── 分叉结：有孩子才有（3.10）。**是砖的一格**：贴在砖右侧、跟砖一样高，外框接着砖的外框走
@@ -691,11 +947,14 @@ window.MirrorRender = function(opts){
     }
     /* ---- 边:砖与砖之间。砖内部的中缝不是边,不画箭头（3.5）---- */
     const paths = [];
+    const 横线 = (a, b) => {
+      const dx = (b.x - a.x) / 2;
+      return Math.abs(b.y - a.y) < .001 ? `M${a.x},${a.y} L${b.x},${b.y}`
+        : `M${a.x},${a.y} C${a.x+dx},${a.y} ${b.x-dx},${b.y} ${b.x},${b.y}`;
+    };
     /* `箭` ＝ 末端要不要三角。进子节点的线不要（2026-09-17 用户：「把连线右边连在子节点上的那个三角小箭头去掉」） */
     const bez = (a,b,c,w,dash,箭=true,from=null,to=null)=>{
-      const dx=(b.x-a.x)/2;
-      const d = Math.abs(b.y-a.y)<.001 ? `M${a.x},${a.y} L${b.x},${b.y}`
-        : `M${a.x},${a.y} C${a.x+dx},${a.y} ${b.x-dx},${b.y} ${b.x},${b.y}`;
+      const d = 横线(a, b);
       paths.push(`<path d="${d}"
         fill="none" stroke="${c}" stroke-width="${w}" ${dash?`stroke-dasharray="${dash}"`:''}${宿主 && to ? ` data-from="${esc(from)}" data-to="${esc(to)}"` : ''}/>`
         + (箭 ? `<path d="M${b.x},${b.y} l-6,-3 v6 z" fill="${c}"/>` : ''));
@@ -728,10 +987,42 @@ window.MirrorRender = function(opts){
         } else bez(anchors[prev.node_id].execR, me.execL, c, w, dash, false, prev.node_id, n.node_id);
       }
       for(const k of kids){
-        if(前轮(k)) continue;
+        if(前轮(k) || n.是Blueprint && T.rootSeat?.id === k.node_id) continue;
         const [c,w,dash] = estyleOf(k);
         bez(me.execR, anchors[k.node_id].execL, c, w, dash, false, n.node_id, k.node_id);
       }
+    }
+    /* 宿主给的区（新图纸：上"设计"、下"执行"）：直角细线框，区名小字在框的左上角，垫在所有线下面。不跟砖动（data-keep）。
+       11-14 晚用户要框的存在感低一点、区名用英文：框线颜色在 canvas 的 节点身份.css（又要强一点，改成三档墨色），区名两种语言都写 DESIGN／EXECUTION（同卡上的种类字一样是标签）。
+       11-15 用户嫌黑线粗糙，挑了"浅线整圈，区名嵌在线上"：框线回到卡片棱线那档浅灰，区名坐在上边线上，
+       底下垫一小块画布底色把那段线切开（区名是等宽 10px、字距 1px，一个字约 7px 宽，左右各留 6px）。 */
+    const 区名 = { dept: 'DEPARTMENTS', platform: 'PLATFORM' };
+    const 框线 = (宿主?.框们 || []).filter(框 => 区名[框.键]).map(框 =>
+      `<rect class="bpc-zone" x="${框.x}" y="${框.y}" width="${框.w}" height="${框.h}" fill="none" stroke="var(--line-strong)" stroke-width="1" shape-rendering="crispEdges" data-keep=""/>`
+      + `<rect class="bpc-zone-gap" x="${框.x + 10}" y="${框.y - 3}" width="${区名[框.键].length * 7 + 12}" height="6" fill="var(--workspace)" data-keep=""/>`
+      + `<text class="bpc-zone-name" x="${框.x + 16}" y="${框.y}" dominant-baseline="central" data-keep="">${esc(区名[框.键])}</text>`);
+    paths.unshift(...框线);
+    选线Of = typeof 宿主?.选中线 === 'function' ? 宿主.选中线 : null;
+    选锚 = anchors;
+    /* 宿主给的线（新图纸，`台树.js`）：都在 wires 里，压在砖后面。
+       端点是砖就挂砖（横线右缘出、左缘进；竖线下缘出、上缘进），是点就照点。挂砖的线带 data-from／to，画布移动时照它重描；只挂点的带 data-keep。 */
+    const 线色 = { ink: ['var(--ink)', 1.25], gray: ['var(--edge-goal)', 1] };
+    const 折线圆角 = opts.折线圆角?.() || 0;
+    for(const l of 宿主?.线们 || []){
+      /* 竖线：那一块在下面就下边出、上边进；在上面就反过来。 */
+      const 往上 = l.竖 && typeof l.到 === 'string' && anchors[l.从] && anchors[l.到] && anchors[l.到].stageBottom.y <= anchors[l.从].stageTop.y;
+      const 端 = (v, 出) => typeof v === 'object' ? v
+        : anchors[v]?.[l.路 && !出 ? 'stageBottom' : l.竖 ? (出 === !往上 ? 'stageBottom' : 'stageTop') : (出 ? 'execR' : 'execL')];
+      const a = 端(l.从, true), b = 端(l.到, false);
+      if(!a || !b) continue;
+      const [c, w] = 线色[l.色] || 线色.ink;
+      const 挂砖 = typeof l.从 === 'string' && typeof l.到 === 'string';
+      const 中 = (a.y + b.y) / 2;
+      const 折 = Number.isFinite(l.折距), 绕 = !!l.路;
+      const d = 绕 ? 绕路线(a, b, l.路) : 折 && l.竖 ? 竖直角线(a, b, l.折距, 折线圆角) : 折 ? 直角线(a, b, l.折距, 折线圆角)
+        : !l.竖 ? 横线(a, b) : Math.abs(a.x - b.x) < .001 ? `M${a.x},${a.y} L${b.x},${b.y}` : `M${a.x},${a.y} C${a.x},${中} ${b.x},${中} ${b.x},${b.y}`;
+      paths.push(`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}"`
+        + (挂砖 ? ` data-from="${esc(l.从)}" data-to="${esc(l.到)}" data-tint="${esc(c + '|' + w)}"${l.竖 ? ' data-vertical="1"' : ''}${折 ? ` data-elbow="${l.折距}"` : ''}${绕 ? ` data-route="${l.路.干},${l.路.横}"` : ''}` : ' data-keep=""') + '/>');
     }
     const 线 = paths.join('');
     if(线 !== 上回线 || (线 && !wires.firstChild)){ wires.innerHTML = 线; 上回线 = 线; }
@@ -739,12 +1030,50 @@ window.MirrorRender = function(opts){
     /* ---- 交互:点选 + 左右配对互亮 ----
        **能点的是「带」，不是「砖」。** 一块砖两条带是两个真会话,点哪条跳哪条;
        绑在砖上的话,点下带会冒泡到砖、选中上带 —— 而那是另一个会话。
-       砖本身不绑,所以顶栏和底栏点不动 —— 那两处不代表任何一个会话。 */
+       普通砖的顶栏和底栏不代表会话。总节点的正文和空白区域进入它的第一条会话。 */
+    for(const 砖 of 新砖){
+      砖.querySelector('[data-seat-toggle]')?.addEventListener('click', () => opts.onSeatToggle?.());
+      for(const button of 砖.querySelectorAll('[data-seat-choice]'))
+        button.addEventListener('click', () => opts.onSeatChoose?.(button.dataset.seatChoice, button));
+      砖.querySelector('.node-seat-extension')?.addEventListener('keydown', event => {
+        if(event.key === 'Escape' && T.rootSeat?.open){ event.stopPropagation(); opts.onSeatToggle?.(); }
+      });
+      for(const button of 砖.querySelectorAll('[data-work-section]'))
+        button.addEventListener('click', () => opts.onOpenWorkSection?.(button.dataset.workSection));
+      const health = 砖.querySelector('.node-seat-health');
+      health?.addEventListener('focusout', event => { if(!health.contains(event.relatedTarget)) health.open = false; });
+      health?.addEventListener('keydown', event => {
+        if(event.key !== 'Escape' || !health.open) return;
+        event.stopPropagation(); health.open = false; health.querySelector('summary').focus({preventScroll:true});
+      });
+      for(const button of 砖.querySelectorAll('[data-locate-state]')){
+        button.addEventListener('click', () => {
+          const state = button.dataset.locateState;
+          const details = button.closest('details');
+          if(details) { details.open = false; details.querySelector('summary')?.focus({preventScroll:true}); }
+          opts.onLocateStatus(((T.fullTree || T).nodes || []).filter(n => 砖态(n) === state).map(n => n.node_id));
+        });
+      }
+      砖.querySelector('.node-profile')?.addEventListener('click', () => opts.onOpenProfile(砖.dataset.brick));
+      砖.querySelector('.node-root-chat')?.addEventListener('click', () => opts.onOpenRootChat());
+      if(砖.classList.contains('nblueprint')) 砖.addEventListener('click', e => {
+        if(e.target.closest('.node-seat-extension, details, button, a') || e.target.closest('.band')?.dataset.node) return;
+        const id = byId[砖.dataset.brick]?.带们?.find(b => b.会话)?.会话 || 砖.dataset.brick;
+        select(id); onSelect(id, 砖);
+      });
+    }
     新砖.flatMap(砖 => [...砖.querySelectorAll('.node-restart')]).forEach(button => {
       button.addEventListener('mousedown', e => e.stopPropagation());
       button.addEventListener('click', e => {
         e.stopPropagation();
         onRestart(button.dataset.session, button.dataset.number, button);
+      });
+    });
+    新砖.flatMap(砖 => [...砖.querySelectorAll('.node-mark')]).forEach(button => {
+      button.addEventListener('mousedown', e => e.stopPropagation());
+      button.addEventListener('click', e => {
+        e.stopPropagation();
+        opts.onMark?.(button.dataset.number);
       });
     });
     新砖.flatMap(砖 => [...砖.querySelectorAll('.node-toggle')]).forEach(button => {
@@ -783,6 +1112,7 @@ window.MirrorRender = function(opts){
     });
     /* 重画以后宿主不在场，选中态得自己补回来 */
     if(selected) select(selected);
+    else 画选线(null);
     /* 重建、重排都会令浏览器丢焦点；全部排好后恢复，边界处落到仍可用的箭头。 */
     if(侧焦 && 侧焦.index >= 0){
       const buttons = [...(砖缓存.get(侧焦.id)?.侧栏?.querySelectorAll('button') || [])];
@@ -815,9 +1145,27 @@ window.MirrorRender = function(opts){
     stage.querySelectorAll('.selband').forEach(m=>m.classList.remove('selband'));
     selected = id;
     stage.querySelectorAll('.band[data-node]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.node === id)));
+    画选线(id);
     if(!id) return;
     mates(id).forEach(m => m.classList.add('sel'));
     带们OF(id).forEach(b => b.classList.add('selband'));
+  }
+
+  /* 点中才画的跨区线（图景二"分成上下两个区"，用户选乙）：点中一块 Designer，为它做的 run 亮起来、各连一根；
+     点中一个 run，连到它为的那块。从 run 右边横出、在框右边外面的那条道上竖着走、再横着进 Designer 右边；虚线、直角，一根一道。
+     换人或取消选中就全收掉。这几根不挂 data-from／data-keep：图纸挪动时藏起来，停稳了照最后的位置再现。 */
+  function 画选线(id){
+    wires.querySelectorAll('[data-cross]').forEach(el => el.remove());
+    stage.querySelectorAll('.relhi').forEach(m => m.classList.remove('relhi'));
+    const 们 = id && 选线Of ? 选线Of(id) || [] : [];
+    const 段们 = 们.map(l => {
+      const a = 选锚[l.从]?.execR, b = 选锚[l.到]?.execR;
+      if(!a || !b) return '';
+      const y1 = a.y + (l.从偏 || 0), y2 = b.y + (l.到偏 || 0);
+      return `<path data-cross="" d="M${a.x},${y1} H${l.绕} V${y2} H${b.x}" fill="none" stroke="var(--ink)" stroke-width="1.25" stroke-dasharray="4 3"/>`;
+    }).join('');
+    if(段们) wires.insertAdjacentHTML('beforeend', 段们);
+    for(const l of 们) for(const k of [l.从, l.到]) stage.querySelectorAll(`[data-brick="${css(k)}"]`).forEach(m => m.classList.add('relhi'));
   }
 
   /* 整棵树按砖数一遍各状态有几块 —— 数的是**砖的外框听谁的**（`砖态`），跟眼睛在树上看到的颜色同一份判据，

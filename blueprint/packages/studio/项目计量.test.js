@@ -96,3 +96,16 @@ test('当前价格标记在下一次换档时更新，周末与假期不伪造�
   assert.equal(meter('2026-10-16T18:00:00+08:00').nextPriceChangeAt, at('2026-10-19T09:00:00+08:00'));
   assert.equal(meter('2026-10-01T10:00:00+08:00').nextPriceChangeAt, at('2026-10-08T09:00:00+08:00'));
 });
+
+// 11-28：项目里没有 dsh 会话（节点全是 Codex、Claude Code）时按文件夹算：不读别的项目的会话，设备用量账照读。
+test('按文件夹算：没有会话也回一份计量，project 是这个文件夹，别的会话不算', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'blueprint-project-metering-folder-'))
+  try {
+    await mkdir(join(root, '系统文档')); await writeFile(join(root, '系统文档/用量.jsonl'), '')
+    const seen = []
+    const result = await 读取项目计量([{ id: 'other', cwd: '/different' }], null, async id => { seen.push(id); return [] }, table, [], undefined, root)
+    assert.equal(result.project, root)
+    assert.equal(result.total, 0)
+    assert.deepEqual(seen, [])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

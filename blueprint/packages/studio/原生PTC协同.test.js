@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { entryOf, fold } from './src/index.js'
 import { 产物引用, 定位产物引用 } from './src/产物.js'
-import { 工具调用Of, 工具结果Of } from '../context/src/消息协议.js'
+import { 工具调用Of, 工具结果Of } from './src/借来的/消息协议.js'
 
 const text = value => ({ type: 'text', text: value })
 const start = (subCallId, name, args, seq = 2) => ({ type: 'tool/ptc-dispatch-start', seq, time: seq * 10,

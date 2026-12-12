@@ -43,6 +43,33 @@ test('无效、越界和多段范围不发送错误字节；写请求不能读�
   assert.equal(response.status,405);assert.equal(response.headers.get('allow'),'GET, HEAD')
 })
 
+test('直接打开音乐呈现简洁播放器，嵌入音频和拖动进度仍读取原始字节',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'Blueprint音乐播放器核验-')),file=join(directory,'音乐 & "试听".wav')
+  await writeFile(file,'0123456789')
+  const server=createServer((req,res)=>{ 发送预览文件(req,res,file).catch(error=>res.destroy(error)) })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true})})
+  const url=`http://127.0.0.1:${server.address().port}/studio/preview/session/音乐.wav?t=123`
+  for(const headers of [{'Sec-Fetch-Dest':'iframe'},{'Sec-Fetch-Dest':'document'},{Accept:'text/html,application/xhtml+xml'}]) {
+    const response=await fetch(url,{headers}),page=await response.text()
+    assert.equal(response.headers.get('content-type'),'text/html; charset=utf-8')
+    assert.equal(response.headers.get('cache-control'),'no-store')
+    assert.match(page,/<audio controls preload="metadata"/)
+    assert.match(page,/音乐 &amp; &quot;试听&quot;\.wav/)
+    const source=page.match(/src="([^"]+)"/)[1].replaceAll('&amp;','&'),parsed=new URL(source,url)
+    assert.ok(source.startsWith('?'),'只替换查询参数，保留浏览器当前路径里的桌面预览凭据')
+    assert.equal(parsed.pathname,new URL(url).pathname)
+    assert.equal(parsed.searchParams.get('t'),'123');assert.equal(parsed.searchParams.get('raw'),'1')
+    const bytes=await fetch(parsed,{headers:{...headers,Range:'bytes=2-4'}})
+    assert.equal(bytes.status,206);assert.equal(bytes.headers.get('content-type'),'audio/wav');assert.equal(await bytes.text(),'234')
+  }
+  const embedded=await fetch(url,{headers:{'Sec-Fetch-Dest':'audio'}})
+  assert.equal(embedded.headers.get('content-type'),'audio/wav');assert.equal(await embedded.text(),'0123456789')
+  assert.match(embedded.headers.get('vary'),/Sec-Fetch-Dest/)
+  const head=await fetch(url,{method:'HEAD',headers:{Accept:'text/html'}})
+  assert.equal(head.headers.get('content-type'),'text/html; charset=utf-8');assert.equal(await head.text(),'')
+})
+
 test('画廊支持的图片、HTML、PDF、音视频都有浏览器可用的文件类型',()=>{
   for(const extension of 'png jpg jpeg gif webp svg avif bmp html htm pdf mp4 webm mov mp3 wav ogg m4a'.split(' ')) assert.ok(预览类型[extension])
   assert.equal(预览类型.mov,'video/quicktime');assert.equal(预览类型.pdf,'application/pdf')

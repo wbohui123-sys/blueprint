@@ -2,7 +2,9 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createMediaManager, MEDIA_PRESETS, MEDIA_PROTOCOLS, MEDIA_OPERATIONS } from '../../node/src/媒体服务.js'
+import { createMediaManager, MEDIA_PRESETS, MEDIA_PROTOCOLS, MEDIA_OPERATIONS } from './借来的/媒体服务.js'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { 国产服务商们, 对话路由Of, 管它的家 } from './国产服务商.js'
 
 const NS = 'llm-pi-ai'
 // dsh 0.2 原生 DeepSeek 的默认地址：Messages 兼容根（llm-deepseek 的 PUBLIC_BASE_URL）。
@@ -187,7 +189,20 @@ export function createConnectionManager(ctx, { projectRoot, fetch: fetcher = glo
         active: active.has(item.provider), error: item.error ? publicError(item.error) : '', projects: await usedProjects(item.provider),
       })
     }
-    return { providers: [...rows,...await media.list()], presets: [...API_PRESETS,...MEDIA_PRESETS], mediaProtocols:MEDIA_PROTOCOLS, mediaOperations:MEDIA_OPERATIONS, default: cat.default, writable: settings.writable, revision: descriptors.find(x => x.ns === NS)?.revision }
+    const mediaRows = await media.list()
+    const 原生id = rows.find(r => r.native)?.id || ''
+    // 「API」页上一排常用国产服务商（12-04）：每家接没接上、用的哪个地址；连接清单里的行标出归哪一家管（点开是那一家的快接表单）。
+    const quick = 国产服务商们.map(家 => {
+      const 路 = 家.对话?.原生 ? 原生id : 对话路由Of(家)
+      const 对 = rows.find(r => r.id === 路), 媒 = 家.媒体 ? mediaRows.find(r => r.id === 家.媒体) : null
+      const 存的 = 家.对话?.目录 ? at(descriptors.find(x => x.ns === NS)?.value, ['providers', 家.对话.目录]) : null
+      return { 键: 家.键, 名: 家.名, 说: 家.说, Key页: 家.Key页, 地址们: 家.对话?.地址们 || null, 自定义: !!家.对话?.自定义, 媒体: 家.媒体 || null,
+        对话: { 路由: 路 || null, 已接: !!(对?.key?.configured && 对.active), 有Key: !!对?.key?.configured, 模型数: (对?.models || []).length, 模型们: 家.对话?.自定义 ? (对?.models || []).map(m => m.id) : undefined,
+          ...(家.对话?.地址们 ? { 地址: 存的?.baseURL || '' } : {}) },
+        ...(家.媒体 ? { 媒体接: { 已接: !!媒?.key?.configured } } : {}) }
+    })
+    for (const r of [...rows, ...mediaRows]) { const 家 = 管它的家(r.id, 原生id); if (家) r.quick = 家 }
+    return { providers: [...rows,...mediaRows], quick, presets: [...API_PRESETS,...MEDIA_PRESETS], mediaProtocols:MEDIA_PROTOCOLS, mediaOperations:MEDIA_OPERATIONS, default: cat.default, routable: cat.routableProviders || [], writable: settings.writable, revision: descriptors.find(x => x.ns === NS)?.revision }
   }
   async function save(body) {
     return exclusive(async () => {
@@ -350,7 +365,103 @@ export function createConnectionManager(ctx, { projectRoot, fetch: fetcher = glo
       return { provider: model.provider, model: model.model }
     })
   }
-  return { list, save, remove, discover, test, setDefault, modelCatalog }
+  /**
+   * 目录里本来就有的服务商（zai、moonshotai-cn……）：只写一把 Key（和要换的地址），地址、协议、模型、思考档都照 dsh 目录。
+   * `apiKey` 空着＝留原来那把（只换地址）。`baseURL` 空串＝用目录的地址。
+   */
+  async function saveCatalog({ id, apiKey = '', baseURL } = {}) {
+    return exclusive(async () => {
+      const settings = service(ctx, 'settings'), credentials = service(ctx, 'credentials')
+      if (!settings.writable) throw new Error('当前配置只读，无法保存')
+      routeId(id)
+      const d = descriptor(settings, NS), stored = at(d.value, ['providers', id]), old = isDeleted(stored) ? {} : stored || {}
+      if (directory().some(x => x.provider === id && x.settingsNs !== NS)) throw new Error('这个服务商归别的插件管，这里改不了')
+      const key = String(apiKey || '').trim()
+      if (key.length > 8192 || /[\r\n]/.test(key)) throw new Error('API Key 格式不正确')
+      if (!key && !old.apiKeyEnv) throw new Error('请先填写 API Key')
+      const profile = 补默认重试策略({ ...old })
+      if (baseURL !== undefined) { if (String(baseURL).trim()) profile.baseURL = endpoint(baseURL); else delete profile.baseURL }
+      let newRef, previous
+      if (key) {
+        newRef = `BLUEPRINT_API_${id.replace(/-/g, '_').toUpperCase()}_${randomUUID().slice(0, 8).toUpperCase()}`
+        previous = await credentials.resolve(newRef)
+        await credentials.set(newRef, key)
+        profile.apiKeyEnv = newRef
+      }
+      try { await settings.mutate(NS, [{ op: 'set', path: ['providers', id], value: profile }], d.revision) }
+      catch (error) {
+        if (newRef) { try { if (previous?.value) await credentials.set(newRef, previous.value); else await credentials.unset(newRef) } catch {} }
+        throw new Error(publicError(error, [key]))
+      }
+      if (newRef && old.apiKeyEnv?.startsWith('BLUEPRINT_API_') && old.apiKeyEnv !== newRef) { try { await cleanupKey(old.apiKeyEnv) } catch {} }
+      return { id }
+    })
+  }
+  /** 照 dsh 自己的路由真问一句（和节点开会话走同一条），回 { model, latency } ；不通就抛错。 */
+  async function 真问(provider, 想要 = '') {
+    // 刚存的路由，dsh 换注册要一小会儿：最多等 3 秒看它的模型出来。
+    let cat, 组
+    for (let 次 = 0; 次 < 10; 次++) {
+      cat = await modelCatalog(); 组 = (cat.groups || []).find(g => g.id === provider)
+      if (组?.models?.length) break
+      await new Promise(r => setTimeout(r, 300))
+    }
+    const model = 想要 && 组?.models?.some(m => m.id === 想要) ? 想要 : 组?.models?.[0]?.id
+    if (!model) throw new Error((cat.failures || []).find(f => f.id === provider)?.message || '接上了，但 dsh 里还看不到它的模型')
+    const llm = service(ctx, 'llm'), signal = AbortSignal.timeout(60_000), start = Date.now()
+    const call = await llm.prepareCall({ provider, model, maxTokens: 256 }, signal)
+    for await (const _ of call.stream({ ...call.config, messages: [createUserMessage({ content: [{ type: 'text', text: 'Reply with OK.' }], source: { kind: 'user' } })], signal })) { /* 只要流得完 */ }
+    return { model, latency: Date.now() - start }
+  }
+  /**
+   * 「API」页的快接（12-04）：`{ 键, apiKey, 地址?, 模型们?, 带媒体? }`——一家填一把 Key：对话那一路照它的接法存好，有媒体模板的同一把 Key 顺带接上媒体（`带媒体` 不是 false 就接），
+   * 再各真试一次。回 { 对话: { ok, model?, latency?, 错? }, 媒体?: { ok, 错? } }；存不进就抛错（试不通不算存不进：Key 留着，界面照实说哪里不通）。
+   */
+  async function quick(body = {}) {
+    const 家 = 国产服务商们.find(x => x.键 === body.键)
+    if (!家) throw new Error('不认识这家服务商')
+    const key = String(body.apiKey || '').trim(), 清单 = await list()
+    let 路由
+    if (家.对话?.原生) {
+      const row = 清单.providers.find(r => r.native)
+      if (!row) throw new Error('dsh 自带的 DeepSeek 连接没加载，重开 DeepSeek Harness 再试')
+      if (!key) throw new Error('请先填写 API Key')
+      await save({ existing: true, id: row.id, name: row.name, baseURL: row.baseURL, models: row.models, apiKey: key, revision: row.revision })
+      路由 = row.id
+    } else if (家.对话?.目录) {
+      const 地址们 = 家.对话.地址们
+      const 地址 = 地址们 ? (地址们.some(x => x.url === body.地址) ? body.地址 : 地址们[0].url) : undefined
+      await saveCatalog({ id: 家.对话.目录, apiKey: key, baseURL: 地址 })
+      路由 = 家.对话.目录
+    } else {
+      const 定 = 家.对话.自定义, 有 = 清单.providers.find(r => r.id === 定.id && r.kind !== 'media')
+      const 们 = [...new Set((Array.isArray(body.模型们) ? body.模型们 : []).map(x => String(x || '').trim()).filter(Boolean))]
+      if (!们.length) throw new Error('至少挑一个模型：点「获取列表」，或者把模型名填进去')
+      if (!key && !有?.key?.configured) throw new Error('请先填写 API Key')
+      await save({ ...(有 ? { existing: true, revision: 有.revision } : {}), id: 定.id, name: 家.名, baseURL: 定.baseURL, api: 定.api,
+        models: 们.map(id => 有?.models?.find(m => m.id === id) || { id, name: id }), apiKey: key })
+      路由 = 定.id
+    }
+    const 果 = {}
+    try { 果.对话 = { ok: true, ...(await 真问(路由, body.模型们?.[0])) } } catch (error) { 果.对话 = { ok: false, 错: publicError(error, [key]) } }
+    if (家.媒体 && body.带媒体 !== false && key) {
+      const 模 = MEDIA_PRESETS.find(x => x.id === 家.媒体), 有 = (await media.list()).find(r => r.id === 家.媒体)
+      try {
+        await media.save({ ...(有 ? { existing: true, revision: 有.revision } : {}), kind: 'media', id: 模.id, name: 模.name, baseURL: 模.baseURL, api: 模.api,
+          models: 有?.models?.length ? 有.models : 模.models, apiKey: key })
+        果.媒体 = { ok: true }
+      } catch (error) { 果.媒体 = { ok: false, 错: publicError(error, [key]) } }
+    }
+    return 果
+  }
+  /** 快接表单里「获取列表」：自定义那几家（通义、豆包、硅基流动）问它的 /models。Key 不填就用已存的那把。 */
+  async function quickModels(body = {}) {
+    const 家 = 国产服务商们.find(x => x.键 === body.键), 定 = 家?.对话?.自定义
+    if (!定) throw new Error('这家的模型照 dsh 目录，不用另外获取')
+    const 有 = (await list()).providers.find(r => r.id === 定.id && r.kind !== 'media')
+    return discover({ ...(有 && !String(body.apiKey || '').trim() ? { existing: true } : {}), id: 定.id, baseURL: 定.baseURL, api: 定.api, apiKey: body.apiKey || '' })
+  }
+  return { list, save, remove, discover, test, setDefault, modelCatalog, quick, quickModels }
 }
 
 /** 管理配置的浏览器请求只接受同源 JSON，不借用 Agent 的工具和权限。 */
@@ -364,7 +475,7 @@ export function validateConnectionRequest(req) {
   if (req.method === 'POST' && !String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) throw new Error('API 管理请求须使用 JSON')
 }
 export function connectionHandler(manager, json) {
-  const methods = { save: manager.save, delete: manager.remove, discover: manager.discover, test: manager.test, default: manager.setDefault }
+  const methods = { save: manager.save, delete: manager.remove, discover: manager.discover, test: manager.test, default: manager.setDefault, quick: manager.quick, 'quick-models': manager.quickModels }
   return async (req, res, rel) => {
     let secret = ''
     try {

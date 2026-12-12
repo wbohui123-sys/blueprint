@@ -1,86 +1,56 @@
-/** 面向用户的节点档案。只投影工作事实，不读取系统提示、出生包或会话正文。 */
-import { 读名册, 行Of, 首节点, 派出者Of, 节点类型, 分身显示信息, 读工作文档, 节点文档Of, 同层分工 } from '../../roster/src/index.js'
-import { 派出标题 } from '../../node/src/方案.js'
-import { 执行者们 } from '../../node/src/子代理开关.js'
+/**
+ * 节点信息页（11-22 自由蓝图）：读项目的 `信息.db` 和节点的文件。
+ * 分段：它是谁（类型、接在谁后面、描述）、它的文件（`.blueprint/节点/<编号>.md`，建节点时写的关键信息）、
+ * 接在它后面的。清单是接在它后面的那一层。状态是五个之一（新名册.js 的 状态表；此刻在不在跑由 index.js 传进来）。
+ */
+import { 开信息库, 节点Of, 下一层们, 节点文件, 节点文件相对 } from '../../defaults/src/index.js'
+import { 状态表, 等你什么表 } from './新名册.js'
 
-const 文 = value => typeof value === 'string' ? value.trim() : ''
-const 正文 = value => 文(value).split(/\n\n——以下由系统补上——\n/)[0].trim()
-const 简介 = row => ({ id: row.id, name: 分身显示信息(row).name, kind: 节点类型(row), seat: row.seat || '',
-  session: row.session || '', goal: row.description || row.goal || row.task || '', status: row.status, result: row.result || '' })
+const 类型名 = { 普通: '普通节点', codex: 'Codex 节点', 'claude-code': 'Claude Code 节点' }
+// 自定义节点写它那一类的名字（11-30 用户：「该彻底」，不再说专家节点、大师）。
+const 类型字 = 节 => 节.类型 === '专家' && 节.专家 ? `${节.专家}节点` : 类型名[节.类型] || 节.类型
 
-function 找分工(blocks, id) {
-  for (const block of blocks || []) {
-    if (String(block.id) === id && block.action !== 'remove') return block
-    const found = 找分工(block.children, id)
-    if (found) return found
-  }
-  return null
+function 它是谁(库, 节) {
+  const 上 = 节.上一层 ? 节点Of(库, 节.上一层) : null
+  return [
+    `${节.编号}「${节.名字}」，${类型字(节)}，${上 ? `接在 ${上.编号}「${上.名字}」后面` : '在最上面一排'}。`,
+    节.描述 ? `描述：${节.描述}` : '',
+  ].filter(Boolean).join('\n')
 }
 
-/** 只取明确的成果报告；预测记录、调查草稿及机器收据不作为工作进展展示。 */
-export function 节点成果报告(record) {
-  const text = 文(record), markers = [...text.matchAll(/^【(第\s*\d+\s*(?:圈\s*·\s*成果报告|轮(?:轮报告|初步整合|下一轮方案|协作说明))|预测认识\s*·[^\n]+|调查预测)】[ \t]*\r?$/gm)], reports = []
-  for (let index = 0; index < markers.length; index++) {
-    const marker = markers[index]
-    if (!/^第\s*\d+\s*(?:圈\s*·\s*成果报告|轮(?:轮报告|初步整合|下一轮方案|协作说明))$/.test(marker[1])) continue
-    const body = text.slice(marker.index + marker[0].length, markers[index + 1]?.index ?? text.length).trim()
-    if (body) reports.push({ title: marker[1], body })
-  }
-  return reports.reverse()
-}
-
-export async function 读节点信息(root, id) {
-  const roster = await 读名册(root)
-  if (!roster) throw new Error('这个项目没有节点信息')
-  const row = 行Of(roster, String(id)), parentId = 派出者Of(row.id, roster)
-  const parent = parentId === null ? null : 行Of(roster, parentId)
-  // 派它的那一份（10-27 派 9）：这一块的格子，加上这一批共用的 whole（之间的联系）和 shared（项目情境）。
-  const 落定 = row.requestWriter === 'user' ? null : parent?.strategyReview?.execution?.落定
-  const assignment = 落定 ? 找分工(落定.blocks, row.id) : null
-  const source = await 读工作文档(root, row)
-  let document = {}, documentUnavailable = source === null
-  if (source !== null) {
-    try { document = 节点文档Of(source) } catch { documentUnavailable = true }
-  }
-  // 派出列表由名册投影成下方的协作卡；不把 add／rewrite、依赖键和内部结构重复上屏。
-  const plan = 文(document.structure).split(派出标题)[0].trim()
-  const children = roster.rows.filter(item => item.parent === row.id && item.status !== '去掉').map(简介)
-  const info = 分身显示信息(row)
-  // 后续总制作人也展示同一份项目起点，不把本阶段请求或系统启动文档当作用户原话。
-  const first = roster.rows.find(item => item.id === 首节点), initial = first?.initialState?.row
-  const projectRequest = initial?.originalRequest ?? first?.originalRequest ?? initial?.task ?? first?.task ?? ''
-  const waitingFor = row.wait && !row.wait.resolved ? (row.wait.conditions || []).flatMap(condition => {
-    const ids = condition.type === 'children' ? condition.nodes || [] : condition.node ? [condition.node] : []
-    if (ids.length) return ids.map(id => ({ kind: 'node', name: roster.rows.find(item => item.id === id)?.name || String(id), deliverable: condition.key || '' }))
-    return ['input', 'job'].includes(condition.type) ? [{ kind: condition.type }] : []
-  }) : []
+export async function 读节点信息(root, id, 在跑 = () => false, 跑过 = () => true, 断了 = () => false) {
+  const 库 = 开信息库(String(root))
+  if (!库) throw new Error('这个项目没有节点信息')
+  const 节 = 节点Of(库, String(id))
+  if (!节) throw new Error(`没有节点 ${id}`)
+  const 后面 = 下一层们(库, 节.编号), 状态 = 状态表(库, 在跑, 跑过, 断了)
+  let 文件 = ''
+  try { 文件 = String(await 节点文件(String(root), 节.编号) ?? '').trim() } catch { /* 没有文件就空着 */ }
+  const 上 = 节.上一层 ? 节点Of(库, 节.上一层) : null
+  const 简介 = n => ({ id: n.编号, name: n.名字 || '', kind: n.类型, session: n.会话 || '', state: 状态(n) })
+  // 等你的时候是要回答还是要确认（11-25，和树上一样）：对话页滑到底时，要确认的就算看过了。
+  const 等你什么 = 状态(节) === '等你' ? 等你什么表(库)(节.编号) : ''
   return {
-    ...简介(row), phase: row.selector?.last || '',
-    goal: info.description || row.goal || row.task || (parent === null ? 文(document.request) : '') || '',
-    ...(节点类型(row) === 'helm' ? { projectRequest: typeof projectRequest === 'string' ? projectRequest : '' } : {}),
-    parent: parent ? 简介(parent) : null, executor: 执行者们[row.executor]?.名字 || '',
-    responsibility: 文(document.responsibility),
-    // 和它收到的请求同一套六项（10-27 派 9）：做什么（goal）、之间的联系（whole＋link）、项目情境（shared＋situation）、工作等级、
-    // 同层分工（和请求一样由系统列，这里是此刻的状态）、必要规则；台另起一行。从分工收据读，不展示带系统说明的原始启动请求。
-    // tools、includes、excludes、expect、direction、ask 是 10-27 以前的旧格子，旧项目才有，界面折起来放。
-    level: row.level || 文(assignment?.level), bench: 文(row.bench),
-    whole: 文(落定?.whole), link: 文(assignment?.link), shared: 文(落定?.shared), situation: 文(assignment?.situation),
-    peers: [同层分工(roster, row), 文(assignment?.peers)].filter(Boolean).join('\n'), rules: 文(assignment?.rules),
-    tools: 文(assignment?.tools), includes: 文(assignment?.includes), excludes: 文(assignment?.excludes),
-    expect: 文(assignment?.expect), direction: 文(assignment?.direction), ask: 文(assignment?.ask),
-    approach: 文(assignment?.approach),
-    plan, children, waitingFor, reports: 节点成果报告(document.record),
-    handoff: 正文(row.handoff || row.deviation), checked: 文(row.checked), unchecked: 文(row.unchecked),
-    question: 文(row.handoffQuestion), documentUnavailable,
+    ...简介(节), 描述: 节.描述 || '', 大师: 节.专家 || '', ...(等你什么 ? { 等你什么 } : {}),
+    // 对话页顶上那张「节点信息」卡（11-25）：交代给它的话（节点文件全文，和它在项目里的相对路径，「看全文」打开用）。
+    文件, 文件位: 文件 ? 节点文件相对(节.编号, root).replace(/\\/g, '/') : '',
+    parent: 上 ? 简介(上) : null,
+    segments: [
+      { key: 'other', title: '它是谁', text: 它是谁(库, 节) },
+      { key: 'other', title: '它的文件', text: 文件 || '还没有' },
+      后面.length ? { key: 'children', title: '接在它后面的', text: 后面.map(n => `- ${n.编号} ${n.名字}（${类型字(n)}，${状态(n)}）`).join('\n') } : null,
+    ].filter(Boolean),
+    list: 后面.map(n => ({ id: n.编号, text: n.名字, from: 节.编号, status: 状态(n) })),
   }
 }
 
-export function 节点信息HTTP(json, { 项目根Of }) {
+/** `/api/node-information?项目=|session=&id=` 读节点信息。 */
+export function 节点信息HTTP(json, { 项目根Of, 在跑Of = () => () => false, 跑过 = () => true, 断了 = () => false }) {
   return async (req, res, url) => {
     if (req.method !== 'GET') return json(res, 405, { ok: false, message: '只能读取节点信息' })
     try {
-      const root = await 项目根Of(url.searchParams.get('session'))
-      return json(res, 200, { ok: true, value: await 读节点信息(root, url.searchParams.get('id')) })
+      const root = await 项目根Of({ 项目: url.searchParams.get('项目'), session: url.searchParams.get('session') })
+      return json(res, 200, { ok: true, value: await 读节点信息(root, url.searchParams.get('id'), 在跑Of(root), 跑过, 断了) })
     } catch (error) { return json(res, 200, { ok: false, message: String(error?.message || error) }) }
   }
 }

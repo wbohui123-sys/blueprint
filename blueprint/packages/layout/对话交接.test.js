@@ -1,3 +1,4 @@
+import { 界面模式桩 } from './界面模式桩.js'
 // 总 seat 自动交接：按真实槽生命周期跑 flow，导航先认项目，失败可重试，历史不抢焦点。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,7 +41,7 @@ function load() {
         return { getSnapshot: () => value, set: next => { value = next; for (const fn of listeners) fn(); },
             subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
     };
-    const context = vm.createContext({ h: (type, props, ...children) => ({ type, props, children }), react,
+    const context = vm.createContext({ ...界面模式桩, h: (type, props, ...children) => ({ type, props, children }), react,
         Date: class extends Date { static now() { return now; } },
         require: () => ({ createSnapshotStore }), use界面语言: () => 'zh',
         连接对话滚动: () => () => {}, ChatFlow: 'ChatFlow', BlueprintChatMaterials: 'ChatMaterials', useBlueprintPresentation() {},

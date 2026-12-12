@@ -19,18 +19,19 @@
  */
 
 import { readFile, readdir, mkdir, stat, open, rmdir, copyFile, writeFile, rename } from 'node:fs/promises'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, mkdirSync, realpathSync } from 'node:fs'
 import { 创建图纸实时 } from './图纸实时.js'
 import { 读树账本 } from './树账本.js'
 import { 创建树摘要盘 } from './树摘要盘.js'
 import { 创建会话快照读取 } from './会话快照读取.js'
 import { 接项目分组 } from './项目分组.js'
 import { 项目名称HTTP } from './项目名称入口.js'
-import { 协作HTTP } from './协作入口.js'
-import { 读协作设置 } from '../../node/src/协作设置.js'
-import { 自动项目目录名, 读项目名称, 项目显示名 } from '../../node/src/项目名称.js'
+import { 平台HTTP, 大师HTTP } from './平台入口.js'
+import { 记忆HTTP } from './记忆入口.js'
+import { 读项目名称, 项目显示名 } from './借来的/项目名称.js'
+import { 项目删除中 } from './借来的/项目删除状态.js'
 import { 请求提示统计, 字符数 } from './提示统计.js'
-import { 展开工具调用 } from '../../node/src/通用工具.js'
+import { 展开工具调用 } from './借来的/杂项.js'
 /* **界面不动，只换数据的出处**（2026-09-24 重建）：原来从 archive／arc／旧 roster／prompt 拿的那些，
    现在全从 `名册视图.js` 拿 —— 它把新名册折成这张脸原来认的形状，名字一一对应。 */
 import {
@@ -38,44 +39,42 @@ import {
   等着的, 等用户输入, 用户叫停的, 关停了的, 交齐的, 捞醒, 被接出, 接续, 欠着的, 待返工, 同层还没做完,
   Blueprint号, 父号, 名册, 我是谁, 会话的模型, 全局模型, 改模型, 壳文, 读到的文件, 项目会话, 座位们Of, 座位记忆Of,
 } from './名册视图.js'
-/* 建项目：`node` 的 `建项目()`，跟 `/blueprint` 命令同一份实现（协议 2.2）。 */
-import { 建项目, 开工作, 准备新阶段, 删除分身, 删除项目, 项目夹, 准备节点续工, 重启节点 } from '../../node/src/index.js'
-import { 停下等回条 } from '../../node/src/纸条等待.js'
-import { 数据根, 项目存储, 项目位置们, 项目父目录 } from '../../prompt/src/路径.js'
+/* 建项目、打开已有文件夹、删除项目：新系统版在 `新项目.js`（读 信息.db）；旧功能的桩在 `旧功能桩.js`；旧包里的纯小工具拷在 `借来的/`。 */
+import { 建项目, 打开文件夹, 空名字, 删除项目 } from './新项目.js'
+import { 准备节点续工, 重启节点, 停下等回条, 拼公共前缀, 节点提示身份, 自动批准, 外部run清单, 听外部run变化, 停外部run, 停项目外部run, 外部在跑 } from './旧功能桩.js'
+import { 数据根, 项目存储, 项目位置们, 项目父目录, 项目路径 as 项目夹, 文字路径 } from './借来的/路径.js'
+import { 用户技能夹 } from '../../host/src/专家.js'
+import { 技能根们, 扫技能, 接插件技能, 改开关 } from '../../host/src/技能总表.js'
+import { 设分工接口 } from '../../defaults/src/外部agent/分工MCP.js'
+import { 模板草稿夹, 模板Of, 用模板 as 照模板开 } from '../../host/src/模板.js'
+import { 信息库路径, 开信息库 as 开内核库, 节点们 as 内核节点们, 会话的节点 as 内核会话的节点, 会话的队员, 记队员, 记队员结束, 是队员号, 队员Of as 内核队员Of } from '../../defaults/src/index.js'
+import { Codex队员在跑, Codex队员停, Codex队员说 } from '../../defaults/src/外部agent/Codex会话.js'
+import { Claude队员在跑, Claude队员停, Claude队员说 } from '../../defaults/src/外部agent/Claude会话.js'
 import { 项目存储HTTP } from './项目存储入口.js'
-import { 创建首页动画记录, 首页动画HTTP } from './首页动画记录.js'
-import { 项目请求上限 } from '../../node/src/项目附件.js'
-import { 纸条等待事件, 条件等待事件 } from '../../node/src/纸条等待.js'
-import { 是用户续工输入, 是回话停下, 是用户回话, 等用户回话的, 是开工调用, 调的工具 } from '../../node/src/规则.js'
-import { 记定稿审核回答 } from '../../node/src/定稿审核.js'
-import { 拼公共前缀, 节点提示身份 } from '../../context/src/index.js'
-import { 子run提供方们 } from '../../context/src/程序协助.js'
-import { 节点本体技能名 } from '../../prompt/src/index.js'
-import { 扫问答, 写问答, 验人工回答 } from '../../roster/src/问答.js'
-import { 接问答链, 创建恢复送答, 标记提醒已读, 通过项目待审核 } from './问答链.js'
-import { 自动回答, 自动批准 } from '../../node/src/回答.js'
-import { 复查项目等待 } from '../../node/src/条件等待.js'
-import { dirname, resolve, join, basename } from 'node:path'
+import { 项目请求上限 } from './借来的/项目附件.js'
+import { 纸条等待事件, 条件等待事件, 是用户续工输入, 是回话停下, 是用户回话, 是开工调用, 调的工具, 子run提供方们, 节点本体技能名, 退役技能名 } from './借来的/杂项.js'
+import { 扫问答, 写问答, 验人工回答 } from './借来的/问答.js'
+import { 接问答链, 创建恢复送答, 标记提醒已读 } from './问答链.js'
+import { dirname, resolve, join, basename, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomUUID, createHash } from 'node:crypto'
-import { 产物路径, 续产物引用, 定位产物引用, 产物范围, 汇集产物, 安全产物文件, 允许本机打开, 打开本地产物 } from './产物.js'
-import { 检查产物 } from '../../node/src/产物.js'
+import { 产物路径, 续产物引用, 定位产物引用, 产物范围, 汇集产物, 安全产物文件, 允许打开, 打开本地产物 } from './产物.js'
+import { 检查产物 } from './借来的/产物.js'
 import { 创建材料目录, 材料分页 } from './材料.js'
 import { 创建任务廊预览 } from './任务廊预览.js'
 import { 列目录 } from './文件夹.js'
 import { 发送预览文件 } from './预览.js'
 import { createConnectionManager, connectionHandler } from './连接.js'
 import { 项目操作会话, 检查项目操作 } from './项目操作.js'
-import { 文字路径 } from '../../prompt/src/路径.js'
-import { 读技能选择, 写技能选择, 规范技能选择, 退役技能名 } from '../../prompt/src/项目技能.js'
-import { 排队 as 项目排队 } from '../../roster/src/index.js'
+import { 树Of, 是外部类型, 状态表 } from './新名册.js'
 import { 对账回话提醒 } from './回话提醒.js'
-import { 协作模式们 } from '../../prompt/src/index.js'
 import { assembleAssistantStream, lastAssistantStreamChunk } from '@deepseek-ai/dsh-llm'
+import { nativeFileManager, openNativePath } from '@deepseek-ai/dsh-native-command'
 import { 会话观察, 会话目录, 会话地址, 实时输出 } from './实时输出.js'
-import { 接运行状态 } from './运行状态.js'
+import { 接运行状态, 是旁路 } from './运行状态.js'
 import { 接工作计时, 历史工作毫秒 } from './工作时间.js'
 import { 读取项目计量 } from './项目计量.js'
+import { 接项目自动停止 } from './项目自动停止.js'
 import { 译, 设界面语言, 服务端语言 } from './界面语言.js'
 import { 停止会话后台 } from './停止后台.js'
 import { 读取外部协助, 原生外部运行, 停止外部协助, 外部运行状态, 项目外部目录 } from './外部协助.js'
@@ -83,18 +82,22 @@ import { 终端HTTP, 可关闭节点终端, 关闭项目节点终端 } from './�
 import { 持续目标操作, 停用会话持续目标 } from './持续目标.js'
 import { 执行能力操作 } from './执行能力.js'
 import { 子代理HTTP } from './子代理.js'
-import { 软件HTTP } from './软件.js'
+import { 测试记录文件 } from '../../defaults/src/外部agent/可派.js'
+import { 软件HTTP, 软件安装器, 软件服务 } from './软件.js'
+import { 装提供方 } from './借来的/装提供方.js'
 import { 创建帮助助理, 助理权限 } from './助理.js'
 import { 外部run视图HTTP } from './外部run视图.js'
 import { 外部run文件页 } from './外部run产物.js'
 import { 节点信息HTTP } from './节点信息.js'
-import { 验子代理设置 } from '../../node/src/子代理开关.js'
-import { 外部run清单, 听外部run变化, 停外部run, 停项目外部run } from '../../node/src/外部run.js'
-import { 列残留进程, 停残留进程 } from '../../node/src/残留进程.js'
-import { 消息来自, 来源显示, 工具调用Of, 工具结果Of, 工具结果失败 } from '../../context/src/消息协议.js'
-import { 是重建消息 } from '../../context/src/拼.js'
+import { 列残留进程, 停残留进程 } from './借来的/残留进程.js'
+import { 消息来自, 来源显示, 工具调用Of, 工具结果Of, 工具结果失败 } from './借来的/消息协议.js'
+/* 「Agent 选择」的开关由本机共用。模型和选择偏好按项目存，新建项目沿用本机的模型与偏好默认值。 */
+import { 验子代理设置 } from '../../defaults/src/外部agent/开关.js'
+import { 创建Agent默认设置 } from '../../defaults/src/外部agent/默认设置.js'
 
 export const name = 'blueprint-studio'
+/** 本机 Agent 开关，以及新建项目的模型、选择偏好默认值。 */
+const Agent默认设置 = 创建Agent默认设置(数据根)
 const 历史等待事件 = new Set([纸条等待事件, 条件等待事件, `plugin:${纸条等待事件}`, `plugin:${条件等待事件}`])
 
 /** 这张脸挂在哪。 */
@@ -120,8 +123,11 @@ async function 盖掉(根, 绝对, 相对, 内容, { 留旧 = true } = {}) {
    可选服务的取法是运行时 `ctx.get('sessionController')`，取不到就如实说没有。
    （dsh 0.1.5 删掉了整个 `apiProxy`，换成这几个 controller —— `参考/dsh/packages/api/README.md`。）
    （dsh 全仓库的 inject 都只有数组形式，没有 required/optional 那种写法。） */
-/* llm／web／agentDefaultModel 不是界面的事 —— 座位卡上的设备要,界面这层只是把它们传下去。 */
-export const inject = ['webServer', 'sessionPersistence', 'agents', 'sessions', 'llm', 'web', 'agentDefaultModel', 'settings', 'credentials']
+/* 11-25 只留这四条：llm、web、agentDefaultModel、settings、credentials 原来也写在这里，dsh 一改配置（比如用户在对话框里换模型或思考档，
+   dsh 把默认模型写进 profile 的 cordis.patch.yml，agent-default-model 重载），写在 inject 里的插件就被整个重启；
+   重启那一刻还在路上的请求、定时器拿着已经失效的 ctx，报「cannot get required service "agents" in inactive context」，
+   卡上的状态也就卡在最后一次算出来的样子。这几样都改成用到时 `ctx.get(…)` 现取。 */
+export const inject = ['webServer', 'sessionPersistence', 'agents', 'sessions']
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
@@ -195,6 +201,9 @@ function usageOf(u) {
   }
 }
 
+/** 叫醒话最前面的类名（11-03：你等的成了、你那条链变了、机器出错了）放进括号，后面照旧印第一行。 */
+const 叫醒抬头 = 文 => { const 类 = String(文).match(/^【(你等的成了|你那条链变了|机器出错了)】/); return `叫醒${类 ? `（${类[1]}）` : ''} · ${oneLine(类 ? String(文).slice(类[0].length) : 文, 30)}` }
+
 const oneLine = (s, n) => {
   const line = String(s ?? '').split('\n').find((l) => l.trim()) ?? ''
   const a = [...line.trim()]
@@ -256,9 +265,8 @@ export function entryOf(ev, 料 = null) {
         event: {
           id: `seq${ev.seq}`, actor: who, kind: `user/message · ${src.kind || '?'}${form}`,
           /* 弧递的话（出生包、新到的、接着干）：抬头印它的第一行，一眼看得出是哪一种（2026-09-16）。 */
-          headline: 是重建消息(m) ? '节点文档重建（压缩后按文档摆回的那一条）'
-            : who === 'blueprint-context' ? '节点前缀（出生时摆在最前面的那一条）'
-            : who === 'blueprint-node' ? `叫醒 · ${oneLine(textOf(m.content), 30)}`
+          headline: who === 'blueprint-context' ? '节点前缀（出生和压缩后摆的那一条）'
+            : who === 'blueprint-node' ? 叫醒抬头(textOf(m.content))
               : who === 'blueprint-摘要' ? '摘要指令（context 用到七成）'
                 /* 座位卡的 assemble 只留 blueprint:* 那几段（context 包），dsh 这一路垫进来的就只剩末尾复述 */
                 : 消息来自(m, 'runtime-context') ? `末尾复述 · ${oneLine(textOf(m.content), 30)}`
@@ -1176,6 +1184,16 @@ function 瘦一条(ev, i, 瘦) {
   switch (ev.type) {
     /* 子会话的出身：哪种帮手（run 开的 sub 才上树）、那次交代的简短描述（sub 砖的名字）。 */
     case 'subagent/descriptor': return { ...头, data: { provider: d.provider, label: d.label } }
+    /* 交给 Codex／Claude Code 的帮手（原生 external，没有本地会话）：父会话账本里的出身、开工回执、交回，图纸照它画 run 砖（`外部帮手们()`）。 */
+    case 'subagent/catalog': return d.mode === 'external' ? { ...头, data: { mode: d.mode, childId: d.childId, label: d.label } } : null
+    case 'tool/result': case 'tool/ptc-dispatch': {
+      const x = d.meta?.blueprintExternal
+      return x ? { ...头, data: { meta: { blueprintExternal: { id: x.id, provider: x.provider } } } } : null
+    }
+    case 'agent/inbox/spliced': {
+      const 交回的 = (d.inserted || []).filter(m => m?.source?.kind === 'subagent-settled').map(m => m.source.senderSessionId)
+      return 交回的.length ? { ...头, data: { settled: 交回的 } } : null
+    }
     case 'turn/start': return { ...头, data: { turn: d.turn } }
     case 'turn/end': return { ...头, data: { turn: d.turn, reason: d.reason } }
     case 'step/start': return { ...头, data: { turn: d.turn, step: d.step } }
@@ -1191,7 +1209,9 @@ function 瘦一条(ev, i, 瘦) {
       : 是开工调用(ev) ? { ...头, data: { name: 调的工具(d) } } : null
     /* 按停之后的续工、回话停下：`用户叫停的()` 从末尾往回找它们。瘦账里没有，按停过一次的节点之后不在跑就一直画成停止（10-22 保卫罐头 0 号在等孩子却亮红）。只留判据读的字段，不带正文。
        用户回话：`等用户回话的()` 认「回完没开工」（10-25）。 */
-    case 'user/message': return 是用户续工输入(d) || 是回话停下(d) || 是用户回话(d)
+    case 'user/message': return d.source?.kind === 'subagent-settled'
+      ? { ...头, data: { role: d.role, source: { kind: d.source.kind, senderSessionId: d.source.senderSessionId } } }
+      : 是用户续工输入(d) || 是回话停下(d) || 是用户回话(d)
       ? { ...头, data: { role: d.role, source: { kind: d.source?.kind, plugin: d.source?.plugin, summary: d.source?.summary } } } : null
     default: return null
   }
@@ -1328,10 +1348,10 @@ async function 身份Of(ctx, rows, sessionId, events = null) {
      `parts` 或那份 md 后来被人动过，重拼出来的就跟他当初收到的不是同一份 ——
      从文本上看不出来。「他看到的」和「他这个座位现在该看到的」是两件事，
      不许混成一格（图景禁令 3：不许有来路不明的东西）。 */
-  /* 模型查模型表（`archive` 的「模型表」）—— 跟调模型那一钩、节点下拉同一个答案 */
+  /* 模型读 dsh 给这个会话记的那一份（`名册视图.js` 的 会话的模型）—— 跟节点下拉同一个答案 */
   let 模型 = ''
   try {
-    const c = 会话的模型(ctx, id)
+    const c = await 会话的模型(ctx, id)
     模型 = c ? `${c.provider} · ${c.model}${c.reasoningEffort ? ` · ${c.reasoningEffort}` : ''}` : ''
   } catch { /* 同上 */ }
 
@@ -1433,123 +1453,8 @@ function headline(text) {
    `r1:'待定' r2:'待定' 验收:'—'`，三张写死的假卡，只在 Blueprint 一个孩子都没有时才出现。
 
    删得掉是因为**真的等待态现在有出处了**：assign 出来的节点当场在树上，
-   一句话没说、一次模型没烧，那就是「等其他节点」（`状态输入()` 的 `有未满足的卡点`）。
+   一句话没说、一次模型没烧，它的状态照内核说（11-20 起卡上的状态只认内核，`seatTree()` 的 `显示态Of`）。
    **别把它加回来** —— 假卡和真卡长得一样，加回来就分不出哪张是事实。 */
-
-/**
- * **七个显示态的判据表。** 出处：「节点状态灯」定稿 § 6（2026-08-28 用户口述定）。
- * **从上往下，第一个命中为准。** 第 4–7 条都以「状态名称 ＝ 未完成」为前提。
- * 顺序本身就是设计：先看有没有被判死判活，再看动没动，最后才问为什么不动。
- *
- * **算在这儿，不算在前端。**（studio.html 自己的规矩：记账与查账必须分离。）
- * 翻过墙给前端的只有返回的那一个字符串，前端拿它挑一个 CSS 类，一个字都不判断。
- * 判据可证伪：**加第八个状态时要不要改前端？不要 → 骨架做对了。**
- *
- * ⚠️ **这套判据要六样输入，账本现在只答得上一样半。** 缺的一律走「当它不存在」
- *    那一支 —— 不猜、不造、不拿别的东西凑。缺一样就少亮一盏灯，但绝不亮错。
- *    缺口明细见 `状态输入()`。
- *
- * @param {object} 入 六样输入，见 `状态输入()`
- * @returns {'dead'|'done'|'idle'|'run'|'wait'|'ask'|'stop'}
- */
-export function 状态OF(入) {
-  if (入.关停了) return 'dead'                       // 1 上级关停了他，或上面那一支被关停（号往上爬，连坐）
-  /* 1.5 **最后一轮出事故断了，压过「完成」**（2026-09-15 用户报：节点 1 交过汇报，被纸条叫醒后撞 429，
-     卡片却一直写着完成）。原来事故只在第 6 条判，交过活的节点走到第 2 条就返回了，永远轮不到。
-     只挪「断掉」这一半（报错／输出上限／被拦下／重启切断）；用户按停和 PULSE 关着留在第 6 条 ——
-     否则一关总开关，全树交完活的节点会一片红。 */
-  if (入.有等待状态) return 'ask' // 持久问题在停止、重启后仍待用户处理
-  if (入.断掉了) return 'stop'
-  /* 2 **完成 ＝ 本职工作搞定 ＋ 这一格自己不在转**（2026-09-03 用户裁定）。
-     ⚠️ **「它下面也不在转」那半条 2026-09-03 撤了。** 用户原话：
-     「plan 和 helm 已经把任务交出去了，已经不在持续输出了，为什么还显示进行中……
-      只要检测这个节点本身和搜索和智囊不工作，就是完成的那个状态」。
-     撤掉之前：一个交完货、把活派下去的 Helm，只要子树里还有人在跑就一直亮「运行中」——
-     可它自己一个字都没在产出。**一格的状态说的是这一格，不是它那一支。**
-     子树在不在跑，树上自己看得见（那几个后代砖自己亮着）。
-
-     旧注里担心的「交完第一轮、正忙着别的事的节点会一直挂完成」仍然拦得住 ——
-     拦它的是 `!入.在行动`（它自己那一轮开着），跟后代无关。 */
-  /* ⚠️ **还欠着下一拍的不叫完成**（2026-09-07 加 `!入.有未满足的卡点`）。
-     `本职搞定` 是**按带算的**（见 `本职搞定了()`）：统筹的展开带交完清点＋排班就是真交完了，
-     Blueprint 的展开带交完五拍也是真交完了。可 Blueprint**还欠一拍**（第六拍收口），
-     而那一拍挂在一条还没出生的执行带上 —— **没有任何一条带把那个等待显示出来**。
-     于是屏幕上写着「完成」，机器却在等，那句话谁也看不见。
-     这破的是系统自己那条规矩：**屏幕上写着他在等什么，机器就真在等什么。**
-     加这一条之后它们掉到第 6 条 `wait`，等待表就把那句话印出来了。
-     ⚠️ 卡点是**按号**算的（`等着.get(号)`），不按带 —— 等待属于这一格，不属于它的某半场。
-     09-15 起「在等」只剩一种：等孩子的汇报（`arc` 的 `等着的()`）；都交了它自然是空，`done` 照旧到得了。 */
-  if (入.本职搞定 && !入.在行动 && !入.有未满足的卡点) return 'done'
-  if (!入.已启动) return 'idle'                      // 3 直系上级还没启动它
-  /* 4 **有人在问你 —— 压过「它在跑」和「它在等别人」**（2026-09-03 用户报）。
-     ⚠️ **问话工具是阻塞的：模型等你答的时候，它那一轮并没有关闭。**
-     所以 `在行动` 是真 —— 原来「运行中」排在前面，一个正在问你的节点
-     就一直亮着绿色三格波，那盏金灯永远点不亮（用户实机撞到）。
-     「那一轮开着」是技术事实，「它在等你动手」才是你要看见的事。
-     它也压过「等其他节点」：**要你动手的事，压过一切"它自己在忙"或"它在等别人"**
-     —— 跟暖族那条同一个意思（全树唯一的两块彩纸，都是要你动手）。 */
-  if (入.有等待状态) return 'ask'
-  if (入.在行动) return 'run'                        // 5 **只看自己在不在跑**（2026-09-03）
-  /* 6 **红只归「被停下」**（2026-09-14 用户裁定，原话：「只有人为停止或者系统重启或者总开关关了，
-     才是红色的停止状态」）。三条：用户按了停／全停、进程重启把一轮切断了、这个项目的 PULSE 关着。
-     排在「等别人」前面：你按了停，它就是停，不管它原来在等谁。
-     ⚠️ 撤掉的是原来的第 7 条「该动没动，还给不出理由」兜底红 —— 递完纸条停下来等回话的节点
-     （那时候的「等回话」「打回」机器答不出）就一直被冤枉成红（用户实机：5 号执行带）。
-     **不在跑、没被停下，就是在等**，一律 ⏸。 */
-  if (入.被停下) return 'stop'
-  return 'wait'                                      // 7 没在跑、没被停下 ＝ 在等（等别人、等回话、等 PULSE 叫）
-}
-
-/**
- * 从账本里凑出 `状态OF()` 要的六样。**这个函数就是那张缺口清单。**
- *
- * 现在的实情（2026-08-28）：
- *   ✓ 在行动      **账本里有一轮开着**（`turn/start` 之后没有 `turn/end`）
- *                 ⚠️ 2026-08-28 事故：原来写的是 `agents.has(id)`。**那是错的。**
- *                 `参考/dsh/docs/api-gateway.md:127`：任何带 `session`／`agent` 参数的
- *                 RPC 都会**自动 resume 冷会话**。于是用户在界面上点一下某个节点，
- *                 studio 去问它的身份／模型，dsh 顺手把它唤醒成一个活 Agent ——
- *                 `agents.has(id)` 当场变真，一个停着的节点被判成「运行中」。
- *                 `agents.has(id)` 的意思是**内存里有个实例**，不是**它在跑**。
- *                 现在它只当必要条件用：冷会话一定没在跑，但活着的不一定在跑。
- *   ✓ 后代在行动  上一条递归子树，白拿
- *   ◐ 有等待状态  暂借 dsh 的问话机制（approval / question 挂在 `pending` 上），
- *                 加上名册里用 wait 等用户输入的节点（2026-10-18，提问卡拆了以后在对话里问）。
- *                 跟定稿说的「模型自己写一条状态条目」**不是一回事**，以后要对齐
- *   ✓ 关停了／本职搞定  **2026-08-31 换血：状态不再是一种料，是算出来的。**
- *                 原来读柜子的「状态」那一格（上级用 `judge` 判的完成／废案）——
- *                 那把工具和那种料一起删了：**没有人批准任何事**。
- *                 现在两条都在 `arc`：`关停了的()`（上级落的关停 ＋ 顺号连坐）、
- *                 `交齐的()`（承诺的产出都在 ＋ 说明文档落过了）。
- *                 **判据只有一个出处** —— 这儿说他完成了、那儿还在推他干活，
- *                 就是自相矛盾，而且不会有任何东西报错。
- *   ✓ 已启动      **恒真，而且这是对的**（2026-08-28 用户裁）。「未启动」这个态没有
- *                 存在的理由：**每个没在跑的节点，任何时刻都说得出自己在等什么** ——
- *                 在等上一格派人，或者在等信封上 `启动` 点名的那几格做完。
- *                 「还没启动」只在旧设计里成立（那时候派活＝开跑，"派了但没跑"没法解释）。
- *                 判据表里 `idle` 那一条留着不动（零成本），**但不许为了让它命中去造机制**。
- *   ✓ 有未满足的卡点  `arc` 的 `等着的()`：还欠他汇报的孩子。跟弧「没交不许停」同一份 ——
- *                 这儿说他在等、那儿推他干活，就是自相矛盾，而且不会有任何东西报错
- *
- * ⚠️ **2026-09-14 起兜底不再是红**（用户裁定）：一个不在跑、也没人问你话、也没被停下的节点
- *    落到最后那条「等其他节点」（⏸）。原来兜底红的理由是「系统说不出他为什么不动」——
- *    可递完纸条等回话的节点就说不出，却是在合法地等，被冤枉成红。
- *    **红只归 `被停下`**（用户按停 · 进程重启切断 · PULSE 关着 · 这一轮出事故断了），判据在 `seatTree()` 的 `被停下()`。
- *    代价要记着：真的卡死、没人会叫醒的节点现在也亮 ⏸ —— 分辨它靠等待表那句「在等什么」。
- */
-function 状态输入(id, { 在行动, 后代在行动, 有等待状态, 已启动, 有未满足的卡点, 关停了, 本职搞定, 被停下, 断掉了 }) {
-  return {
-    被停下: !!被停下,
-    断掉了: !!断掉了,
-    关停了: !!关停了,
-    本职搞定: !!本职搞定,
-    已启动,
-    在行动,
-    后代在行动,
-    有未满足的卡点: !!有未满足的卡点,
-    有等待状态,
-  }
-}
 
 /**
  * 血统树 ＋ 座位 ＝ **节点树**。图景 9.1：项目就是这棵树，不需要第二份存储。
@@ -1565,7 +1470,7 @@ function 状态输入(id, { 在行动, 后代在行动, 有等待状态, 已启�
  * 现在**身份归身份、状态归状态**，前端那张座位名表认不出的座位原样印，
  * 加一个新座位不用改任何代码。
  *
- * **状态是算出来的**，判据在 `状态OF()`，一个字都不在前端算。
+ * **状态只认内核**（11-20 收敛）：名册那一行的 `节点状态`（内核 `状态Of`）照一张表折成显示态，见 `seatTree()` 的 `显示态Of`；一个字都不在前端算。
  * ⚠️ `agentPreset` 认不出座位：子会话 header 原样继承父亲的 preset
  * （2026-08-18 真跑的子会话 header 里写着 agentPreset: blueprint）。
  *
@@ -1613,18 +1518,6 @@ function 旧格式(现块) {
   if (!撞见.size) return ''
   return `这个项目是**旧格式**，新代码读不懂它：${[...撞见].join('；')}。`
     + `不迁移（图景：重写优先，不留兼容岔路）—— **新建一个项目**。`
-}
-
-/**
- * **本职搞定了没有** —— 状态判据第 2 条的前一半（后一半是「这一格和它下面都不在转」，在 `状态OF()` 里）。
- * 跟弧同一个判据（`arc` 的 `结束了()`）：Blueprint／Plan 派完人、Run／Dock 交了汇报没被打回。
- */
-function 本职搞定了(座, 号, 现块) {
-  /* **清单空了才叫搞定**（`arc` 的 `欠着的()`）—— 不是「柜子里有一份汇报」。
-     一格的清单上有三种：主任务、被 Dock 打回、交完之后递进来的纸条。
-     2026-09-18 之前这儿只问「交齐了没有」，于是 3.4.1 交过汇报、压着 3.4.4 的召回纸条、
-     又被用户按停，屏幕上写着「完成」，而它其实永远不会再动。 */
-  return !!号 && 欠着的(座, 号, 现块 || []).length === 0
 }
 
 /**
@@ -1690,7 +1583,7 @@ const 分钟Of = at => { const ms = Date.now() - Date.parse(at || ''); return Nu
 /** 外部 run 砖的两行：一行照旧是派它的节点写的那句；二行写它此刻的事实。 */
 export function 外部两行(r, 态, 等 = '') {
   const 外 = r.外部 || {}, 问 = r.问题 ? ' · ' + 译('等你定：{question}', { question: r.问题 }) : ''
-  const 一行 = r.工作内容 || 译('（没写工作内容）')
+  const 一行 = r.工作内容 || ''
   if (态 === 'done') return { 一行, 二行: `${r.交付结论 || 译('已交回')}${问}`, 二行全: [r.交付结论 + ((r.交回 || r.偏差) ? 译('：') + (r.交回 || r.偏差) : ''), r.问题 && 译('等你定：{question}', { question: r.问题 })].filter(Boolean).join('\n') }
   if (态 === 'run') {
     const 分 = 分钟Of(外.startedAt)
@@ -1721,11 +1614,12 @@ function 板块文案(part, 号, 我, n, 柜) {
             二行: 交('汇报') || 等() || 我.验收标准 || '' }
   } else {
     /* 派出去的那几格（plan／run）：一行是派他的人写的；二行交了汇报就写，没交写在等什么。 */
-    两行 = { 一行: 我.工作内容 || n.r2 || 译('（没写工作内容）'),
-            二行: (交齐 && 交齐.has(String(号))) ? 译('交付了') : (等() || 我.验收标准 || n.验收 || '') }
+    /* 11-17：第二行先写这个节点最近说的那一句（改状态时带的 say，流水里的那一行）；它还没说过才照原来的。 */
+    两行 = { 一行: 我.工作内容 || n.r2 || '',
+            二行: 我.最近说 || ((交齐 && 交齐.has(String(号))) ? 译('交付了') : (等() || 我.验收标准 || n.验收 || '')) }
   }
   /* 交回了：二行只印结论（一行放不下交回正文，2026-10-16 用户），正文留给悬停。 */
-  if (我.交付结论) {
+  if (我.交付结论 && !我.最近说) {
     两行.二行 = 我.交付结论
     两行.二行全 = 我.交付结论 + ((我.交回 || 我.偏差) ? 译('：') + (我.交回 || 我.偏差) : '')
   }
@@ -1760,8 +1654,27 @@ function 谁的线(册, 父, id, root) {
 /** run 用 dsh 自带的 subagent／subagent_fork 开的会话（无 2）：出身记录里 provider 是 spawn 或 fork。批量帮助、迭代工作不算。 */
 export const 是子run会话 = evs => (evs || []).some(e => e.type === 'subagent/descriptor' && 子run提供方们.includes(e.data?.provider))
 const 子run名Of = evs => String((evs || []).find(e => e.type === 'subagent/descriptor')?.data?.label || '').trim()
+/** 交给 Codex／Claude Code 的帮手怎么称呼：角标写短名（CODEX／CLAUDE），悬停写全名。 */
+const 外部帮手名 = { codex: ['Codex', 'Codex'], 'claude-code': ['Claude', 'Claude Code'] }
+/** 一个节点账本里交给 Codex／Claude Code 的帮手（原生 external）：出身（名字）、开工回执（交给谁）、交回了没有。按开出的先后。 */
+export function 外部帮手们(evs) {
+  const 们 = new Map(), 交回 = new Set()
+  for (const e of evs || []) {
+    if (e?.type === 'subagent/catalog' && e.data?.mode === 'external' && e.data.childId)
+      们.set(e.data.childId, { id: e.data.childId, label: String(e.data.label || '').trim(), provider: 们.get(e.data.childId)?.provider || '' })
+    const x = e?.data?.meta?.blueprintExternal
+    if (x?.id) 们.set(x.id, { id: x.id, label: 们.get(x.id)?.label || '', provider: x.provider || '' })
+    if (e?.type === 'user/message' && e.data?.source?.kind === 'subagent-settled') 交回.add(e.data.source.senderSessionId)
+    for (const id of e?.type === 'agent/inbox/spliced' ? e.data?.settled || [] : []) 交回.add(id)
+  }
+  return [...们.values()].map(x => ({ ...x, 交回了: 交回.has(x.id) }))
+}
 
-export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, 交齐, 现块, chosen, 脉搏开 = false, 子run们 = []) {
+export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, 交齐, 现块, chosen, 脉搏开 = false, 子run们 = [], 外部在跑 = null) {
+  /* 选择机的分叉、写经验的影子（`selector-`、`shadow-`）是节点身后的旁路，不上图（11-20）：原来它们被当成节点的一条"线"，
+     最后有动静的线赢，影子一跑完卡就换成影子的状态（它不是内核节点，落成"完成"）——真跑里 D2 等你、D1 等 W1 都画成了 ✓。
+     LIVE 的数本来就不算它们（运行状态.js 的 是旁路）。 */
+  ids = (ids || []).filter(id => !是旁路(id))
   等你 = 等你 || new Set()
   等着 = 等着 || new Map()
   退了 = 退了 || new Map()
@@ -1814,7 +1727,8 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
    *   —— 2026-09-14 用户裁「算红」：不是人停的，但没人会来救它，⏸ 会让你以为它在等
    * 你在那一格说一句话就开了新回合，前两条自己就解了。
    */
-  const 断掉的轮 = new Set(['interrupted', 'error', 'max-tokens', 'blocked'])
+  // aborted（11-21）：桌面版退出时 dsh 把正在跑的一轮作废（reason disposed），重启后它不在跑、活还开着——也是被切断，画停，不画在做。
+  const 断掉的轮 = new Set(['interrupted', 'error', 'max-tokens', 'blocked', 'aborted'])
   /* **断掉了** ＝ 上面后两条（重启切断 ＋ 出事故）。单拎出来是因为它要压过「完成」（`状态OF()` 第 1.5 条）。 */
   const 断掉了 = (id) => {
     const evs = evsById.get(id) || []
@@ -1839,7 +1753,27 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
     }
     return false
   }
-  const 被停下 = (id) => !脉搏开 || 用户叫停的(evsById.get(id) || []) || 断掉了(id)
+  /* 名册上写着停了的（Producer 停掉的、你删之前停的）也是停。 */
+  const 被停下 = (id) => !脉搏开 || 用户叫停的(evsById.get(id) || []) || 断掉了(id) || 册.get(id)?.节点状态 === '停了'
+
+  /**
+   * **卡上的状态只有一个出处：内核**（11-20 收敛，用户：「系统思考一个最简洁高效不会出错的方法和结构」「撤掉提问卡，照这个结构改吧」）。
+   * 名册那一行的 `节点状态` 就是内核 `状态Of` 算的六个之一，照这张表一一对应成显示态，不再从对话记录里猜
+   * （原来那套 8–10 月的 `状态OF()` 要喂七八样东西，内核每多一种事实就得补一个入口，补漏一处卡就说错，11-20 撤了）。
+   * dsh 只补两样内核不知道的事：此刻在不在跑（`在跑`），该做的时候是不是被停下了（`被停下`：你按了停、出错断了、重启切断、总开关关着）。
+   *   没开始 → idle　在做 → run（没在跑又被停下了 → stop）　等你 → ask　等节点 → wait　交了 → done　停了 → stop
+   *   在跑、手上还有开着的（在做、等你、等节点）→ run：和内核给了 `在跑` 时一样（`状态Of` 第二条）。
+   * 不是内核节点的会话（节点开的 dsh 帮手，名册上没有它）：在跑是 run，被停下是 stop，别的是 done（交回了）。
+   * 问你只走内核（派给你一件"答"），dsh 自带的提问卡 11-20 从节点上撤了（agent.cordis.yml），所以"等你"不用再看对话记录。
+   */
+  const 内核显示态 = { 没开始: 'idle', 等你: 'ask', 等节点: 'wait', 交了: 'done', 停了: 'stop' }
+  const 显示态Of = (id, 节点状态) => {
+    if (!节点状态) return id && 在跑(id) ? 'run' : 被停下(id) ? 'stop' : 'done'
+    if (节点状态 === '停了') return 'stop'
+    if (id && 在跑(id) && ['在做', '等你', '等节点'].includes(节点状态)) return 'run'
+    if (节点状态 === '在做') return 被停下(id) ? 'stop' : 'run'
+    return 内核显示态[节点状态] || 'idle'
+  }
 
   /* 「后代在行动」= 子树里有任何一个在跑。判据第 4 条要它（用户定：
      子节点在跑也算运行中）。爬一遍就够，树不深，不值得记忆化。
@@ -1891,34 +1825,8 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
       工作: 我.工作 || '',
       轮们: 我.轮们 || [], 轮数: 我.轮数 || 0, 阶段号: 我.阶段号 || 0, 等新阶段: 我.等新阶段 === true,
       阶段: 我.阶段 || '',
-      /* 七个显示态，判据在 `状态OF()`。真会话一律当已启动（2026-08-28 用户裁，见那张清单）。 */
-      /* 「等其他节点」那盏灯：`arc` 的 `等着的()`，按**号**索引（号 → 还欠他汇报的孩子），所以从名册那一行拿号。 */
-      状态: 我.状态 === '去掉' ? 'gone' : 状态OF(状态输入(id, {
-        在行动: 在跑(id),
-        后代在行动: 后代在跑(id),
-        /* 「等你回应」两种：问答通道上挂着要你答的（方案审核卡），或者节点在对话里问完、用 wait 等你下一句话
-           （2026-10-18 用户定：拆掉提问卡以后，这种情境也算等你回应）。 */
-        /* 还有一种（10-25 用户）：节点回完你的话、没开工，在等你回话（`等用户回话的()`），不画成 ⏸ 等待中。 */
-        有等待状态: 等你.has(id) || (等着.get(String(我.id || '')) || []).includes(等用户输入) || 等用户回话的(evsById.get(id) || []),
-        被停下: 被停下(id),
-        断掉了: 断掉了(id),
-        /* 恒真。**这是 2026-08-28 用户裁的，不是缺口** —— 理由见上面那张缺口清单：
-           「每个没在跑的节点，任何时刻都说得出自己在等什么」。
-           2026-08-31 我按"零条 user/message ＝ 还没启动"把它改成算出来的，
-           **当天回退了**：统筹项目一建就在树上，它说得出自己在等什么 ——
-           那就该走第 5 条「等其他节点」，不是第 3 条「未启动」。
-           那条裁定原话还写着：**不许为了让 `idle` 命中去造机制。**
-
-           ⚠️ 那条裁定的前提是**下面那一格真答得出来**：修的永远是让他答得出来，不是把 `已启动` 改成假。 */
-        已启动: true,
-        /* **一个号一条等待**：`等着的()` 按号索引，而一个号就是一个会话 —— 屏幕上写着他在等什么，机器就真在等什么。 */
-        有未满足的卡点: (等着.get(String(我.id || '')) || []).length > 0,
-        /* 收口了没有。判据表头两条，压在所有别的之上 —— 一格收口了，
-           它在不在跑就不重要了。**两条都算出来的，柜子里没有「状态」那种料。** */
-        关停了: 退了.has(String(我.id || '')),
-        /* 「本职工作搞定」判据在 `本职搞定了()` 头上，跟弧「没交不许停」读同一份。 */
-        本职搞定: 本职搞定了(座, String(我.id || ''), 现块),
-      })),
+      /* 显示态只认内核（`显示态Of`，上面那张表）。 */
+      状态: 我.状态 === '去掉' ? 'gone' : 显示态Of(id, 我.节点状态),
       /* 三行字的分工（2026-08-25 用户定）：小词块＝座位名（渲染器认 `座位` 那个字，
          认不出的原样印），r1＝Blueprint 写任务名称、子写角色名称（派活的人取的），r2＝工作内容（10 字以内，
          Blueprint 座位固定），验收＝镜像卡那一行（18 字以内，派活的人写的；Blueprint＝图景头一行）。 */
@@ -1926,9 +1834,11 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
                       : (我.name || '（还没落分工手册）'),
       /* r2 ＝ 工作内容，**所有座位一个出处：名册**。Blueprint 那一行由建项目时机器落的
          《登记·0》给（2026-08-31 之前这儿对 Blueprint 写死一句，现在 Blueprint 跟别人一样了）。 */
-      r2: 我.工作内容 || (id === root ? '想清楚这个项目该是什么样' : '（没写工作内容）'),
+      r2: 我.工作内容 || (id === root ? '想清楚这个项目该是什么样' : ''),  // 11-20 和下面的验收一起撤了旧兜底字（用户：「一起删掉」）
+      /* 11-20：新结构没有验收标准这一样（名册视图里它只是"交给 谁"，部门直接向用户汇报就空着），空着就空着，
+         不再印旧时代的「（没写验收标准）」（用户：「非常多余，不该出现」）。 */
       验收: id === root ? (图景 ? headline(图景) : '等图景')
-                        : (我.验收标准 || '（没写验收标准）'),
+                        : (我.验收标准 || ''),
       /* 名册上那个位置号（`1` / `1.2`）。**每一格都印**（2026-08-31 改）：
          原来只发给 Helm（那一位 09-18 删了）。现在树是一对一对长的，
          合卡上要同时印这一格的号和它收口那一位的号，看不见号就分不清哪一对是哪一对。 */
@@ -1978,29 +1888,28 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
   const 带按主 = new Map()        // 名册上那个节点的会话 → 它在卡上那一条
 
   const 名册主 = (id) => 谁的线(册, (x) => (按会话.get(x) || {}).parent, id, root)
+  const 是项目图纸 = by.get(root)?.projectRootSession === root || 册.has(root)
 
   for (const n of nodes) {
     /* 帮手会话（批量帮助、迭代工作）不上树：它在派它的那个节点那一步里，结果回到那个节点。
        不拦的话它会被当成那条带的支线。 */
     if (by.get(n.node_id)?.origin === 'subagent') continue
     const 主 = 名册主(n.node_id)
+    // 同目录的原生空会话可以出现在工作区目录里，但没有名册身份就不能成为项目节点。
+    if (是项目图纸 && 主 !== root && !册.has(主)) continue
 
     /* ── 支线：不开砖、不开带，挂到它那条带上 ──
        `ids` 是广度优先，主一定先进来，所以这儿一定拿得到那条带。 */
     if (主 !== n.node_id) {
       const 带 = 带按主.get(主)
-      if (带) {
-        /* 记下这条线就行 —— **这条带最后指向哪一条，在下面那一轮统一挑**
-           （挑法：你最后说过话的那条）。这儿挑会挑错：广度优先只保证主先进来，
-           不保证支线按时间进来。 */
-        (带.线们 || (带.线们 = [主])).push(n.node_id)
-        const 那砖 = 归属.get(主)
-        归属.set(n.node_id, 那砖)
-        if (那砖 && n.后代在跑) 那砖.后代在跑 = true
-        continue
-      }
-      /* 那条带没找到 —— 不该发生。**不静默吞掉**：退回原来的画法，
-         它自成一块野砖，宁可多画一格也不让一条真线人间蒸发。 */
+      if (!带) continue
+      /* 记下这条线就行 —— **这条带最后指向哪一条，在下面那一轮统一挑**
+         （挑法：你最后说过话的那条）。广度优先只保证主先进来。 */
+      (带.线们 || (带.线们 = [主])).push(n.node_id)
+      const 那砖 = 归属.get(主)
+      归属.set(n.node_id, 那砖)
+      if (那砖 && n.后代在跑) 那砖.后代在跑 = true
+      continue
     }
 
     const 我 = 册.get(主) || {}
@@ -2027,10 +1936,18 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
              带们: [], 下带号: '', 拍子: [], 拍分隔: [],
              /* 重置后的节点类型与座位：图纸按「这件工作」筛、按座位标。 */
              类型: 我.类型 || '', 座位名: 我.座位名 || '', 工作: 我.工作 || '', 阶段: 我.阶段 || '', 用户草稿: 我.用户草稿 === true, 开工模式: 我.开工模式 || 'build',
+             /* 新结构（11-13 晚）：种类（producer／director／designer／architect／run）和它下面一层，图纸照这两样摆成两棵树、画线；
+                六个状态之一、在等谁、指着哪一页、run 的结果发回哪块、Designer 上还等你判的。 */
+             种类: 我.种类 || '', 派给: [...(我.派给 || [])], 关联: 我.关联 || null,
+             节点状态: 我.节点状态 || '', 等谁: [...(我.等谁 || [])], 页: 我.页 || '', 为: 我.为 || '', 待判: [...(我.待判 || [])],
+             /* 11-18：岗位（岗位是 Platform 的 Owner 画在下面 PLATFORM 那一区）；灰＝你在图上加的、上一级还没定章程的。 */
+             岗位: 我.岗位 || '', 灰: 我.灰 === true,
              /* 固定线上的轮（10-23）：砖在哪几轮干过活、每轮的快照；helm 带这件工作一共几轮。 */
              轮们: 我.轮们 || [], 轮数: 我.轮数 || 0, 阶段号: 我.阶段号 || 0, 等新阶段: 我.等新阶段 === true,
              /* run 交给了谁（叶 3、D6）：顶栏标「run · Codex」。 */
              执行者: 我.执行者 || '', 执行者全名: 我.执行者全名 || '',
+             /* 驾驶舱（11-13）：卡上一排插件小标志、配的专家、用户亲手放的、等你点开始的活。 */
+             插件们: 我.插件们 || [], 专家们: 我.专家们 || [], 序: 我.序 || 0,
              后代在跑: false, brief: n.brief }
       砖表.set(键, 砖); 砖们.push(砖)
     }
@@ -2059,6 +1976,13 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
        内存里那份 `lastActive` 重启就空了，所以不能只靠它）。
      - 读不出事件的线退到会话表上的 `lastActive`／`createdAt`，一个都没有就算 0。
      - **你此刻正站着的那条线永远赢**：你可能故意点回旧线去看，那一刻它就该是它。 */
+  const 带模型 = id => {
+    const modelOf = event => event.type === 'request/header' ? event.data?.header?.config
+      : event.type === 'assistant/message' ? event.data?.message?.source : null
+    const event = evsById.get(id)?.findLast(event => modelOf(event)?.model)
+    const model = event && modelOf(event)
+    return model ? { provider: model.provider || '', model: model.model } : null
+  }
   const 末时 = (id) => {
     const evs = evsById.get(id)
     const 末 = evs && evs.length ? evs[evs.length - 1] : null
@@ -2067,13 +1991,15 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
   }
   for (const 带 of 带按主.values()) {
     const 线们 = 带.线们
-    if (!线们 || 线们.length < 2) continue
+    if (!线们 || 线们.length < 2) { 带.模型 = 带模型(带.会话); continue }
     const 赢 = (chosen && 线们.includes(chosen)) ? chosen
       : 线们.reduce((a, b) => (末时(b) > 末时(a) ? b : a), 带.主会话)
+    带.模型 = 带模型(赢)
     if (赢 === 带.会话) continue
     带.会话 = 赢
     const 那 = 按会话.get(赢)
-    if (那) { 带.状态 = 那.状态; 带.有对话 = (evsById.get(赢) || []).some(e => e.type === 'turn/start') }
+    /* 状态归节点、不归线（11-20）：内核节点的状态是按号算的（`显示态Of`），换了哪条线说话都不改；线只定点进去开哪一个对话。 */
+    if (那) { if (!名册行(带.主会话).节点状态) 带.状态 = 那.状态; 带.有对话 = (evsById.get(赢) || []).some(e => e.type === 'turn/start') }
   }
 
 
@@ -2127,13 +2053,23 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
      点不进对话，不进 Start All（Start All 只叫有会话的）。 */
   for (const r of 现块) {
     if (!r || r.状态 !== '待做' || r.会话 || r.外部 || r.类型 === 'helm' || 砖表.has(String(r.id))) continue
-    const 号 = String(r.id), 父会话 = 行Of(r.parent).会话 || ''
-    if (!父会话 || !归属.has(父会话)) continue
-    const 二行 = r.等依赖?.length ? 译('登记着：等 {list} 交回', { list: r.等依赖.join('、') }) : 译('登记着：前提齐了，等 {n} 派出', { n: r.parent })
+    const 号 = String(r.id), 上会话 = 行Of(r.parent).会话 || ''
+    // 用户放的块：上一层（Director、Architect、Planner）还没有会话时，挂到项目根（Producer）上，照样画出来。
+    const 父会话 = 上会话 && 归属.has(上会话) ? 上会话 : 归属.has(root) ? root : ''
+    if (!父会话) continue
+    // 11-20：新结构的「还没开始」撤了，和右边的状态字重了（用户：「两个还没开始重复了，留右边的一个」）；右边写在等谁。
+    const 二行 = r.灰 ? 译('你加的，等它的上一级来定它做什么') : r.种类 ? ''
+      : r.等依赖?.length ? 译('登记着：等 {list} 交回', { list: r.等依赖.join('、') }) : 译('登记着：前提齐了，等 {n} 派出', { n: r.parent })
     砖们.push(砖表.set(号, { 号, 名字: r.name, 是Blueprint: false, 是根: false, 键: 号, node_id: `登记:${号}`, parent: null, children: [], depth: 0,
-      带们: [{ part: '', 座位: '', 号, 会话: '', 主会话: '', 有对话: false, 状态: 'idle', 一行: r.工作内容 || r.name, 二行 }],
+      // 状态也只认内核（11-20）：还没开过对话的块照样有内核的状态（等节点、在做……），不再一律画成灰的没开始。
+      带们: [{ part: '', 座位: '', 号, 会话: '', 主会话: '', 有对话: false, 状态: 显示态Of('', r.节点状态), 一行: r.工作内容 || r.name, 二行 }],
       下带号: '', 拍子: [], 拍分隔: [], 类型: r.类型, 座位名: '', 工作: r.工作 || '', 阶段: '', 用户草稿: false, 开工模式: 'build', 轮们: [], 轮数: 0,
-      执行者: r.执行者 || '', 执行者全名: r.执行者全名 || '', 后代在跑: false, brief: null, 外部父会话: 父会话 }).get(号))
+      执行者: r.执行者 || '', 执行者全名: r.执行者全名 || '', 后代在跑: false, brief: null, 外部父会话: 父会话,
+      /* 新结构的字段，和有会话的砖一样带上（canvas 照它认种类、画「等你点开始」、等你判）。 */
+      种类: r.种类 || '', 派给: [...(r.派给 || [])], 关联: null,
+      节点状态: r.节点状态 || '', 等谁: [...(r.等谁 || [])], 页: r.页 || '', 为: r.为 || '', 待判: [...(r.待判 || [])],
+      岗位: r.岗位 || '', 灰: r.灰 === true,
+      插件们: r.插件们 || [], 专家们: r.专家们 || [], 序: r.序 || 0 }).get(号))
   }
 
   /* ── run 用 dsh 自带的 subagent 开的会话（无 2；2026-10-18 用户：「run 开的 sub 也用节点的形式显示，但是右上角加一个 sub 的角标」）──
@@ -2153,10 +2089,30 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
       if (态 === 'run' && !在跑(父会话)) 父砖.后代在跑 = true
       const 二行 = 态 === 'run' ? 译('在做') : 态 === 'stop' ? 译('停下了') : 译('做完了，回答已回到 {n}', { n: 父砖.号 })
       const 砖 = { 号, 名字: 名, 是Blueprint: false, 是根: false, 键: 号, node_id: id, parent: null, children: [], depth: 0,
-        带们: [{ part: '', 座位: '', 号, 会话: id, 主会话: id, 有对话: true, 状态: 态, 一行: 名, 二行 }],
+        带们: [{ part: '', 座位: '', 号, 会话: id, 主会话: id, 有对话: true, 状态: 态, 模型: 带模型(id), 一行: 名, 二行 }],
         下带号: '', 拍子: [], 拍分隔: [], 类型: 'run', 座位名: '', 工作: 父砖.工作 || '', 阶段: '', 用户草稿: false, 开工模式: 'build',
         执行者: '', 执行者全名: '', sub: true, 后代在跑: false, brief: null, 外部父会话: 父会话 }
       砖们.push(砖); 砖表.set(号, 砖); 归属.set(id, 砖)
+    })
+  }
+
+  /* ── 节点交给 Codex／Claude Code 的帮手（原生 external，11-07 用户：「run 可以带 codex 与 Claude 的标识」）──
+     没有本地会话：照开它的节点账本画一块 run 砖，挂在那个节点下面；号接 .x1、.x2，名字是那次交代的简短描述，上边框骑 CODEX／CLAUDE 角标。
+     在跑认原生的活任务（`外部在跑`）；交回了算做完；都不是算停下。读不到活任务时，开它的节点在跑就算在跑。点它进开它的节点的对话（帮手的回报在那里）。 */
+  for (const 父砖 of [...砖们]) {
+    const 父会话 = 父砖.带们?.[0]?.会话
+    if (!父会话 || 父砖.sub || !册.has(父会话)) continue
+    外部帮手们(evsById.get(父会话)).forEach((x, i) => {
+      const 号 = `${父砖.号}.x${i + 1}`, [短名, 全名] = 外部帮手名[x.provider] || [x.provider || 'external', x.provider || 'external']
+      const 态 = x.交回了 ? 'done' : (外部在跑 ? 外部在跑.has(x.id) : 在跑(父会话)) ? 'run' : 'stop'
+      if (态 === 'run' && !在跑(父会话)) 父砖.后代在跑 = true
+      const 二行 = 态 === 'run' ? 译('在做') : 态 === 'stop' ? 译('停下了') : 译('做完了，回答已回到 {n}', { n: 父砖.号 })
+      const 砖 = { 号, 名字: x.label || 全名, 是Blueprint: false, 是根: false, 键: 号, node_id: `外部:${号}`, parent: null, children: [], depth: 0,
+        带们: [{ part: '', 座位: '', 号, 会话: '', 主会话: '', 有对话: false, 状态: 态, 一行: x.label || 全名, 二行,
+          外部: { 执行者: 全名, 短名, 原生: true, 父会话 } }],
+        下带号: '', 拍子: [], 拍分隔: [], 类型: 'run', 座位名: '', 工作: 父砖.工作 || '', 阶段: '', 用户草稿: false, 开工模式: 'build',
+        执行者: 短名, 执行者全名: 全名, 后代在跑: false, brief: null, 外部父会话: 父会话 }
+      砖们.push(砖); 砖表.set(号, 砖)
     })
   }
 
@@ -2194,8 +2150,7 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
   /* ── Start All 叫谁（`DESIGN_GUIDE.md` 3.8d，2026-09-24 用户：「加回来」）──
      停着、还没交付的：亮红的（你按的停、重启切断、出事故断了），和没东西可等卡住的（停着、没交付、孩子都交付了）。
      在跑的、在问你的、交付了的、仍等子节点的不在里面；创建未完的团队从现有父节点补齐会话。**前端一个字不判断**，照这张单发「继续」。
-     **只叫名册上的节点**（2026-10-15 修）：同一文件夹里名册没登记的会话（dsh 原生「新会话」开出的空会话）也会画成一块野砖，
-     它没有号、查不到交没交，原来照「未开工」进了单子，收到的「继续」成了它的第一句话。名册行认的是带的主线，支线照旧随带。 */
+     **只叫名册上的节点**。名册行认的是带的主线，支线照旧随带。 */
   const 要叫 = []
   for (const 砖 of 砖们) {
     for (const 带 of 砖.带们) {
@@ -2236,8 +2191,8 @@ export function lineageIds(rows, chosen) {
   }
   const stable = rows.filter(r => !r.replacedBySession).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  const roots = projectRoot ? stable.filter(r => r.projectRootSession === root && !r.parentSession).map(r => r.id) : [root]
-  const ids = [root, ...roots.filter(id => id !== root)]
+  // 同目录只是工作区归属。项目血脉只从真正的根会话开始收后代。
+  const ids = [root]
   for (let i = 0; i < ids.length; i++) {
     for (const r of stable) {
       if (r.parentSession === ids[i] && !ids.includes(r.id)) ids.push(r.id)
@@ -2579,11 +2534,11 @@ export function 读取附件(session, payload) {
  * `selectModel` 本身还会把这次选择存成全局默认，所以不走它。模型不认这一档就不记，照默认。
  */
 export async function 设会话思考(ctx, sessionId, 思考) {
-  const controller = ctx.get('sessionController'), 默认 = ctx.agentDefaultModel?.currentSelection()
+  const controller = ctx.get('sessionController'), 默认 = ctx.get('agentDefaultModel')?.currentSelection()
   if (typeof controller?.agents?.selectForNextRequest !== 'function') throw new Error('这个 dsh 没有单条会话的模型选择')
   if (!默认?.provider || !默认?.model) throw new Error('还没有默认模型')
   let 定
-  try { 定 = await ctx.llm.resolveCallConfig({ provider: 默认.provider, model: 默认.model, reasoningEffort: 思考 }) }
+  try { 定 = await ctx.get('llm').resolveCallConfig({ provider: 默认.provider, model: 默认.model, reasoningEffort: 思考 }) }
   catch { return null }
   const found = await controller.resolveAgent(sessionId)
   if (found.error) throw found.error
@@ -2747,7 +2702,8 @@ export function apply(ctx, config) {
   /** 在跑的东西变了 —— 顶栏那个数字当场跟着变；那一列开着的那张脸再去取一次全表。 */
   const 在跑变了 = () => send({ type: 'blueprint.在跑变了', 几: 在跑几件() })
   const 外部变了 = () => { 在跑变了(); send({ type: 'blueprint.external_changed' }) }
-  const 不听外部run = 听外部run变化(() => { 在跑变了(); 工作计时?.刷新() })
+  // 外部 Worker 开工、结束、砖上那句「刚才」变了：顶栏的数字和图纸都跟着重读（节点表没有变更通知，靠这一声）。
+  const 不听外部run = 听外部run变化(() => { 外部变了(); 工作计时?.刷新() })
   ctx.on('subagent/start', info => { if (!info.local) 外部变了() })
   ctx.on('subagent/end', info => { if (!info.local) 外部变了() })
   const 运行 = 接运行状态(ctx, { busy, openTurns, send, changed: 在跑变了 })
@@ -2832,6 +2788,7 @@ export function apply(ctx, config) {
   async function running(res) {
     const 行们 = []
     const 现在 = Date.now()
+    const 种类名 = 种 => (种 ? String(种)[0].toUpperCase() + String(种).slice(1) : '')
 
     /* ① 在跑的节点 */
     let 名单 = []
@@ -2856,8 +2813,8 @@ export function apply(ctx, config) {
       return {
         类: '节点', id: String(id),
         名: 我 ? (手 ? 译('{name} 的帮手', { name: [我.号, 任务].filter(Boolean).join(' ') }) : [我.号, 任务].filter(Boolean).join(' ')) : (h.agentPreset || 译('节点')),
-        /* 类型取名册行的 `类型`（helm／dock／run）；`座位` 那一格是旧界面的标签，一律是 print（10-18 用户：系统已经没有 print） */
-        说明: [手 ? 译('帮手 · subagent') : 我?.行?.类型, 项目 || 译('（不在任何项目里）')].filter(Boolean).join(' · '),
+        /* 说明写节点种类（Producer、Director……；11-14：名册行的 role/类型 是给旧前端的兼容格，worker 以外都是 dock） */
+        说明: [手 ? 译('帮手 · subagent') : 种类名(我?.身份), 项目 || 译('（不在任何项目里）')].filter(Boolean).join(' · '),
         起于: 自, 跑了: Math.max(0, 现在 - 自), 项目, ...(项目 && !existsSync(h.cwd) ? { 项目已删: true } : {}),
         /* 停它走哪条路：subagent 会话只有 `subagent.interrupt` 停得了（见 RPC 表那一条） */
         ...(origin ? { origin } : {}), ...(父 ? { parentSessionId: 父 } : {}),
@@ -3054,6 +3011,31 @@ export function apply(ctx, config) {
   // ------------------------------------------------ 实时:会话事件 → 渲染器帧
 
   ctx.on('goal/activation-changed', ({ sessionId }) => send({ type: 'goal/activation-changed', session: String(sessionId) }))
+  /* 队员上图（11-27 用户：「所有对话，节点，都必须上图，且必须用户可以自己停止暂停像一个普通节点那样显示和控制」）：
+     节点用 dsh 的 subagent 开出一个子会话（team 节点的队员就是它），dsh 往开它的那个会话里记一条名录（subagent/catalog）——这时记进内核的队员表，
+     图纸跟着画出来（信息.db 一变图纸就重读）。父是节点或队员才记（影子之类不是 subagent 开的，本来就没有名录）。
+     每次又跑起来（subagent/start）清掉"结束"，收尾（subagent/end）记原因。队员照 dsh 自己的规矩跑，这里不插任何话。 */
+  const 队员的库 = 根 => { try { return 根 ? 开内核库(String(根)) : null } catch { return null } }
+  ctx.on('session/event', (session, ev) => {
+    if (ev?.type !== 'subagent/catalog' || ev.data?.mode !== 'continuable' || !ev.data?.childId) return
+    try {
+      const 库 = 队员的库(session?.header?.cwd), 父会话 = sid(session)
+      if (!库 || !父会话) return
+      const 父 = 内核会话的节点(库, 父会话)?.编号 || 会话的队员(库, 父会话)?.编号
+      if (父) 记队员(库, { 父, 会话: String(ev.data.childId), 由: 'dsh', 名字: String(ev.data.label || ev.data.name || '').slice(0, 60), 版: 父会话 })
+    } catch (e) { console.log(`Blueprint: ⚠️ 队员没记上 —— ${e?.message || e}`) }
+  })
+  const 队员收尾 = (info, 结束) => {
+    if (!info?.local || !info.id) return
+    try {
+      const 库 = 队员的库(ctx.agents.get(String(info.id))?.session?.header?.cwd || ctx.sessions.get(String(info.parentSessionId || ''))?.header?.cwd)
+      if (!库 || !会话的队员(库, info.id)) return
+      if (结束) 记队员结束(库, info.id, 结束)
+      else 记队员(库, { 会话: String(info.id) })
+    } catch (e) { console.log(`Blueprint: ⚠️ 队员状态没记上 —— ${e?.message || e}`) }
+  }
+  ctx.on('subagent/start', info => 队员收尾(info, null))
+  ctx.on('subagent/end', info => 队员收尾(info, String(info?.stopReason || 'completed')))
   ctx.on('session/event', (session, ev) => {
     const id = sid(session)
     if (!id) return
@@ -3187,7 +3169,10 @@ export function apply(ctx, config) {
   const 快照名单 = 创建会话快照读取(() => ctx.sessionPersistence.list())
   const 名单版本 = new WeakMap() // 同一次新鲜目录观察的版本，只交给这一次图纸使用。
 
-  async function listSessions(新鲜 = false) {
+  /* `范围` ＝ 项目文件夹：只要这个文件夹里的会话（节点会话都开在项目根上），名册投影只读这一个项目。 */
+  async function listSessions(新鲜 = false, 范围 = '') {
+    const 根 = 范围 ? resolve(String(范围)).replace(/\/+$/, '') : ''
+    const 在范围 = cwd => !根 || (!!cwd && (resolve(String(cwd)) === 根 || resolve(String(cwd)).startsWith(根 + '/')))
     let headers = [], 快照们 = []
     try {
       /* dsh 0.1.5 起 `list()` 回的是快照 `{header, revision, sizeBytes}`，头包在 `header` 里
@@ -3198,6 +3183,7 @@ export function apply(ctx, config) {
       for (const x of 快照们) {
         if (x?.header?.id != null) 账本版本.set(String(x.header.id), { 版: x.revision, 大小: Number(x.sizeBytes) || 0 })
       }
+      if (根) 快照们 = 快照们.filter(x => 在范围(x?.header?.cwd))
       headers = 快照们.map((x) => x.header)
     } catch (e) {
       /* ⚠️ **别静默。** `list()` 扫的是全部账本，一份不合格就整个抛 ——
@@ -3225,9 +3211,11 @@ export function apply(ctx, config) {
     /* 刚出生还没落盘的会话:名单里补上,否则第一句话看不见。
        cwd/preset 从内存里的活会话取 —— 落盘晚一拍,补行没有 cwd 的话,
        顶栏画「无文件夹」、树上 Blueprint 第一行画不出项目名(2026-08-25 真事)。 */
+    const 已有 = new Set(rows.map(r => r.id))
     for (const [id, a] of agents) {
-      if (rows.some((r) => r.id === id)) continue
+      if (已有.has(id)) continue
       const h = a?.session?.header || {}
+      if (!在范围(h.cwd)) continue
       rows.push({
         id, createdAt: lastActive.get(id) ?? h.createdAt ?? 0, active: true, lastActive: lastActive.get(id) ?? 0,
         running: 运行.在跑(id),
@@ -3265,6 +3253,12 @@ export function apply(ctx, config) {
   const 瘦账 = new Map()
   const 瘦账中 = new Map()   /* 会话 → 正在瘦的那一次：两个请求同时要同一份，只瘦一遍 */
   const 瘦账上限 = 5000
+  /* 原生卸掉会话时放开它（11-09）：`活` 是整个 Session 对象，带着全部事件（一小时的节点约 5000 条、21MB），
+     不放的话跑过的节点一直留在内存里，服务越跑越胖，只能重启。瘦投影本身留着，下次按版本号接着用。 */
+  ctx.on('session/disposed', session => {
+    const id = String(session?.id ?? ''), 旧 = 瘦账.get(id)
+    if (旧?.活 && 旧.活 === session) 瘦账.set(id, { ...旧, 活: null })
+  })
   /* `手上` ＝ 调用方已经读好的整份账本（你正看着的那一格，`history` 刚读过）—— 要重瘦时拿它瘦，不再读一遍盘 */
   function 瘦账Of(id, 手上 = null, 快照 = null) {
     const 在 = 瘦账中.get(id)
@@ -3397,7 +3391,7 @@ export function apply(ctx, config) {
              对话 ＝ 同一棵树上换了一格，树原样不动，只折这一格的对话（前端手上留着树）
      · `页`：轨迹／身份 —— 那两页开着才算、才发（都是重的，而且平时没人看） */
   async function history(res, want, 要 = '全', 页 = new Set(), 首屏 = false) {
-    const 只要树 = 要 === '树', 只要对话 = 要 === '对话'
+    const 只要对话 = 要 === '对话'
     const 要轨迹 = 页.has('轨迹'), 要身份 = 页.has('身份')
     const 记 = 计时器()
     const sessions = await listSessions(要 === '树' || 要 === '全')
@@ -3407,7 +3401,7 @@ export function apply(ctx, config) {
        于是这一行判它「不在名单里」,悄悄把用户换回最近活跃的那条 —— 界面上一个字都不说,
        用户看到的是「点了新对话没反应」。**替人做了选择还不吭声就是暗层**(图景禁令 3)。 */
     const chosen = want || (sessions[0]?.id ?? null)
-    if (要 === '目录') return json(res, 200, { ok: true, session: chosen, sessions, 项目根: PROJ_ROOT }, 记)
+    if (要 === '目录') return json(res, 200, { ok: true, session: chosen, sessions, 项目根: PROJ_ROOT, 项目们: await 项目们() }, 记)
     if (要 === '身份') {
       if (!chosen) return json(res, 200, { ok: true, session: null, 身份: null }, 记)
       let events
@@ -3422,36 +3416,20 @@ export function apply(ctx, config) {
     const 工作时间 = chosen ? await 工作计时.读取(sessions.find(row => row.id === chosen)?.cwd) : null
     if (要 === '项目统计') {
       if (!chosen) return json(res, 200, { ok: true, 计量: null, 工作时间: null }, 记)
-      const providers = (await connections.list()).providers
-      const 计量 = await 读取项目计量(sessions, chosen, async (id, row) => {
-        const events = await 瘦账Of(id)
-        row.seedLength ??= 继承截点.get(String(id))
-        return events
-      }, await 单价(), providers)
+      const 计量 = await 项目计量Of(sessions, chosen)
       return json(res, 200, { ok: true, 计量, 工作时间 }, 记)
     }
-    /* **这个节点用哪个模型，跟他的对话一起送。** 查的是模型表（`archive` 的「模型表」），调模型那一钩查的也是它。
+    /* **这个节点用哪个模型，跟他的对话一起送。** 读的是 dsh 给这个会话记的那一份（`名册视图.js` 的 会话的模型）。
        界面不另外问、不自己记：数据钉着会话，点到哪个节点，下拉就是哪个节点的。 */
     let 模型 = null
     if (chosen) {
-      try { 模型 = 会话的模型(ctx, chosen, sessions.find((x) => String(x.id) === String(chosen))?.cwd) } catch (e) {
-        console.log(`Blueprint studio: ${chosen} 的模型表查不出来（${(e && e.message) || e}）`)
+      try { 模型 = await 会话的模型(ctx, chosen) } catch (e) {
+        console.log(`Blueprint studio: ${chosen} 的模型读不出来（${(e && e.message) || e}）`)
       }
     }
     /* 项目根一并带出去:那张「新项目」表要把文件夹会建在哪儿**当场显给用户看**。
        建在哪儿是这一台机器的事实,不该让界面猜,也不该让用户建完才知道。 */
     if (!chosen) return json(res, 200, { ok: true, session: null, sessions, 项目根: PROJ_ROOT, entries: [], trace: [], stats: null, undrawn: {}, structural: 0, total: 0, busy: false })
-    /* 只刷新树时直接读瘦投影，当前会话也不先复制整份正文。 */
-    if (只要树) {
-      const lin = await lineage(sessions, chosen, 记, null, 首屏)
-      记('lin-tree')
-      if (lin && lin['用量']) lin['用量']['钱'] = 算钱(lin['用量'], await 单价())
-      const cwd = sessions.find(row => row.id === lin?.root)?.cwd
-      if (cwd && lin?.tree) await 图纸流.track(lin.root, cwd, lin.tree,
-        sessions.filter(row => row.projectRootSession === lin.root), 首屏)
-      return json(res, 200, { ok: true, session: chosen, sessions, 项目根: PROJ_ROOT, 工作时间,
-                              busy: 运行.在跑(chosen), 'busy自': 运行.起于(chosen), 'busy轮': 运行.轮号(chosen), lineage: lin }, 记)
-    }
     let events
     try { events = await eventsOf(chosen) } catch (e) {
       /* 刚出生、一句话还没说的会话读不出来是正常的(说完第一句就有了)。
@@ -4037,9 +4015,10 @@ export function apply(ctx, config) {
        归堆，于是 Blueprint（它落了所有下级的 prompt）会被误认成一格。这里钉死。 */
     for (const l of lines) l.派出去的 = l.id !== root && 册.has(l.id)
 
-    /* run 用 subagent 开的会话也上树（无 2）：只认父会话是 run 的帮手会话，读它的瘦账看出身，批量帮助、迭代工作照旧不上树。 */
+    /* 节点用 subagent 开的会话也上树（无 2）：父会话是名册上的节点就算（11-07 用户：「run 也显示」——新结构名册上只有 dock，
+       原来只认父会话是 run，dock 开的帮手一块都画不出来）。读它的瘦账看出身，批量帮助、迭代工作照旧不上树。 */
     const 子run们 = []
-    for (const id of ids.filter(id => 是帮手会话(id) && 册.get(by.get(id)?.parentSession)?.类型 === 'run')) {
+    for (const id of ids.filter(id => 是帮手会话(id) && 册.has(by.get(id)?.parentSession))) {
       try {
         const evs = await 瘦账of(id)
         if (是子run会话(evs)) { evsById.set(id, evs); 子run们.push(id) }
@@ -4085,27 +4064,31 @@ export function apply(ctx, config) {
     /* 座位表：图纸按座位排（座位卡＋这件工作在座位上的分身）。读不出就空着。 */
     let 座位们 = []
     try { if (柜路径) 座位们 = await 座位们Of(柜路径) } catch { /* 没有座位 */ }
-
+    /* 交给 Codex／Claude Code 的帮手此刻在跑哪几个（原生活任务，只读）；读不到就让 seatTree 照开它的节点算。 */
+    let 外部在跑 = null
+    try { 外部在跑 = new Set(原生外部运行(ctx).map(row => String(row.id))) } catch { /* 原生查询不可用 */ }
     const 旧 = 旧格式(现块)
     if (旧) console.log(`Blueprint studio: ⚠️ ${by.get(root)?.cwd || root} —— ${旧.replace(/\*\*/g, '')}`)
     return { root, current: chosen, lines, dropped: 被截的人,
              ...(旧 ? { 旧格式: 旧 } : {}),
              /* 整棵树烧了多少 —— 顶栏那一行。价在路由那头乘（这儿读不到磁盘上的价目表）。 */
              用量: 全项目用量(by, kept, evsById, 被截的人),
-             // spark 不上图纸（十 56）：用量照算，树上不画。
-             tree: { ...seatTree(by, kept.filter((id) => 册.get(id)?.类型 !== 'spark'), root, evsById,
+             // spark 不上图纸（十 56）、router 悬浮在树外（11-04 夜，图纸角上单独一个入口）：用量照算，树上不画。
+             tree: { ...seatTree(by, kept.filter((id) => !['spark', 'router'].includes(册.get(id)?.类型)), root, evsById,
                             new Set([...pending.values()].map((f) => String(f.session))), 册, 等着, 退了, 交齐, 现块, chosen,
-                            脉搏开着(柜路径), 子run们),
-                     /* 树上 PULSE 正上方「全局」那一行：模型表上的全局那一格原样带下来；
-                        `会话` 原样带回给 `模型.改`（认项目用）。规则在 `archive` 的「模型表」。 */
-                     全局模型: { 值: 全局模型(ctx, root, by.get(root)?.cwd), 会话: root }, 座位们,
-                     ...(柜路径 ? { collab: await 读协作设置(dirname(柜路径)).catch(() => null), 座位记忆: await 座位记忆Of(dirname(柜路径)) } : {}) } }
+                            脉搏开着(柜路径), 子run们, 外部在跑),
+                     /* 树上「全局」那一格：0 号 Producer 会话现在用的模型（`名册视图.js` 的 会话的模型）；
+                        `会话` 原样带回给 `模型.改`（认项目用）。 */
+                     全局模型: { 值: await 全局模型(ctx, root), 会话: root }, 座位们,
+                     ...(柜路径 ? { 座位记忆: await 座位记忆Of(dirname(柜路径)) } : {}) } }
   }
 
-  /* 右上角的帮助：一条 cordis 预设的普通 dsh 会话，工作目录在数据根的 助理/（./助理.js）。 */
-  const 帮助助理 = 创建帮助助理({ 数据根, 文字路径, 会话总管: () => ctx.get('sessionController'),
+  /* 右上角的 Blueprint 助理：一条 cordis 预设的普通 dsh 会话，工作目录在数据根的 助理/（./助理.js）。
+     说明原文在 defaults 包的 提示词/助理/AGENTS.md（12-01：原来指着撤掉的 info 包，打开就报找不到文件）。 */
+  const 帮助助理 = 创建帮助助理({ 数据根, 文字路径: resolve(HERE, '../../defaults/提示词'), 会话总管: () => ctx.get('sessionController'),
     改权限: sessionId => 修改权限(ctx, ctx.get('sessionController'), { sessionId, preset: 助理权限 }, new AbortController().signal),
-    设思考: (sessionId, 思考) => 设会话思考(ctx, sessionId, 思考) })
+    设思考: (sessionId, 思考) => 设会话思考(ctx, sessionId, 思考), 会话查询: () => ctx.get('sessionQuery'),
+    工作区: () => ctx.get('workspaceRegistry') })
 
   /* ---- 一条通道:把 dsh 的 session／subagent controller 原样转出去 ----
      **一件能力都不自己实现。** 说话、停、开新会话、换模型、分叉,
@@ -4129,11 +4112,25 @@ export function apply(ctx, config) {
   }
   const RPC = {
     /* 右上角的帮助：开（或接着）助理那一条标准 dsh 会话，回会话号，界面自己持有、自己画对话。 */
-    '助理.打开': (_h, p) => 帮助助理.打开({ 新对话: p.新对话 === true }),
+    '助理.打开': (_h, p) => 帮助助理.打开({ 新对话: p.新对话 === true, sessionId: typeof p.sessionId === 'string' ? p.sessionId : '' }),
+    /* 助理以前的对话，新的在上。 */
+    '助理.历史': async () => ({ items: await 帮助助理.列出() }),
+    /* 删一条以前的对话（dsh 原生归档）。 */
+    '助理.删除': (_h, p) => 帮助助理.删除(typeof p.sessionId === 'string' ? p.sessionId : ''),
     'goal.control': (_h, p, signal) => 持续目标操作(ctx, p, signal),
     'features.control': (_h, p, signal) => 执行能力操作(ctx, p, signal),
     'project.closeAgentTerminals': (_h, p, signal) => 关闭项目节点终端(ctx, p, signal),
-    /* 「全部停止」：节点各停各的（`session.cancel`），交给 Codex／Claude Code 的 run 没有会话，由这一条一起停；之后只在「全部启动」时再开。 */
+    'project.autoStop': async (_h, p) => {
+      const id = typeof p.projectSessionId === 'string' ? p.projectSessionId : ''
+      const found = await 项目文件夹(id)
+      if (found.错 || !existsSync(信息库路径(found.dir))) {
+        throw new Error('认不出当前项目，未更改自动停止')
+      }
+      return Object.hasOwn(p, 'limits')
+        ? 自动停止.configure(found.dir, id, p.limits)
+        : 自动停止.read(found.dir, id)
+    },
+    /* 「全部停止」：节点各停各的（`session.cancel`），交给 Codex／Claude Code 的 run 没有会话，由这一条一起停。 */
     'project.stopExternalRuns': async (h, p, signal) => {
       const items = (await h.session.list({}, signal)).items || []
       const root = 项目操作会话(items, p.projectSessionId).find(r => String(r.sessionId) === String(p.projectSessionId))?.cwd
@@ -4148,26 +4145,20 @@ export function apply(ctx, config) {
       外部变了()
       return result
     },
-    'project.trash': async (h, p, signal) => {
-      const items = (await h.session.list({}, signal)).items || []
-      const root = 项目操作会话(items, p.projectSessionId).find(r => String(r.sessionId) === String(p.projectSessionId))?.cwd
+    /* 删除项目（11-22）：按文件夹认（`projectPath`；零节点的项目没有会话）。只删保存位置里建的；打开的已有文件夹不挪（新项目.js）。 */
+    'project.trash': async (_h, p) => {
+      const root = await 认项目({ 项目: p.projectPath })
       const value = await 删除项目(ctx, root, p, { projectRoot: 项目父目录(root), beforeMove: async sessionIds => {
         const ids = new Set(sessionIds)
         for (const record of [...持久问题.values()]) if (ids.has(record.frame.session)) 关闭问题(record, 'cancelled')
       } })
-      图纸流?.forget(p.projectSessionId)
+      图纸流?.forget(root)
+      自动停止.forget(resolve(root))
       send({ type: 'blueprint.project_deleted', ...value })
       return value
     },
-    'node.remove': async (h, p, signal) => {
-      const items = (await h.session.list({}, signal)).items || []
-      检查项目操作(items, 'node.remove', p)
-      const root = items.find(r => String(r.sessionId) === String(p.projectSessionId))?.cwd
-      const value = await 删除分身(ctx, root, p.nodeId, p)
-      const retired = new Set(value.retiredSessions)
-      for (const record of [...持久问题.values()]) if (retired.has(record.frame.session)) 关闭问题(record, 'cancelled')
-      return value
-    },
+    // 新结构（11-05）：没有分身、工作了，删的只能是一件工作那一套撤了。
+    'node.remove': async () => { throw new Error('新结构里没有分身和工作了：要去掉一个台，由开它的节点用 divide 的 remove') },
     'node.restart': async (h, p, signal) => {
       const items = (await h.session.list({}, signal)).items || []
       检查项目操作(items, 'node.restart', p)
@@ -4203,7 +4194,7 @@ export function apply(ctx, config) {
       停止会话后台(ctx, p.sessionId)
       return value
     },
-    /* **改模型只有这一条**：写模型表（`archive` 的「模型表」）。`全局` 为真 ＝ 改全局，`sessionId` 只用来认项目。
+    /* 改项目的模型（段二 2.8）：`sessionId` 只用来认项目，存成项目信息键 `模型`（和 platform 的 `设模型` 同一份）。
        不走 dsh 的 `session.selectModel` —— 那一条还会顺手改 settings.yaml 和 dsh 自己内存里那一份。 */
     '模型.改': (h, p) => 改模型(ctx, String(p.sessionId || ''),
       { provider: p.provider, model: p.model, ...(p.reasoningEffort ? { reasoningEffort: p.reasoningEffort } : {}) }, !!p['全局']),
@@ -4226,8 +4217,10 @@ export function apply(ctx, config) {
        会话（`参考/dsh/packages/api/session-controller/src/agent.ts` 的 hasApiSessionSubagentOwner）——
        没有它，界面上的「停」就只够得着 Blueprint，子节点跑完照样把上级叫醒。 */
     'subagent.interrupt': (h, p) => {
-      const value = 要子节点(h).interruptByParent(
-        String(p.childSessionId || ''), String(p.parentSessionId || ''), 'continuable')
+      // rc.5 没有 interruptByParent 了（11-27 查 DeepSeek Harness 自带的 dsh）：dsh 自己界面上子会话的停是 interruptByUser，照它。
+      const 子 = 要子节点(h)
+      const value = typeof 子.interruptByUser === 'function' ? 子.interruptByUser(String(p.childSessionId || ''))
+        : 子.interruptByParent(String(p.childSessionId || ''), String(p.parentSessionId || ''), 'continuable')
       停止会话后台(ctx, p.childSessionId)
       return value
     },
@@ -4391,7 +4384,6 @@ export function apply(ctx, config) {
   /* 项目放哪儿：出处在 `node`（建项目、列项目、`/blueprint` 命令都问那一处）。 */
   let PROJ_ROOT = 项目夹
   const manageProjectStorage = 项目存储HTTP(json, 项目存储)
-  const manageHomeIntro = 首页动画HTTP(json, 创建首页动画记录(数据根))
   ctx.effect(() => 项目存储.subscribe(value => { PROJ_ROOT = value.defaultRoot; send({ type: 'blueprint.storage_changed', value }) }))
   /* **建项目开出来的那一个**座位。2026-09-05 起 blueprint 只有 Blueprint 一个 ——
      派出去的一律 plan（判据在 `archive` 的 `默认座位()`），所以这一行就是"Blueprint 是谁"。
@@ -4422,7 +4414,8 @@ export function apply(ctx, config) {
   const SHELLS = resolve(PROMPT, 'shells')
   const TOOLS = resolve(PROMPT, '工具')
   /* prompt 包的 `skill/`：一个 skill 一个文件夹，正文是里面那份 SKILL.md（座位卡上 skill-filesystem 的 customSkillDirs 指的就是这儿）。 */
-  const SKILLS = resolve(PROMPT, 'skill')
+  // Skill 页签的文件夹＝节点挂的用户技能夹（11-23：dsh 桌面版里没有 BLUEPRINT_PROMPT_DIR，原来指到撤掉的 info 包，页签是 0）。
+  const SKILLS = 用户技能夹()
   const 根表 = {
     项目:   { 名: '项目', 要会话: true,  可写: false },
     /* prompt／tool 两个根都在 git 里，旧版翻 git，不再生 `旧/`（09-17 用户定：干净）。 */
@@ -4453,9 +4446,126 @@ export function apply(ctx, config) {
 
   /* 这个会话的项目文件夹在哪。**路径不从外面进来** —— 会话 id 进来,cwd 我们自己
      从账本里读,再硬比一次它坐在项目根底下。列文件夹与读文件共用这一处判断。 */
+  /* ---------------------------------------------- 认项目、项目名单、树（11-22 自由蓝图，工单 2.5）
+     一张蓝图＝一个文件夹。零节点的新项目一个会话都没有，所以项目按文件夹认：`项目`＝项目文件夹的完整路径；
+     带 `session`（项目里任何一个节点的会话）的照旧认得出。 */
+  async function 认项目({ 项目, session } = {}) {
+    const 路 = typeof 项目 === 'string' ? 项目.trim() : ''
+    if (路) {
+      if (!isAbsolute(路)) throw new Error('项目要写文件夹的完整路径')
+      const dir = resolve(路)
+      if (!existsSync(信息库路径(dir))) throw new Error(`这个文件夹不是 Blueprint 项目：${dir}`)
+      return dir
+    }
+    const found = await 项目文件夹(String(session ?? ''))
+    if (found.错) throw new Error(found.错)
+    return found.dir
+  }
+
+  /** 节点此刻在不在跑：有会话的看 dsh 会话在不在跑；外部节点（codex、claude-code）看它的程序。 */
+  // 队员（11-27）：照它自己的程序问——dsh 的看会话在不在跑，Codex 的看它那条 thread 有没有一轮在做。
+  const 队员在跑 = (根, 节) => { const 员 = 内核队员Of(开内核库(String(根)), 节.编号); return !!员 && (员.由 === 'codex' ? Codex队员在跑(根, 员) : 员.由 === 'claude-code' ? Claude队员在跑(根, 员) : 运行.在跑(员.会话)) }
+  const 节点在跑 = 根 => 节 => 是队员号(节.编号) ? 队员在跑(根, 节) : 是外部类型(节.类型) ? 外部在跑(根, 节.编号) : !!节.会话 && 运行.在跑(节.会话)
+  /** 给图纸的树（新名册.js 的 树Of）。 */
+  /** dsh 会话最后一轮没善终（在对话里按停、出错、撞上限、重启切断）→ 卡上算停了：这些不经过卡上的暂停，内核里没有暂停事件（11-24 真跑：对话里按停，卡上写"交了"）。
+      blocked 不算（交回后续跑被拦、等下层交回都会以它收尾）。 */
+  const 没善终 = new Set(['aborted', 'error', 'interrupted', 'max-tokens'])
+  const 轮事实 = 们 => {
+    let 断了 = false
+    for (let i = 们.length - 1; i >= 0; i--) {
+      if (们[i]?.type === 'turn/start') { 断了 = true; break }
+      if (们[i]?.type === 'turn/end') { 断了 = 没善终.has(String(们[i].data?.reason?.kind)); break }
+    }
+    return { 跑过: 们.some(e => e?.type === 'turn/start'), 断了 }
+  }
+  /**
+   * 没载进内存的会话（重启以后没点开过的）：照盘上的记录算（11-25 真跑：重启后没点开的节点一律写成"交了"——原来读不到就当跑过、当没断）。
+   * 盘上的只在会话没活着时才用；按 revision 记住，没变就不再读。`预读存档` 在算树之前把这个项目里没载进来的都读一遍。
+   */
+  const 存档事实 = new Map()
+  async function 预读存档(根) {
+    const persistence = ctx.get('sessionPersistence'), 库 = 开内核库(String(根))
+    if (!persistence || !库) return
+    for (const 节 of 内核节点们(库)) {
+      const id = 节.会话 ? String(节.会话) : ''
+      if (!id || 是外部类型(节.类型) || ctx.sessions.get(id)) continue
+      try {
+        const snapshot = await persistence.stat(id)
+        if (!snapshot) { 存档事实.set(id, { 版: null, 跑过: false, 断了: false }); continue }
+        if (存档事实.get(id)?.版 === snapshot.revision) continue
+        const { events } = await 读树账本(persistence, id)
+        if (!ctx.sessions.get(id)) 存档事实.set(id, { 版: snapshot.revision, ...轮事实(events) })
+      } catch { /* 读不出就照旧：当跑过、当没断 */ }
+    }
+  }
+  /** 一个会话的两样事实：活着的看它自己的事件，没载进来的看盘上记下的。都读不到就当跑过、当没断（照旧）。 */
+  const 会话事实 = 节 => {
+    // 外部节点（Codex、Claude Code）：没在跑（在跑的状态表先认了「在做」），「外部」里却还写着在做、停了、出错，就是这一轮断了
+    // （11-26 真跑 N45：做到一半 DeepSeek Harness 重启，记着 running、程序已经没了，卡上误写成"交了"）。
+    if (是外部类型(节.类型)) return { 跑过: true, 断了: ['running', 'stopped', 'blocked'].includes(String(节.外部?.state ?? '')) }
+    if (!节.会话) return { 跑过: true, 断了: false }
+    try {
+      const 们 = ctx.sessions.get(String(节.会话))?.ownEvents?.()
+      if (Array.isArray(们)) return 轮事实(们)
+    } catch { /* 下面看盘上的 */ }
+    const 存 = 存档事实.get(String(节.会话))
+    return 存 ? { 跑过: 存.跑过, 断了: 存.断了 } : { 跑过: true, 断了: false }
+  }
+  /** 会话开了、一轮都没开过（点卡进对话会先开好会话）→ 算没开始（11-23 真跑：卡上误写"交了"）。 */
+  const 会话跑过 = 节 => 会话事实(节).跑过
+  const 会话断了 = 节 => 会话事实(节).断了
+  const 项目树 = 根 => 树Of(根, 节点在跑(根), 会话跑过, 会话断了)
+  const 读项目树 = async 根 => { await 预读存档(根); return 项目树(根) }
+
+  /** GET /api/history?要=树&项目=|session= → { 项目, 名字, 根们, 节点们 }；顺手盯上这个项目，之后变了走 SSE `blueprint.tree`。 */
+  async function 树(res, 项目, session) {
+    let 根
+    try { 根 = await 认项目({ 项目, session }) } catch (error) { return json(res, 200, { ok: false, message: error.message }) }
+    const 值 = await 读项目树(根)
+    if (!值) return json(res, 200, { ok: false, message: '这个文件夹不是 Blueprint 项目' })
+    await 图纸流.track(根, 根, 值)
+    return json(res, 200, { ok: true, 项目: 根, 名字: 项目显示名(await 读项目名称(根).catch(() => null), basename(根)), ...值 })
+  }
+
+  /**
+   * 项目名单：dsh 的工作区登记里，是 Blueprint 项目的那些（保存位置里建的由项目分组登记；打开的已有文件夹打开时登记）。
+   * 零节点的项目也在里面。[{ 项目, 名字, 节点数, 在跑 }]，最近动过的在前。
+   */
+  async function 项目们() {
+    const registry = ctx.get('workspaceRegistry')
+    if (!registry?.list) return []
+    const 们 = []
+    for (const workspace of registry.list()) {
+      const dir = resolve(String(workspace.path || ''))
+      if (!existsSync(信息库路径(dir)) || 项目删除中(dir)) continue
+      // 编辑模板用的那张（模板草稿夹里）不是项目，不列。
+      if ([resolve(模板草稿夹()), (() => { try { return realpathSync(模板草稿夹()) } catch { return '' } })()].some(夹 => 夹 && (dir + '/').startsWith(夹 + '/'))) continue
+      let 值 = null
+      try { 值 = 项目树(dir) } catch { /* 读不出就只列名字 */ }
+      const 节点 = Object.values(值?.节点们 || {})
+      // 最近动过＝内核最后一条事件的时间（开节点、开始、暂停、分工、收件……）。不看 信息.db 的修改时间：打开旧项目时库会补栏位、写一下，
+      // 11-27 一次补栏把所有项目的修改时间都改成了同一刻，最近的几个就被排到后面去了（用户：「最近项目目录中少了很多最近项目」）。
+      // 一条事件都没有的（刚建、零节点）才退回文件夹的建立时间。
+      let 改于 = 0
+      try { const 库 = 开内核库(dir); const 末 = 库?.prepare('SELECT MAX("时间") AS t FROM "事件"').get()?.t; 改于 = 末 ? Date.parse(末) || 0 : 0 } catch {}
+      if (!改于) { try { 改于 = (await stat(dir)).birthtimeMs || 0 } catch {} }
+      const 名记 = await 读项目名称(dir).catch(() => null)
+      们.push({ 项目: dir, 名字: 项目显示名(名记, workspace.title || basename(dir)), 说明: 名记?.说明 || '',
+        节点数: 节点.length, 在跑: 节点.some(节 => 节.状态 === '在做'), 改于 })
+    }
+    return 们.sort((a, b) => b.改于 - a.改于)
+  }
+
   async function 项目文件夹(want) {
     const id = String(want ?? '').trim()
     if (!id) return { 错: '没说看哪个项目' }
+    // 自由蓝图起图纸给左窗的 root 是项目文件夹路径，左窗各页签照旧放在 session 里送来（11-23 真跑：插槽页报"没有工作目录"）：
+    // 给的是完整路径、又是 Blueprint 项目，就直接是它。
+    if (isAbsolute(id)) {
+      const dir = resolve(id)
+      if (!existsSync(信息库路径(dir))) return { 错: `这个文件夹不是 Blueprint 项目：${dir}`, 不是项目: true }
+      return { dir }
+    }
     let cwd = ''
     try {
       /* 走会话名单（跟 `history` 同一份：刚出生还没落盘的也在，一秒半内不重扫全机器的账本） */
@@ -4465,8 +4575,8 @@ export function apply(ctx, config) {
     }
     if (!cwd) return { 错: '这个会话没有工作目录 —— 它不是我们建的项目', 不是项目: true }
     const dir = resolve(cwd)
-    if (!项目父目录(dir)) {
-      return { 错: `这个会话的工作目录不在项目根底下（${dir}）—— 它不是一个项目`, 不是项目: true }
+    if (!项目父目录(dir) && !existsSync(信息库路径(dir))) {
+      return { 错: `这个会话的工作目录不是 Blueprint 项目（${dir}）`, 不是项目: true }
     }
     let st
     try { st = await stat(dir) } catch { return { 错: `这个项目的文件夹不在了：${dir}` } }
@@ -4587,7 +4697,7 @@ export function apply(ctx, config) {
   }
 
   async function openArtifact(req, res, action) {
-    if (!允许本机打开(req.headers))
+    if (!允许打开(req, ctx.get('connection')))
       return json(res, 403, {ok:false, message:'只允许本机 Blueprint 页面打开文件'})
     let body = '', input
     for await (const chunk of req) {
@@ -4600,8 +4710,8 @@ export function apply(ctx, config) {
     const L = await 落到('项目', input.session, input.path)
     if (L.错) return json(res, 404, {ok:false, message:L.错})
     try {
-      await 打开本地产物(L.根, L.位, action)
-      return json(res, 200, {ok:true})
+      const { revealed } = await 打开本地产物(L.根, L.位, action)
+      return json(res, 200, {ok:true, revealed})
     } catch (e) { return json(res, 400, {ok:false, message:process.platform !== 'darwin' ? e.message : '无法打开：文件不存在、位于项目外，或系统没有可用的应用。可尝试定位文件。'}) }
   }
 
@@ -4680,63 +4790,65 @@ export function apply(ctx, config) {
   }
 
   /* ---------------------------------------------- skill 开关
-     带 session 时查看或调整当前项目的 `系统文档/技能.json`；不带时查看或调整全局默认开关。
-     全局开关仍写在 SKILL.md 的 `disable-model-invocation`，项目选择不改共享正文；下一步生效。 */
+     技能对所有项目一样，开关只有全局一份：写在 SKILL.md 的 `disable-model-invocation`（官方 Office 技能写在默认官方技能.json）；下一步生效。 */
 
-  /** SKILL.md 开头 `---` 之间那几行 → {键: 值}。 */
-  const 读头 = (文) => {
-    const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(String(文))
-    const 头 = {}
-    for (const 行 of (m ? m[1] : '').split(/\r?\n/)) {
-      const k = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(行)
-      if (k) 头[k[1]] = k[2].replace(/^["']|["']$/g, '').trim()
-    }
-    return 头
+
+  /** Skill 页那张总表（12-02 用户「dsh 的 skill 和 Blueprint 全部畅通」）：节点实际能用的全部技能——
+   *  照 dsh 规则扫的文件（host 技能总表.js：项目的 .dsh/skills、.agents/skills，~/.dsh/skills、~/.agents/skills）
+   *  ＋ dsh 全局注册表里插件带的（Office 之类）。节点本体、退役的那几份不列；官方 Office 的开关照旧由 Blueprint 的默认开关管。
+   *  项目：Skill 页所在的蓝图文件夹（外壳放在 __blueprintShared.当前项目根），给了才列这个项目自己的技能。 */
+  const 合法项目 = 项目 => {
+    const p = typeof 项目 === 'string' && isAbsolute(项目) ? resolve(项目) : ''
+    try { return p && existsSync(p) ? p : '' } catch { return '' }
   }
-  const 关着 = (头) => /^(true|yes|on|1)$/i.test(String(头['disable-model-invocation'] || ''))
-
-  /** `prompt/skill/` 下每个带 SKILL.md 的文件夹：{夹, 文, 头}。 */
-  async function 扫skill() {
-    let 夹们 = []
-    try { 夹们 = (await readdir(SKILLS, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name) } catch { /* 没有也行 */ }
-    const 出 = []
-    for (const 夹 of 夹们.sort((a, b) => a.localeCompare(b, 'en'))) {
-      if (节点本体技能名.includes(夹) || 退役技能名.includes(夹)) continue
-      let 文
-      try { 文 = await readFile(join(SKILLS, 夹, 'SKILL.md'), 'utf8') } catch { continue }
-      const 头 = 读头(文)
-      if (节点本体技能名.includes(头.name) || 退役技能名.includes(头.name)) continue
-      出.push({ 夹, 文, 头 })
+  const 藏技能 = 名 => 节点本体技能名.includes(名) || 退役技能名.includes(名)
+  async function 技能总表行(项目) {
+    const 根 = 合法项目(项目)
+    let 行们 = (await 扫技能(技能根们({ 项目: 根 || undefined }))).filter(行 => !藏技能(行.名))
+    let 注册表 = null
+    try { 注册表 = ctx.get('skills') } catch {}
+    if (typeof 注册表?.snapshot === 'function') {
+      try { 行们 = 接插件技能(行们, ((await 注册表.snapshot({ cwd: 根 || 数据根 }))?.skills || []).filter(x => !藏技能(x.name))) }
+      catch (error) { console.warn(`Blueprint studio: 读 dsh 技能注册表没成 —— ${error.message || error}`) }
     }
     const features = ctx.get('blueprintExecutionFeatures')
     if (features) {
       const defaults = await features.officeDefaults()
-      for (const candidate of await features.officeCatalog()) {
-        if (出.some(row => (row.头.name || row.夹) === candidate.name)) continue
-        出.push({ 夹: candidate.name, 文: '', 官方: true,
-          头: { name: candidate.name, description: candidate.description, 'disable-model-invocation': defaults[candidate.name] === false ? 'true' : 'false' } })
+      for (const c of await features.officeCatalog()) {
+        const 开 = defaults[c.name] !== false
+        const i = 行们.findIndex(行 => 行.名 === c.name)
+        if (i < 0) 行们.push({ 名: c.name, 说: c.description || '', 开, 文件: `office:${c.name}`, 来源: 'bundled', 插件: 'dsh-office', 官方: true, 可改: false })
+        else if (!行们[i].可改) 行们[i] = { ...行们[i], 开, 官方: true }
       }
+      行们.sort((a, b) => a.名.localeCompare(b.名, 'en'))
     }
-    return 出
+    return 行们
+  }
+
+  async function openSkillsFolder(res) {
+    if (nativeFileManager() === null) return json(res, 405, { ok: false, message: 译('当前部署不支持在访达中打开') })
+    try {
+      await mkdir(SKILLS, { recursive: true })
+      await openNativePath(SKILLS, AbortSignal.timeout(5000))
+      return json(res, 200, { ok: true })
+    } catch (error) {
+      return json(res, 500, { ok: false, message: error.message })
+    }
   }
 
   async function listSkills(req, res) {
-    const session = new URL(req.url, 'http://localhost').searchParams.get('session')
-    const project = session ? await 项目文件夹(session) : null
-    if (project?.错) return json(res, 200, { ok: false, message: project.错 })
-    let selection
-    try { selection = project ? await 读技能选择(project.dir) : null }
-    catch (error) { return json(res, 200, { ok: false, message: error.message }) }
-    const 们 = await 扫skill()
+    const 项目 = new URL(req.url ?? '/', 'http://localhost').searchParams.get('项目') || ''
+    const 们 = await 技能总表行(项目)
     const 能力 = ctx.get('blueprintCapabilities')
-    const 行们 = await Promise.all(们.map(async ({ 夹, 头 }) => ({ 名: 头.name || 夹, 说: 头.description || '', 开: selection === null ? !关着(头) : selection.includes(头.name || 夹), 文件: `${夹}/SKILL.md`, ...(能力 ? { 条件: await 能力.check(头.name || 夹) } : {}) })))
+    const 行们 = await Promise.all(们.map(async 行 => ({ 名: 行.名, 说: 行.说, 开: 行.开, 文件: 行.文件, 来源: 行.来源, 插件: 行.插件 || '',
+      可改: !!(行.可改 || 行.官方), ...(能力 ? { 条件: await 能力.check(行.名) } : {}) })))
     let md = []
     try { md = (await readdir(TOOLS)).filter((f) => /\.md$/i.test(f)).map((f) => f.slice(0, -3)) } catch { /* 没有也行 */ }
     json(res, 200, {
       ok: true,
-      范围: project ? 'project' : 'default',
-      ...(project ? { session } : {}),
       行们,
+      目录: SKILLS,
+      可打开目录: nativeFileManager() !== null,
       工具们: md.sort((a, b) => a.localeCompare(b, 'en')),
     })
   }
@@ -4750,163 +4862,149 @@ export function apply(ctx, config) {
     catch (error) { return json(res, 200, { ok: false, message: error.message || String(error) }) }
   }
 
+  // 官方 Office 开关共用一份配置文件，排队写入以保留其他请求刚更新的值。
+  let 技能保存队 = Promise.resolve()
   async function switchSkill(req, res) {
     let body = ''
     for await (const chunk of req) body += chunk
     let p
     try { p = JSON.parse(body || '{}') } catch { return json(res, 200, { ok: false, message: '请求不是 JSON' }) }
+    if (!p || typeof p.开 !== 'boolean') return json(res, 400, { ok: false, message: '缺少有效的列装状态' })
+    const 保存 = 技能保存队.then(() => saveSkill(res, p))
+    技能保存队 = 保存.catch(() => {})
+    return 保存
+  }
+
+  async function saveSkill(res, p) {
     const 名 = String(p.名 ?? '').trim()
-    const 开 = !!p.开
-    const 这个 = (await 扫skill()).find((x) => (x.头.name || x.夹) === 名)
+    const 开 = p.开
+    const 这个 = (await 技能总表行(p.项目)).find(x => x.名 === 名 && (p.文件 === undefined || p.文件 === x.文件))
     if (!这个) return json(res, 200, { ok: false, message: `没有「${名}」这份 skill` })
-    if (p.session) {
-      const project = await 项目文件夹(p.session)
-      if (project.错) return json(res, 200, { ok: false, message: project.错 })
-      try {
-        await 项目排队(project.dir, async () => {
-          const selection = await 读技能选择(project.dir) ?? (await 扫skill()).filter(x => !关着(x.头)).map(x => x.头.name || x.夹)
-          await 写技能选择(project.dir, 开 ? [...selection, 名] : selection.filter(name => name !== 名))
-        })
-      } catch (error) { return json(res, 200, { ok: false, message: error.message }) }
-      return json(res, 200, { ok: true, 名, 开, 范围: 'project' })
-    }
     if (这个.官方) {
       try { await ctx.get('blueprintExecutionFeatures').setOfficeDefault(名, 开) }
       catch (error) { return json(res, 200, { ok: false, message: error.message }) }
-      return json(res, 200, { ok: true, 名, 开, 范围: 'default' })
+      return json(res, 200, { ok: true, 名, 开 })
     }
-    const m = /^(---\r?\n)([\s\S]*?)(\r?\n---)/.exec(这个.文)
-    if (!m) return json(res, 200, { ok: false, message: `「${名}」的 SKILL.md 开头没有 --- 那几行，拨不了` })
-    const 行们 = m[2].split(/\r?\n/).filter((l) => !/^disable-model-invocation:/.test(l))
-    if (!开) 行们.push('disable-model-invocation: true')
-    const 新 = m[1] + 行们.join('\n') + m[3] + 这个.文.slice(m[0].length)
+    if (!这个.可改) return json(res, 200, { ok: false, message: `「${名}」是插件 ${这个.插件 || ''} 自带的，开关要到 DeepSeek Harness 的插件里管` })
+    const 新 = 改开关(这个.文, 开)
+    if (新 === null) return json(res, 200, { ok: false, message: `「${名}」的 SKILL.md 开头没有 --- 那几行，拨不了` })
     try {
-      await 盖掉(SKILLS, join(SKILLS, 这个.夹, 'SKILL.md'), `${这个.夹}/SKILL.md`, 新, { 留旧: false })
+      const 临时 = `${这个.文件}.bp-${process.pid}-${Date.now()}.tmp`
+      await writeFile(临时, 新)
+      await rename(临时, 这个.文件)
     } catch (e) {
       return json(res, 200, { ok: false, message: `没写上：${String((e && e.message) || e)}` })
     }
-    console.log(`Blueprint studio: skill ${名} ${开 ? '开' : '关'}`)
+    console.log(`Blueprint studio: skill ${名} ${开 ? '开' : '关'}（${这个.文件}）`)
     json(res, 200, { ok: true, 名, 开 })
   }
 
-  let projSeq = 0
-  async function createProject(req, res) {
+  /** 点开一条看正文：文件来的读文件；插件带的向 dsh 注册表要。 */
+  async function skillBody(req, res) {
+    const q = new URL(req.url ?? '/', 'http://localhost').searchParams
+    const 名 = q.get('名') || '', 文件 = q.get('文件') || '', 项目 = q.get('项目') || ''
+    const 这个 = (await 技能总表行(项目)).find(x => x.名 === 名 && (!文件 || x.文件 === 文件))
+    if (!这个) return json(res, 200, { ok: false, message: `没有「${名}」这份 skill` })
+    if (这个.文) return json(res, 200, { ok: true, 文: 这个.文 })
+    try {
+      const 定义 = await ctx.get('skills')?.get?.(名, { cwd: 合法项目(项目) || 数据根 })
+      return json(res, 200, { ok: true, 文: 定义?.content ?? '' })
+    } catch (error) { return json(res, 200, { ok: false, message: error.message || String(error) }) }
+  }
+
+  /** 读一个不大的 JSON 请求体；读不出回 undefined（已经回了错）。 */
+  async function 小请求(req, res, 上限 = 64 * 1024) {
     const chunks = []
     let size = 0
     for await (const chunk of req) {
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       size += bytes.length
-      if (size > 项目请求上限) return json(res, 413, { ok: false, message: 'Brief 附件合计不能超过 20 MB' })
+      if (size > 上限) { json(res, 413, { ok: false, message: '请求过长' }); return undefined }
       chunks.push(bytes)
     }
-    const body = Buffer.concat(chunks).toString('utf8')
-    let want
-    try { want = JSON.parse(body || '{}') } catch (e) { return json(res, 400, { ok: false, message: `请求体不是 JSON：${String(e && e.message)}` }) }
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') }
+    catch (e) { json(res, 400, { ok: false, message: `请求体不是 JSON：${String(e && e.message)}` }); return undefined }
+  }
+  /** 表单给了外部 agent 的模型和偏好就先验；没给就沿用新建默认。 */
+  function 表单子代理(want) {
+    return Object.hasOwn(want, '子代理') ? 验子代理设置(want['子代理']) : undefined
+  }
+  /** 项目落定以后：登记进 dsh 的工作区（下次在项目名单里列得出来），回给界面的项目信息。 */
+  async function 项目信息(根, 名字) {
+    const 显示 = 项目显示名(await 读项目名称(根).catch(() => null), 名字 || basename(根))
+    try { await ctx.get('workspaceRegistry')?.create(根, 显示) } catch (error) { ctx.logger?.warn?.(`项目没登记进工作区：${error.message}`) }
+    return { 项目: 根, 名字: 显示 }
+  }
 
+  /* 新项目（11-22 自由蓝图，工单 2.5）：在保存位置新建一个空文件夹（自己一个 git 仓库）＋信息库（零节点）。
+     不开会话、不发第一句话；回 { 项目, 名字 }，界面打开它的空画布。没写名字就叫「新项目」（有了就「新项目 2」……），名字在画布上改。 */
+  async function createProject(req, res) {
+    const want = await 小请求(req, res)
+    if (!want) return
     const parent = 项目存储.snapshot()
     if (Object.hasOwn(want, '存储版本') && (want.存储版本 !== parent.revision || want.项目位置 !== parent.defaultRoot))
       return json(res, 200, { ok: false, message: '保存位置已更新，请重新确认后创建项目' })
     await 项目存储.initialize()
-    const 输入名字 = String(want['名字'] ?? '').trim(), 自动命名 = !输入名字
-    const 名字 = 输入名字 || 自动项目目录名()
-    if (BAD_NAME.test(名字)) return json(res, 200, { ok: false, message: '名字里不能有 / \\ : * ? " < > | 这些字符 —— 它要当文件夹名用' })
-    if (名字.startsWith('.')) return json(res, 200, { ok: false, message: '名字不能用点开头 —— 那是隐藏文件夹' })
-    if (名字.length > 60) return json(res, 200, { ok: false, message: `名字太长了（${名字.length} 字），60 字以内` })
-
     let createRoot
     try { createRoot = await 项目存储.prepareDefault(parent.revision) }
     catch (error) { return json(res, 200, { ok: false, message: error.message,
       ...(error.code ? { code: error.code } : {}), ...(error.path ? { path: error.path } : {}) }) }
+    const 输入名字 = String(want['名字'] ?? '').trim()
+    if (BAD_NAME.test(输入名字)) return json(res, 200, { ok: false, message: '名字里不能有 / \\ : * ? " < > | 这些字符 —— 它要当文件夹名用' })
+    if (输入名字.startsWith('.')) return json(res, 200, { ok: false, message: '名字不能用点开头 —— 那是隐藏文件夹' })
+    if (输入名字.length > 60) return json(res, 200, { ok: false, message: `名字太长了（${输入名字.length} 字），60 字以内` })
+    const 名字 = 输入名字 || 空名字(createRoot)
     const dir = join(createRoot, 名字)
     /* 同名即拒。不自动加后缀 —— 文件夹名就是项目名,悄悄改名等于把用户的项目换了一个他没说过的名字。 */
-    let exists = false
-    try { await stat(dir); exists = true } catch { /* 不存在才是常态 */ }
-    if (exists) return json(res, 200, { ok: false, message: `已经有一个叫「${名字}」的项目了（${dir}）—— 换个名字，或者去顶栏把它选出来` })
-
-    /* **建项目交给 `node` 的 `建项目()`**（2026-09-24 重建，跟 `/blueprint` 命令同一份实现，协议 2.2）：
-       项目文件夹 → 名册 → 0 的工作文档（意图 ＝ 用户的第一句话）→ 模型表 → 开 0、叫醒它。
-       第一句话 ＝ 表上的「描述」＋ 你拨的那两挡（Quality、Mode）的原话 —— 那几句是你挑的，也是你说的话
-       （前端 `坐标表` 头上那条：「它直接进第一句话里」）。Mode 表达人机协作频率，所有层与接续轮继承同一选择。
-       前端按模型能力和品质默认选思考等级，手动选择优先；实际选中的档与模型一起写进模型表。 */
-    const 描述 = String(want['描述'] || '').trim()
-    if (!描述) return json(res, 200, { ok: false, message: '描述得写 —— 它就是这个项目的第一句话（0 号 blueprint 的意图）' })
-    const 坐标 = String(want['坐标行'] || '').trim()
-    const 第一句话 = 坐标 ? `${描述}\n\n${坐标.split('｜').join('\n')}` : 描述
-    const 模型 = want['模型']
-    const 档 = want['档'] ? String(want['档']) : ''
-    const 默认 = ctx.agentDefaultModel && ctx.agentDefaultModel.currentSelection()
-    const 用 = (模型 && typeof 模型 === 'object' && 模型.provider && 模型.model) ? 模型 : 默认 || {}
-    let 技能
-    if (Object.hasOwn(want, '技能')) {
-      try {
-        技能 = 规范技能选择(want.技能)
-        const available = new Set((await 扫skill()).map(x => x.头.name || x.夹))
-        const unknown = 技能.filter(name => !available.has(name))
-        if (unknown.length) throw new Error(`skill 名单已变化，请重新选择：${unknown.join('、')}`)
-      } catch (error) { return json(res, 200, { ok: false, message: error.message }) }
-    }
-    // 表单显式提供的 Agent 选择先验；省略时建项目沿用本机默认，叫醒首节点前落进项目。
+    if (existsSync(dir)) return json(res, 200, { ok: false, message: `已经有一个叫「${名字}」的项目了（${dir}）—— 换个名字` })
     let 子代理设置
-    if (Object.hasOwn(want, '子代理')) {
-      try { 子代理设置 = 验子代理设置(want['子代理']) } catch (error) { return json(res, 200, { ok: false, message: error.message }) }
-    }
+    try { 子代理设置 = 表单子代理(want) } catch (error) { return json(res, 200, { ok: false, message: error.message }) }
     let 根
     try {
-      根 = await 建项目(ctx, createRoot, 名字, 第一句话, { provider: 用.provider, model: 用.model, ...(档 ? { reasoningEffort: 档 } : {}) }, 技能, want.附件, { 自动命名, 子代理: 子代理设置 })
+      根 = await 建项目(createRoot, 名字, { 子代理: 子代理设置, Agent默认: Agent默认设置 })
     } catch (e) {
       await 回滚(dir)
-      const code = e && e.code ? String(e.code) : ''
-      return json(res, 200, { ok: false, ...(code ? { code } : {}),
-        message: `${code ? code + '：' : '建不出来：'}${String((e && e.message) || e)}` })
+      return json(res, 200, { ok: false, message: `建不出来：${String((e && e.message) || e)}` })
     }
-    /* 0 的会话号从名册上读 —— 界面要跳过去；spark 模式先跳到陪用户聊的那个 spark（十 56） */
-    let sessionId = ''
-    try {
-      const 行们 = await 名册(join(根, 文档夹名))
-      const spark = 行们.filter((r) => r.类型 === 'spark' && r.会话).at(-1)
-      sessionId = String((spark || 行们.find((r) => r.id === Blueprint号) || {}).会话 || '')
-    } catch { /* 读不到就不跳 */ }
-    json(res, 200, { ok: true, value: { sessionId, cwd: 根, 名字: 项目显示名(await 读项目名称(根), 名字) } })
+    json(res, 200, { ok: true, value: await 项目信息(根, 名字) })
   }
 
-  /* 一件新工作：总 seat 上的新分身，和已有的工作并行（`node` 的 `开工作()`）。
-     会话号认项目；名字进文件名，描述是这件工作的第一句话。 */
-  async function createAvatar(req, res) {
-    let want
+  /* 打开已有文件夹（11-22，工单 2.5）：拿它当项目，只在里面建 系统文档/ 和信息库，别的文件不动；已经是 Blueprint 项目的直接打开。回 { 项目, 名字 }。 */
+  async function openFolder(req, res) {
+    const want = await 小请求(req, res, 16 * 1024)
+    if (!want) return
+    let 子代理设置
+    try { 子代理设置 = 表单子代理(want) } catch (error) { return json(res, 200, { ok: false, message: error.message }) }
     try {
-      const chunks = []
-      for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-      want = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
-    } catch (error) { return json(res, 400, { ok: false, message: '创建请求不是有效 JSON' }) }
-    let root = ''
-    try { root = String(ctx.sessions.get(String(want.session))?.header?.cwd || await 会话目录(ctx.get('sessionQuery'), String(want.session)) || '') } catch {}
-    if (!root) return json(res, 200, { ok: false, message: '认不出是哪个项目' })
-    try {
-      // 新建阶段（十 58）：launch 是这一阶段的模式。spark 开一个空白 spark；build、solo 记在 helm 上、话交给座位上的 helm（toHelm）。
-      const mode = ['spark', 'build', 'solo'].includes(want.launch) ? want.launch : undefined
-      const value = await 准备新阶段(ctx, root, { requestId: want.requestId, mode })
-      json(res, 200, { ok: true, value })
-    } catch (error) { json(res, 200, { ok: false, message: error.message || String(error) }) }
+      const { 根 } = await 打开文件夹(want['路径'], { 禁止们: [数据根], 子代理: 子代理设置, Agent默认: Agent默认设置 })
+      return json(res, 200, { ok: true, value: await 项目信息(根) })
+    } catch (e) { return json(res, 200, { ok: false, message: String((e && e.message) || e) }) }
   }
 
-  async function createWork(req, res) {
-    let want
+  /* 新建／修改模板（11-24 用户：「新建模板就是打开一张空页面，右上角有一个保存模板按钮，然后我自己噼里啪啦添加一大堆」）：
+     在模板草稿夹里立一张空白蓝图（一次只留一张，旧的清掉）；改已有的模板就照它整棵开在上面（都停着）。回 { 项目, 名字, 模板草稿: { 原名, 一句 } }。 */
+  async function openTemplateDraft(req, res) {
+    const want = await 小请求(req, res, 16 * 1024)
+    if (!want) return
     try {
-      const chunks = []
-      for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-      want = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
-    } catch (e) { return json(res, 400, { ok: false, message: `请求体不是 JSON：${String(e && e.message)}` }) }
-    const 名字 = String(want['名字'] ?? '').trim(), 描述 = String(want['描述'] ?? '').trim()
-    if (!名字 || BAD_NAME.test(名字) || 名字.startsWith('.') || 名字.length > 60) return json(res, 200, { ok: false, message: '这件工作得有个名字（60 字以内，不含 / \\ : * ? " < > |）' })
-    if (!描述) return json(res, 200, { ok: false, message: '写一句这件工作要做什么' })
-    let 根 = ''
-    try { 根 = String(ctx.sessions.get(String(want.session))?.header?.cwd || await 会话目录(ctx.get('sessionQuery'), String(want.session)) || '') } catch { /* 认不出项目 */ }
-    if (!根) return json(res, 200, { ok: false, message: '认不出是哪个项目' })
-    try {
-      const sessionId = await 开工作(ctx, 根, 名字, 描述)
-      json(res, 200, { ok: true, value: { sessionId, cwd: 根, 名字 } })
-    } catch (e) { json(res, 200, { ok: false, message: String((e && e.message) || e) }) }
+      const 原名 = String(want['名'] ?? '').trim()
+      const 模 = 原名 ? 模板Of(原名) : null
+      if (原名 && !模) throw new Error(`没有模板「${原名}」`)
+      const 夹 = 模板草稿夹()
+      rmSync(夹, { recursive: true, force: true })
+      const 草稿 = join(夹, 原名 || '新模板')
+      mkdirSync(草稿, { recursive: true })
+      const { 根 } = await 打开文件夹(草稿, { 禁止们: [数据根], Agent默认: Agent默认设置 })
+      if (模) await 照模板开(根, 原名)
+      return json(res, 200, { ok: true, value: { ...(await 项目信息(根)), 模板草稿: { 原名, 一句: 模?.一句 || '' } } })
+    } catch (e) { return json(res, 200, { ok: false, message: String((e && e.message) || e) }) }
   }
+
+  /* 新结构（11-05）：没有新建工作、新建阶段了。 */
+  const 撤了的入口 = (res) => json(res, 200, { ok: false, message: '新结构里没有新建工作、新建阶段了：在图上节点后面按加号开一个新节点' })
+  async function createAvatar(req, res) { return 撤了的入口(res) }
+
+  async function createWork(req, res) { return 撤了的入口(res) }
 
   // ------------------------------------------------ 要你点头的那两件事
   //
@@ -4954,7 +5052,6 @@ export function apply(ctx, config) {
       ...(outcome === 'answered' ? { answer: record.answer } : {}) })
   }
   const 送恢复回答 = 创建恢复送答({
-    beforeDeliver: record => 记定稿审核回答(record.root, record.frame.session, record.frame.questions, record.answer, ctx),
     resume: session => 捞醒(ctx, session),
     prompt: request => ctx.get('sessionController').prompt(request, new AbortController().signal),
     close: record => 关闭问题(record, 'answered'),
@@ -4964,21 +5061,10 @@ export function apply(ctx, config) {
   /* 撤掉一问 ＝ 让 ask_user_question 这次调用以一条错误收场,那一轮接着跑。
      形状照 dsh 的 UserQuestionError(`restoreUserQuestionError` 认 name/message/code 三格)。 */
 
-  const 接一条链 = (event, kind) => 接问答链(ctx, event, kind, { 自动回答, 自动批准, 我是谁, 写问答, 持久问题, pending, 答复口, send, 送恢复回答,
-    记用户回答: (record, answer) => 记定稿审核回答(record.root, record.frame.session, record.frame.questions, answer, ctx) })
+  // co-create／solo 11-22 撤了：节点的提问都等用户答（权限审批照旧自动批准）。
+  const 接一条链 = (event, kind) => 接问答链(ctx, event, kind, { 自动批准, 我是谁, 写问答, 持久问题, pending, 答复口, send, 送恢复回答 })
   接一条链('approval/request', 'approval')
   接一条链('user-questions/request', 'question')
-  const approveProjectPending = async root => {
-    const result = await 通过项目待审核(root, { pending, 持久问题, 答复口, 写问答, 送恢复回答,
-      rootOf: async session => { const found = await 项目文件夹(session); if (found.错) throw new Error(found.错); return found.dir } })
-    // 等用户回话的也按现在的表复查（协 7）：改成自己判断、关掉了那一点的当场放行。spark 是陪用户聊的，不代答。
-    try { result.approved += await 复查项目等待(ctx, root) || 0 }
-    catch (error) { result.warnings.push(error.message || String(error)) }
-    return result
-  }
-  for (const root of new Set([...持久问题.values()].map(record => record.root))) {
-    void approveProjectPending(root).catch(error => console.log(`Blueprint studio: 自动审核恢复失败：${error.message}`))
-  }
 
   async function stream(res, sessionId) {
     res.writeHead(200, {
@@ -5019,27 +5105,147 @@ export function apply(ctx, config) {
     } finally { drop(); res.end() }
   }
 
-  图纸流 = 创建图纸实时({ send, read: async root => (await lineage(await listSessions(true), root)).tree })
+  // 图纸推送只列这个项目文件夹里的会话：全机上千个会话、上百个项目名册不必每次都过一遍（11-09）。
+  // 图纸按项目文件夹盯（11-22）：信息.db 一变就重读树（新名册.js 的 树Of），跟上次推的不一样才推 `blueprint.tree`。
+  图纸流 = 创建图纸实时({ send, read: 读项目树 })
   接项目分组(ctx, 项目位置们)
   const connections = createConnectionManager(ctx, { projectRoot: 项目位置们 })
+  async function 项目计量Of(sessions, chosen, 根 = null) {
+    const providers = (await connections.list()).providers
+    return 读取项目计量(sessions, chosen, async (id, row) => {
+      const events = await 瘦账Of(id)
+      row.seedLength ??= 继承截点.get(String(id))
+      return events
+    }, await 单价(), providers, undefined, 根)
+  }
+  /** 顶栏按项目文件夹问统计（11-28）：项目里有 dsh 会话就照会话那条算；一个都没有（全是外置节点）就按文件夹算，运行时间照样有。 */
+  async function 文件夹统计(res, 项目) {
+    const 记 = 计时器()
+    let dir
+    try { dir = await 认项目({ 项目 }) } catch (error) { return json(res, 400, { ok: false, message: error.message }, 记) }
+    const sessions = await listSessions(false)
+    const 有 = sessions.find(row => row.cwd && resolve(row.cwd) === dir)
+    if (有) return history(res, 有.id, '项目统计')
+    const 计量 = await 项目计量Of(sessions, null, dir)
+    return json(res, 200, { ok: true, 计量, 工作时间: await 工作计时.读取(dir) }, 记)
+  }
+  async function 自动停项目(root, projectSessionId) {
+    const h = { session: ctx.get('sessionController'), subagents: ctx.get('subagents') }
+    const signal = new AbortController().signal
+    const scope = async () => {
+      const { items = [] } = await h.session.list({}, signal)
+      const members = 项目操作会话(items, projectSessionId)
+      if (resolve(members.find(row => String(row.sessionId) === projectSessionId).cwd) !== root) {
+        throw new Error('自动停止的项目目录已变化')
+      }
+      return { items, members }
+    }
+    const { items, members } = await scope()
+    const external = await 项目外部目录(ctx, members, projectSessionId, signal)
+    const results = await Promise.allSettled([
+      ...members.filter(row => row.running || ctx.agents.get(String(row.sessionId))).map(async row => {
+        const sessionId = String(row.sessionId)
+        if (row.origin === 'subagent' && row.parentSessionId) {
+          const p = { projectSessionId, parentSessionId: row.parentSessionId, childSessionId: sessionId }
+          检查项目操作(items, 'subagent.interrupt', p)
+          return RPC['subagent.interrupt'](h, p, signal)
+        }
+        return RPC['session.cancel'](h, { sessionId }, signal)
+      }),
+      ...external.filter(row => 外部运行状态.has(row.status)).map(row => 停止外部协助(ctx, items, {
+        projectSessionId, parentSessionId: row.parentSessionId, childSessionId: row.id,
+      })),
+      停项目外部run(root, '已达到自动停止上限', { 用户: true }),
+    ])
+    const { members: live } = await scope()
+    const active = live.some(row => row.running) || 外部run清单().some(row => row.根 === root)
+      || (await 项目外部目录(ctx, live, projectSessionId, signal)).some(row => 外部运行状态.has(row.status))
+    if (active) return false
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure) throw failure.reason
+    if (可关闭节点终端(ctx)) await 关闭项目节点终端(ctx, { projectSessionId }, signal)
+    在跑变了()
+    return true
+  }
+  const 自动停止 = 接项目自动停止({
+    readClock: root => 工作计时.读取(root),
+    readCost: async (root, id) => {
+      const sessions = await listSessions()
+      const anchor = sessions.find(row => row.id === id)
+      if (!anchor?.cwd || resolve(anchor.cwd) !== root) throw new Error('自动停止的项目会话暂不可用')
+      return 项目计量Of(sessions, id)
+    },
+    stop: 自动停项目,
+    report: error => ctx.logger.warn(`项目自动停止：${error.message}`),
+  })
+  const 恢复自动停止 = () => {
+    for (const base of 项目位置们()) {
+      let dirs
+      try { dirs = readdirSync(base, { withFileTypes: true }) } catch { continue }
+      for (const dir of dirs) if (dir.isDirectory()) {
+        try { 自动停止.restore(join(base, dir.name)) }
+        catch (error) { ctx.logger.warn(`恢复项目自动停止：${error.message}`) }
+      }
+    }
+  }
+  恢复自动停止()
+  ctx.effect(() => 项目存储.subscribe(恢复自动停止))
   const manageConnections = connectionHandler(connections, json)
   const manageTerminal = 终端HTTP(ctx, json)
-  const manageSubagents = 子代理HTTP(json, { 管理端口: () => ctx.get('webServer')?.port,
+  const manageSubagents = 子代理HTTP(json, { 管理端口: () => ctx.get('webServer')?.port, 默认设置: Agent默认设置,
+    装: key => 装提供方(ctx.get('pluginManager'), key),
+    全局模型Of: (session, root) => 全局模型(ctx, isAbsolute(session) ? null : session, root),
     项目根Of: async session => { const found = await 项目文件夹(session); if (found.错) throw new Error(found.错); return found.dir },
-    保存全局模型: (session, model) => 改模型(ctx, session, model),
+    保存全局模型: (session, model, root) => 改模型(ctx, session, model, root),
     // 测试结果本机共用，跟画树摘要一样放在账本旁边的 dsh 存储里（`<DSH_HOME>/storages/blueprint_agents/`）。
-    测试记录路径: () => { const root = ctx.get('sessionPersistence')?.root; return typeof root === 'string' && root ? join(dirname(root), 'storages', 'blueprint_agents', '测试.json') : null } })
-  const manageSoftware = 软件HTTP(json)
-  const manageExternalRun = 外部run视图HTTP(json, { 项目根Of: async session => { const found = await 项目文件夹(session); if (found.错) throw new Error(found.错); return found.dir } })
-  const manageNodeInformation = 节点信息HTTP(json, { 项目根Of: async session => { const found = await 项目文件夹(session); if (found.错) throw new Error(found.错); return found.dir } })
+    测试记录路径: () => 测试记录文件(ctx.get('sessionPersistence')?.root) })
+  void manageSubagents.刷新已有测试().catch(error => ctx.logger.warn(`刷新外部节点状态：${error.message}`))
+  // 软件页和节点的 install_software 共用一个安装队列（11-06）。
+  const 软件安装 = 软件安装器()
+  if (typeof ctx.set === 'function') new 软件服务(ctx, 软件安装)
+  const manageSoftware = 软件HTTP(json, { 安装器: 软件安装 })
+  const manageExternalRun = 外部run视图HTTP(json, { 项目根Of: 认项目 })
+  const manageNodeInformation = 节点信息HTTP(json, { 项目根Of: 认项目, 在跑Of: 节点在跑, 跑过: 会话跑过, 断了: 会话断了 })
   const manageProjectName = 项目名称HTTP(json, {
-    projectRootOf: async session => { const found = await 项目文件夹(session); if (found.错) throw new Error(found.错); return found.dir },
+    projectRootOf: 认项目,
     workspaceOf: root => ctx.get('workspaceRegistry')?.create(root, basename(root)),
   })
-  const manageCollab = 协作HTTP(json, {
-    projectRootOf: async session => { const found = await 项目文件夹(session); if (found.错) throw new Error(found.错); return found.dir },
-    onChange: (_root, _value, session) => 图纸流?.update(session), approvePending: approveProjectPending,
-  })
+
+  // 驾驶舱：插件、底座、预设、专家，图上的节点（加、改、挪、删、开始、暂停）（平台入口.js）。项目按文件夹或会话认。
+  /* 版本框里每一版从 dsh 会话取的几栏（段三 2.3）：标题（会话在内存里才有）、最后动（这次启动以来见过的最后一条事件）、在跑。取不到就不给。 */
+  const 会话简况 = id => {
+    const 会话 = ctx.sessions?.get?.(String(id))
+    let 标题 = ''
+    try { 标题 = 会话 ? ctx.get('sessionProjections')?.snapshot(会话, ['title'])?.values?.title || ctx.get('sessionTitle')?.get(会话)?.title || '' : '' } catch {}
+    return { ...(标题 ? { 标题 } : {}), ...(lastActive.get(String(id)) ? { 最后动: lastActive.get(String(id)) } : {}), 在跑: 运行.在跑(id) }
+  }
+  /* 用户的一句话送进一个节点的会话（段五 对总管说）：和输入框发话同一条路（RPC 'session.prompt'），没在跑就开一轮、在跑就插进这一轮。 */
+  const 说 = (会话, 话) => ctx.get('sessionController').prompt({ requestId: randomUUID(), sessionId: String(会话), mode: 'steer',
+    content: [{ type: 'text', text: String(话) }] }, new AbortController().signal)
+  // Codex、Claude Code 节点的 MCP 服务（11-26）要找到这里：告诉它 platform 接口开在哪个端口（defaults 外部agent/分工MCP.js）。
+  设分工接口(() => { const 端口 = ctx.get('webServer')?.port; return 端口 ? `http://127.0.0.1:${端口}/studio/api/platform` : '' })
+  const managePlatform = 平台HTTP(json, { projectRootOf: 认项目, onChange: 根 => 图纸流?.update(根), ctx, 外部状态: manageSubagents.外部状态, 会话简况, 说,
+    项目根们: async () => (await 项目们()).map(行 => 行.项目),
+    // 队员（11-27，内核 队员.js）：卡上的开始、暂停、在它的对话里说话，走 dsh 给子会话的那条路（dsh 自己的界面也是这条：停是 interruptByUser，说话是 prompt，
+    // 没载着的 dsh 会在它的树根下面接回来）。照 dsh 原本的规矩，这里不另加规则。
+    队员: { dsh: {
+      停: 员 => { const 子 = ctx.get('subagents'); if (!子?.interruptByUser) throw new Error('这个 dsh 停不了子会话'); return 子.interruptByUser(String(员.会话)) },
+      说: (员, 话) => { const 子 = ctx.get('subagents'); if (!子?.prompt) throw new Error('这个 dsh 给子会话送不了话')
+        return 子.prompt({ requestId: randomUUID(), childSessionId: String(员.会话), delivery: 运行.在跑(String(员.会话)) ? 'steer' : 'queue',
+          content: [{ type: 'text', text: String(话) }] }, new AbortController().signal) },
+    },
+    // Codex 自己开的队员：打断、送话都打到它那条 thread 上（defaults 外部agent/Codex会话.js）。
+    codex: { 停: (员, 根) => Codex队员停(根, 员), 说: (员, 话, 根) => Codex队员说(根, 员, 话) },
+    // Claude Code 自己开的队员：停送 stop_task；话照 Claude Code 的规矩送给带它的节点（defaults 外部agent/Claude会话.js）。
+    'claude-code': { 停: (员, 根) => Claude队员停(根, 员), 说: (员, 话, 根) => Claude队员说(根, 员, 话) },
+    },
+    // 换类型只给还没开工的（11-26）：和图纸卡上的状态同一张表（会话跑没跑过照真的会话记录）。
+    没开始: (根, 节) => 状态表(开内核库(根), 节点在跑(根), 会话跑过, 会话断了)(节) === '没开始' })
+  // 左窗「大师」页签（11-21）：大师卡所有项目共用，不用会话。
+  const manageMasters = 大师HTTP(json)
+  // 左窗「记忆」页签（段四）：所有蓝图共用的记忆，能看、改、删（记忆入口.js）。
+  const manageMemory = 记忆HTTP(json)
+  // 11-18：dreaming、后端 Briefing 撤了，"听整理""听压现状"跟着撤。内核记的事都在 信息.db 里，图纸实时.js 盯着它变就重推。
 
   const dispose = ctx.webServer.register({
     kind: 'prefix',
@@ -5055,7 +5261,12 @@ export function apply(ctx, config) {
       if (rel === '/api/software' || rel.startsWith('/api/software/')) return manageSoftware(req, res, rel)
       if (rel === '/api/external-run') return manageExternalRun(req, res, url)
       if (rel === '/api/node-information') return manageNodeInformation(req, res, url)
+      if (rel === '/api/platform') return managePlatform(req, res)
+      if (rel === '/api/masters') return manageMasters(req, res)
+      if (rel === '/api/memory') return manageMemory(req, res)
       if (rel === '/api/stream') return stream(res, url.searchParams.get('session'))
+      if (rel === '/api/history' && url.searchParams.get('要') === '项目统计' && url.searchParams.get('项目') && !url.searchParams.get('session')) return 文件夹统计(res, url.searchParams.get('项目'))
+      if (rel === '/api/history' && url.searchParams.get('要') === '树') return 树(res, url.searchParams.get('项目'), url.searchParams.get('session'))
       if (rel === '/api/history') return history(res, url.searchParams.get('session'), url.searchParams.get('要') || '全',
         new Set((url.searchParams.get('页') || '').split(',').filter(Boolean)), url.searchParams.get('首屏') === '1')
       if (rel === '/api/artifact-reveal' && req.method === 'POST') return openArtifact(req, res, 'reveal')
@@ -5069,18 +5280,19 @@ export function apply(ctx, config) {
       if (rel === '/api/terminal') return manageTerminal(req, res, url)
       if (rel === '/api/upload-file') return 上传文件(ctx, req, res, url, json)
       if (rel === '/api/project-storage') return manageProjectStorage(req, res)
-      if (rel === '/api/home-intro') return manageHomeIntro(req, res)
       if (rel === '/api/project' && req.method === 'POST') return createProject(req, res)
+      if (rel === '/api/project/open-folder' && req.method === 'POST') return openFolder(req, res)
+      if (rel === '/api/project/template-draft' && req.method === 'POST') return openTemplateDraft(req, res)
       if (rel === '/api/project-name' && req.method === 'POST') return manageProjectName(req, res)
-      if (rel === '/api/collab') return manageCollab(req, res)
       if (rel === '/api/work' && req.method === 'POST') return createWork(req, res)
       if (rel === '/api/avatar' && req.method === 'POST') return createAvatar(req, res)
       if (rel === '/api/running') return running(res)
       if (rel === '/api/external-subagents') return externalSubagents(res, url.searchParams.get('session'))
       if (rel === '/api/kill' && req.method === 'POST') return killJob(req, res)
+      if (rel === '/api/skills/open-folder' && req.method === 'POST') return openSkillsFolder(res)
+      if (rel === '/api/skills/body') return skillBody(req, res)
       if (rel === '/api/skills' && req.method === 'POST') return switchSkill(req, res)
       if (rel === '/api/skills') return listSkills(req, res)
-      if (rel === '/api/collaboration-modes') return json(res, 200, { ok: true, modes: 协作模式们() })
       if (rel === '/api/ui-language') return uiLanguage(req, res)
       if (rel === '/api/files') return listFiles(res, url.searchParams.get('根'), url.searchParams.get('session'), url.searchParams.get('位置'))
       if (rel === '/api/file' && req.method === 'POST') return writeOneFile(req, res)
@@ -5093,6 +5305,7 @@ export function apply(ctx, config) {
   })
 
   ctx.on('dispose', () => {
+    自动停止.dispose()
     不听外部run()
     clearTimeout(残留复查)
     图纸流.dispose()

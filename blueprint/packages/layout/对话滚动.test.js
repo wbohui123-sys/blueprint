@@ -103,3 +103,68 @@ test('切会话或卸载时移除监听与待执行帧，不影响下一会话',
     current.disconnect();
     assert.equal(current.frames.size, 0); assert.equal(current.events.size, 0); assert.equal(current.observer.watched.size, 0);
 });
+
+// —— 看过的行在屏幕外跳过排版（连接看过免排）——
+class 元素 {
+    constructor(attrs = {}, children = []) {
+        this.nodeType = 1; this.attrs = new Map(Object.entries(attrs)); this.children = []; this.parentElement = null; this.listeners = new Map();
+        this.styles = new Map(); this.style = { setProperty: (name, value) => this.styles.set(name, value) };
+        for (const child of children) this.append(child);
+    }
+    append(child) { child.parentElement = this; this.children.push(child); return child; }
+    remove(child) { this.children = this.children.filter(c => c !== child); child.parentElement = null; }
+    hasAttribute(name) { return this.attrs.has(name); }
+    setAttribute(name, value) { this.attrs.set(name, value); }
+    removeAttribute(name) { this.attrs.delete(name); }
+    matches(selector) { return this.hasAttribute(selector.slice(1, -1)); }
+    querySelectorAll(selector) { return this.children.flatMap(child => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]); }
+    closest(selector) { for (let node = this; node; node = node.parentElement) if (node.matches(selector)) return node; return null; }
+    contains(node) { for (; node; node = node.parentElement) if (node === this) return true; return false; }
+    addEventListener(name, fn) { this.listeners.set(name, fn); }
+    removeEventListener(name) { this.listeners.delete(name); }
+}
+const 行 = (...children) => new 元素({ 'data-chat-flow-key': 'k' }, children);
+function 免排() {
+    const io = { watched: new Set() }, mo = {};
+    const scope = {
+        IntersectionObserver: class { constructor(callback) { io.callback = callback; } observe(el) { io.watched.add(el); } unobserve(el) { io.watched.delete(el); } disconnect() { io.watched.clear(); } },
+        MutationObserver: class { constructor(callback) { mo.callback = callback; } observe(target, options) { mo.target = target; mo.options = options; } disconnect() { mo.callback = null; } },
+    };
+    vm.runInNewContext(source.replace(/^export /gm, '') + '\nthis.connect = 连接看过免排;', scope);
+    const text = new 元素(), inner = 行(text), a = 行(inner), b = 行(), column = new 元素({}, [a, b]);
+    const disconnect = scope.connect(column, {});
+    const see = (el, on, height = 40) => io.callback([{ target: el, isIntersecting: on, boundingClientRect: { height } }]);
+    return { io, mo, column, a, b, inner, text, disconnect, see };
+}
+
+test('出现在屏幕上的行记下，离开屏幕仍留着记号', () => {
+    const t = 免排();
+    assert.deepEqual(t.io.watched, new Set([t.a, t.inner, t.b]));
+    assert.deepEqual({ ...t.mo.options }, { childList: true, subtree: true, characterData: true });
+    t.see(t.b, true, 123.5); assert.ok(t.b.hasAttribute('data-bp-seen'));
+    assert.equal(t.b.styles.get('--bp-seen-h'), '123.5px', '当场量到的高度记作占位');
+    t.see(t.b, false); assert.ok(t.b.hasAttribute('data-bp-seen'));
+    assert.ok(!t.a.hasAttribute('data-bp-seen'), '没出现过的行照常排版');
+});
+
+test('屏幕外的行内容变了或图片加载完就撤掉记号；屏幕上正在变的行不撤', () => {
+    const t = 免排();
+    t.see(t.a, true); t.see(t.inner, true); t.see(t.b, true);
+    t.see(t.a, false); t.see(t.inner, false);
+    t.mo.callback([{ target: t.text, addedNodes: [], removedNodes: [] }]);
+    assert.ok(!t.a.hasAttribute('data-bp-seen') && !t.inner.hasAttribute('data-bp-seen'), '里外两层都撤');
+    t.mo.callback([{ target: t.b, addedNodes: [], removedNodes: [] }]);
+    assert.ok(t.b.hasAttribute('data-bp-seen'), '在屏幕上的照留');
+    t.see(t.b, false); t.column.listeners.get('load')({ target: t.b });
+    assert.ok(!t.b.hasAttribute('data-bp-seen'));
+});
+
+test('新来的行开始盯，拿掉的行不再盯；断开时全部放掉', () => {
+    const t = 免排(), c = 行(行());
+    t.column.append(c); t.mo.callback([{ target: t.column, addedNodes: [c], removedNodes: [] }]);
+    assert.ok(t.io.watched.has(c) && t.io.watched.has(c.children[0]));
+    t.column.remove(t.a); t.mo.callback([{ target: t.column, addedNodes: [], removedNodes: [t.a] }]);
+    assert.ok(!t.io.watched.has(t.a) && !t.io.watched.has(t.inner));
+    t.disconnect();
+    assert.equal(t.io.watched.size, 0); assert.equal(t.mo.callback, null); assert.equal(t.column.listeners.size, 0);
+});

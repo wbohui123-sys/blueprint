@@ -3,8 +3,10 @@ export function 视图留白({ leftOpen = true, leftWidth = 520, leftSide = "l" 
   const occupied = leftOpen ? leftWidth + 40 : 24;
   const left = leftSide === "r" ? 24 : occupied;
   const right = leftSide === "r" ? occupied : 24;
-  return { canvasLeft: left, canvasRight: right, overlayTop: !leftOpen && leftSide === "l" ? 80 : 16,
-    boardLeft: left, boardRight: right, boardTop: leftOpen ? 20 : 80 };
+  const boardOccupied = leftOpen ? leftWidth + 28 : 16;
+  return { canvasLeft: left, canvasRight: right,
+    boardLeft: leftSide === "r" ? 16 : boardOccupied,
+    boardRight: leftSide === "r" ? boardOccupied : 16, boardTop: leftOpen ? 20 : 80 };
 }
 
 export function 图纸工作区(width, insets) {

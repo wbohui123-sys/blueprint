@@ -1,0 +1,10 @@
+name: default
+title: 默认搭配
+summary: 一张空画布，中间一个加号：开普通、专家、Codex、Claude Code 几种节点，节点都平级、各干各的；系统自带一位 plan 大师（专家节点选它）。要你回答、确认、检查的，节点放进你的收件箱。
+# 节点身上的块（11-16 起）：不在这里列，是同一个文件夹下 框架/ 那棵树（11-22 从 blueprint/模板/默认/框架/ 搬来）（只有「所有节点」那一份），新项目整棵拷进去。
+# 11-22 自由蓝图：底座只剩 memory、workspace、merge、skills。人的通道（human）随 co-create／solo 撤了；交接验证（handover）随关卡撤了，no-handover-check 搬进回收站。
+sockets:
+  memory: experience-memory
+  workspace: in-project
+  merge: direct-write
+  skills: no-global-skills

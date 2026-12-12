@@ -1,32 +1,16 @@
-# Blueprint bundle 的接线图（根包 `@blueprint/bundle` 即 bundle）。
-# 每个部件包一行；config 全部走各包 Config 的默认值，要改在 profile 的
-# cordis.patch.yml 按 id 覆盖（patch 替换整个 config，不合并）。
-#
-# ⚠️ 这是共享文件：部件会话不许自己往里加行。加一行之前先问用户 —— 一行写错，整栋楼点不亮。
-#
-# 规矩：只写**真的能加载**的包（案底 A2）。写了一个还没有代码的包名，dsh 当场起不来。
-#
-# 宿主挂界面；节点组合通过原生 preset 声明，工具清单共用 agent.cordis.yml。
-#
-- id: agent-preset-registry
-  config:
-    default: blueprint
+# Blueprint 新版的宿主接线（2026-11-09）。
+# 节点：注册 preset（11-21 起不设成默认；节点组装单在 agent.cordis.yml，只挂宿主 @blueprint/host，其余是 dsh 自带的；插件在 plugins/、预设在 presets/）。
+# 界面：搬回来的 Blueprint 前端（他 11-09「我们现在要把 blueprint 搬回来……保留所有前端的同时让 blueprint 的结构最精简」）。
+#   浏览器那半原样：layout、canvas、brand、files、media；宿主那半是瘦身后的 studio，读 信息.db。
+# 旧版的整套接线在 回收站/旧系统-2026-11-09/blueprint/。
+# 11-21 用户：「装上 dsh 还是原样」。不再改 dsh 的全局设置：默认预设、官方标志、预览版说明、Key 引导、右侧浏览器、忙时回车都照 dsh 自己的。
+# 节点会话自己点名 blueprint 预设（host 会话.js、新项目.js、意义.js、影子.js、layout 分身草稿.js）；节点忙时插话在宿主里只对节点会话做（host 节点插件 忙时插话）。
+# 只剩这一条：dsh 的外壳由 Blueprint 的 layout 代管——它带着 dsh 原生的整页框架，默认画 dsh 原样，点「Blueprint」才换成 Blueprint（layout 界面模式.js）。
 - id: ui-layout
   disabled: true
-# dsh 的「预览版说明」讲的是 DeepSeek Harness 自身，Blueprint 里视为已读（版本号随 dsh 升级核对）。
-- id: ui-settings-general
-  config:
-    welcomeNoticeVersion: '2026-09-28.1'
-- id: ui-brand-official
-  disabled: true
-# 首次打开不弹 dsh 的 Key 对话框；Blueprint 在创建项目时自己引导（layout/模型引导.js）。
-- id: ui-settings-models
-  config:
-    credentialOnboarding: false
-# dsh 只给它自己的桌面版开右侧栏浏览器；Blueprint 也是桌面软件，照样打开（网页嵌在页面里显示，拒绝被嵌的网站会是空白）。
-- id: ui-sidebar-browser
-  disabled: false
 - insert:
+    - id: preset-blueprint
+      name: '@blueprint/bundle/register-preset'
     - id: blueprint-layout
       name: '@blueprint/layout'
     - id: blueprint-canvas
@@ -35,53 +19,23 @@
       name: '@blueprint/brand'
     - id: blueprint-files
       name: '@blueprint/files'
-    - id: blueprint-feed
-      name: '@blueprint/feed'
-    - id: blueprint-workspace
-      name: '@blueprint/workspace'
-    - id: blueprint-skill
-      name: '@blueprint/skill'
     - id: blueprint-media-page
       name: '@blueprint/media'
-    - id: blueprint-execution-features
-      name: '@blueprint/node/features'
-      config:
-        resourceRoot: !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../app/.build/native-resources/', process.getBuiltinModule('node:url').pathToFileURL(process.getBuiltinModule('node:module').createRequire(profileContext.dir + '/package.json').resolve('@blueprint/bundle/package.json'))))"
-        entries: !!js "Object.fromEntries(Object.entries({presentation:'@deepseek-ai/dsh-agent-tool-presentation',workflow:'@deepseek-ai/dsh-workflow-ptc',workflowTool:'@deepseek-ai/dsh-tool-workflow',browserRegistry:'@deepseek-ai/dsh-browser-use',browserProvider:'@deepseek-ai/dsh-experimental-browser-use-playwright-mcp',office:'@deepseek-ai/dsh-skill-office',dependencies:'@deepseek-ai/dsh-tool-workspace-dependencies'}).map(([key,name]) => [key,process.getBuiltinModule('node:url').pathToFileURL(process.getBuiltinModule('node:module').createRequire(profileContext.installAnchor).resolve(name)).href]))"
-    - id: subagent-workflow-spawn
-      name: '@deepseek-ai/dsh-subagent-spawn-in-process'
-      config:
-        providerName: blueprint-workflow
-    - id: subagent-ralph-spawn
-      name: '@deepseek-ai/dsh-subagent-spawn-in-process'
-      config:
-        providerName: blueprint-ralph
+    # 驾驶舱（11-13）：左窗「插槽」「任务」、全局设置里的「底座」「预设」（读写 /studio/api/platform）。
+    - id: blueprint-platform
+      name: '@blueprint/platform'
+    # 界面里的终端面板：终端的注册表和 bash。终端接口（terminal-controller）dsh-web-app 自己就插了，这里不再插第二遍——
+    # 一字不差的同名行会让 dsh 以为 Blueprint 的条目还在用，插件页卸不掉 Blueprint（12-02 撞过）。
     - id: terminal-registry
       name: '@deepseek-ai/dsh-terminal'
     - id: terminal-bash
       name: '@deepseek-ai/dsh-terminal-bash'
-    - id: terminal-controller
-      name: '@deepseek-ai/dsh-api-terminal-controller'
-    # 两家提供方不再给节点当工具（叶 6：选了它们的 run 由 node 的 外部run.js 直接用命令行启动）；留着取随包程序的固定版本和项目隔离的只读代码目录。
-    - id: subagent-codex
-      name: '@deepseek-ai/dsh-subagent-codex'
-      config:
-        providerName: codex
-        # 外层项目隔离负责边界；macOS 下不叠加 Codex 的第二层 Seatbelt。
-        permissionMode: dangerously-bypass-approvals-and-sandbox
-    - id: subagent-claude-code
-      name: '@deepseek-ai/dsh-subagent-claude-code'
-      config:
-        providerName: claude-code
-        permissionMode: acceptEdits
-    - id: worktree
-      name: '@deepseek-ai/dsh-experimental-worktree'
-      config:
-        nodeCommand: !!js "process.execPath"
-    # 界面：挂到 /studio。只读名册和账本，建项目调 node（协议 2.3）。
+    # Codex、Claude Code（11-30）：不再插 dsh 的 Codex 提供方那一行。Blueprint 的 Codex／Claude Code 节点自己起程序（defaults 外部agent），
+    # 只要提供方的包在（程序位置、登录检测从包里找），模型和写入权限照节点自己的设置。包由「Agent 选择」页的安装按钮装（只装包、不启用官方插件），
+    # 用户自己在插件页启用了官方的也行：官方插件挂的 subagent_codex、subagent_claude_code 由节点插件在节点身上拿掉（host 外部委派.js），
+    # 不靠这里的先后——补丁按插件安装顺序叠，后装的同名行会整个盖掉先装的。
+    # 界面的宿主那半：挂到 /studio，读 信息.db（项目名单、节点树、节点信息、清单）、会话、产物、文件。
     - id: blueprint-studio
       name: '@blueprint/studio'
     - id: blueprint-media
       name: '@blueprint/studio/media-settings'
-    - id: preset-blueprint
-      name: '@blueprint/bundle/register-preset'

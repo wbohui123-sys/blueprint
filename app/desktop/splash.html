@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; script-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Blueprint</title>
+<style>
+  :root { --bg: #f7f7f5; --ink: #171717; --quiet: #8a8a86; --tile: #171717; --mark: #ffffff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141413; --ink: #ededeb; --quiet: #7d7d79; --tile: #262624; --mark: #ffffff; }
+  }
+  * { margin: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-user-select: none; user-select: none; cursor: default;
+    -webkit-app-region: drag;
+  }
+  main { display: flex; flex-direction: column; align-items: center; animation: enter 700ms ease-out both; }
+  svg { width: 88px; height: 88px; display: block; }
+  .wordmark { margin-top: 14px; font-size: 12px; letter-spacing: 0.08em; color: var(--quiet); }
+  .slogan { margin-top: 36px; font-size: 17px; font-weight: 400; letter-spacing: 0.04em; color: var(--ink); }
+  @keyframes enter { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { main { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 1024 1024" aria-label="Blueprint" role="img">
+    <rect x="64" y="64" width="896" height="896" rx="196" fill="var(--tile)"/>
+    <g transform="translate(288 232) scale(56)">
+      <path d="M2.4 5H7.5V10H0V0H7V5" fill="none" stroke="var(--mark)" stroke-width="1.2" stroke-linecap="square" stroke-linejoin="miter"/>
+    </g>
+  </svg>
+  <div class="wordmark">Blueprint</div>
+  <p class="slogan">一张蓝图，掌控全局</p>
+</main>
+</body>
+</html>

@@ -1,4 +1,4 @@
 name: Blueprint · 蓝图
-description: Blueprint 的节点：helm 总负责，dock 坐在座位上，run 照请求做完交回。
+description: 一张蓝图一个文件夹：按加号开节点，节点都平级，各自知道自己是谁、在哪、全局怎么分工。
 order: 0
 id: blueprint

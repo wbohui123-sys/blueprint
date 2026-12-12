@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { 会话观察 } from './实时输出.js'
-import { 工具结果失败 } from '../../context/src/消息协议.js'
+import { 工具结果失败 } from './借来的/消息协议.js'
 import { 项目操作会话 } from './项目操作.js'
 
 export const 外部运行状态 = new Set(['running', 'stopping', 'settling'])

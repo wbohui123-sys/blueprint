@@ -300,3 +300,38 @@ test('管理接口拒绝跨站、非 JSON、非法方法与过大的请求，异
   assert.equal((await send('save', JSON.stringify({ apiKey: 'fake-key-private' }))).body.message, '[已隐藏]')
   assert.match((await send('save', 'x'.repeat(256 * 1024 + 1))).body.message, /过大/)
 })
+
+test('「API」页快接（12-04）：目录里有的只写一把 Key（GLM 默认换成智谱开放平台的地址）；自定义的要挑模型；真问走 dsh 的路由；清单标出每家接没接', async () => {
+  const f = fixture()
+  // 目录里的服务商：dsh 目录给模型（fixture 的 profile 里没有 models，这里换成目录的样子）；真问用 dsh 的 llm.prepareCall。
+  const 目录模型 = { 'moonshotai-cn': [{ id: 'kimi-k3' }], zai: [{ id: 'glm-5.3' }] }
+  const 原目录 = f.services.sessionController.modelCatalog
+  f.services.sessionController.modelCatalog = async () => { const c = await 原目录(); return { ...c, groups: c.groups.map(g => 目录模型[g.id] ? { ...g, models: 目录模型[g.id] } : g) } }
+  const 问过 = []
+  f.services.llm.prepareCall = async (选) => { 问过.push(选); return { config: {}, async *stream() { yield { type: 'text' } } } }
+  await assert.rejects(f.manager.quick({ 键: 'kimi' }), /请先填写 API Key/)
+  const 果 = await f.manager.quick({ 键: 'kimi', apiKey: 'kimi-key' })
+  const kimi = f.namespaces.get('llm-pi-ai').value.providers['moonshotai-cn']
+  assert.deepEqual(Object.keys(kimi).sort(), ['apiKeyEnv', 'retryPolicy'], '只写 Key，地址、协议、模型照 dsh 目录')
+  assert.equal(f.vault.get(kimi.apiKeyEnv), 'kimi-key')
+  assert.deepEqual([果.对话.ok, 果.对话.model, 问过[0].provider], [true, 'kimi-k3', 'moonshotai-cn'])
+  await f.manager.quick({ 键: 'glm', apiKey: 'glm-key' })
+  assert.equal(f.namespaces.get('llm-pi-ai').value.providers.zai.baseURL, 'https://open.bigmodel.cn/api/paas/v4', '默认智谱开放平台')
+  await f.manager.quick({ 键: 'glm', 地址: '' })
+  assert.equal('baseURL' in f.namespaces.get('llm-pi-ai').value.providers.zai, false, '选国际站＝用目录的地址；Key 不填留着原来那把')
+  assert.equal(f.vault.size, 2)
+  await assert.rejects(f.manager.quick({ 键: 'qwen', apiKey: 'q' }), /至少挑一个模型/)
+  await f.manager.quick({ 键: 'qwen', apiKey: 'qwen-key', 模型们: ['qwen-max', ' qwen-max ', 'qwen-plus'] })
+  const qwen = f.namespaces.get('llm-pi-ai').value.providers.qwen
+  assert.deepEqual([qwen.baseURL, qwen.api, qwen.models.map(m => m.id)], ['https://dashscope.aliyuncs.com/compatible-mode/v1', 'openai-completions', ['qwen-max', 'qwen-plus']])
+  const 清单 = await f.manager.list()
+  const 态 = 键 => 清单.quick.find(x => x.键 === 键)
+  assert.equal(态('kimi').对话.已接, true)
+  assert.equal(态('glm').对话.地址, '')
+  assert.deepEqual(态('qwen').对话.模型们, ['qwen-max', 'qwen-plus'])
+  assert.equal(态('minimax').对话.已接, false)
+  assert.equal(清单.providers.find(p => p.id === 'moonshotai-cn').quick, 'kimi', '清单里的行标出归哪一家管')
+  assert.equal(清单.providers.find(p => p.native).quick, 'deepseek')
+  assert.equal(JSON.stringify(清单).includes('kimi-key'), false)
+  await assert.rejects(f.manager.quick({ 键: 'nope', apiKey: 'x' }), /不认识/)
+})

@@ -32,7 +32,7 @@ export async function checkSourceProfile() {
     await alignProfileDependencies(cli, options)
     await mkdir(join(modules, '@blueprint'), { recursive: true })
     const dependencies = {}
-    for (const name of ['bundle', 'context', 'node', 'prompt', 'studio', 'layout', 'canvas', 'brand', 'files', 'feed', 'workspace', 'skill', 'media']) {
+    for (const name of ['bundle', 'context', 'node', 'prompt', 'studio', 'layout', 'canvas', 'brand', 'files', 'media']) {
       const path = join(repository, name === 'bundle' ? 'blueprint' : `blueprint/packages/${name}`)
       await symlink(path, join(modules, '@blueprint', name))
       dependencies[`@blueprint/${name}`] = `link:${path}`

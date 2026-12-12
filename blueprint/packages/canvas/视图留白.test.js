@@ -10,14 +10,18 @@ function workspace(initial) {
   assert.ok(start > 0 && end > start);
   let memo, deps;
   const context = vm.createContext({
-    react: { useMemo: (fn, next) => {
+    react: { useRef: value => ({ current: value }), useMemo: (fn, next) => {
       if (!deps || next.some((value, i) => !Object.is(value, deps[i]))) { memo = fn(); deps = next; }
       return memo;
     } },
-    renderSlot: (_name, props) => props, actions: {}, seatSelection: null, setSeatProject() {},
+    renderSlot: (_name, props) => props, actions: {}, seatSelection: null, hideWorkbenchToolbar: false, setSeatProject() {}, TOP: 56,
+    workListSession: null, workList: { data: null }, workspaceVisible: true, projects: [], projectSnapshot: { preferences: {} }, openProject() {}, 主页蓝图们: [], 主页Ref: { current: {} }, 空白页: false,
+    BlueprintViewSwitch: 'ViewSwitch', h: (type, props) => ({ type, props }), switchView() {},
   });
   const render = state => {
-    Object.assign(context, { view: 'canvas', leftOpen: state.open, tiles: { rects: { left: { corner: state.corner, w: state.width } } } });
+    const tile = { corner: state.corner, w: state.width, top: state.corner[0] === 't' ? 56 : 180 };
+    Object.assign(context, { view: 'canvas', displayedLeftOpen: state.open, tiles: { rects: { left: tile } },
+      currentProject: state.projectName ? { name: state.projectName, path: '/p/' + state.projectName } : undefined });
     return vm.runInContext('{ ' + frame.slice(start, end) + '\nbackground; }', context);
   };
   return { first: render(initial), render };
@@ -26,20 +30,25 @@ function workspace(initial) {
 test('框架左右双向停靠都更新槽位，右停靠保留面板真实宽度', () => {
   const page = workspace({ open: true, corner: 'tl', width: 520 });
   const left = 视图留白(page.first);
-  assert.deepEqual(left, { canvasLeft: 560, canvasRight: 24, overlayTop: 16, boardLeft: 560, boardRight: 24, boardTop: 20 });
-  const rightProps = page.render({ open: true, corner: 'tr', width: 520 });
+  assert.deepEqual(left, { canvasLeft: 560, canvasRight: 24, boardLeft: 548, boardRight: 16, boardTop: 20 });
+  const rightProps = page.render({ open: true, corner: 'tr', width: 520, projectName: '塔防' });
   assert.equal(rightProps.leftWidth, 520);
-  assert.deepEqual(视图留白(rightProps), { canvasLeft: 24, canvasRight: 560, overlayTop: 16, boardLeft: 24, boardRight: 560, boardTop: 20 });
+  assert.equal(rightProps.projectName, '塔防');
+  assert.equal(rightProps.projectPath, '/p/塔防', '画布拿文件夹路径认项目（11-22）');
+  assert.equal(page.render({ open: true, corner: 'tr', width: 520, projectName: '星际塔防' }).projectName, '星际塔防');
+    assert.equal(rightProps.leftAtTop, true);
+    assert.equal(page.render({ open: true, corner: 'br', width: 520 }).leftAtTop, false);
+  assert.deepEqual(视图留白(rightProps), { canvasLeft: 24, canvasRight: 560, boardLeft: 16, boardRight: 548, boardTop: 20 });
   assert.deepEqual(视图留白(page.render({ open: true, corner: 'tl', width: 520 })), left);
 });
 
 test('面板调宽、收放与刷新都使用当前左右占位', () => {
   for (const side of ['l', 'r']) {
     const page = workspace({ open: false, corner: 't' + side, width: 520 });
-    assert.deepEqual(视图留白(page.first), { canvasLeft: 24, canvasRight: 24, overlayTop: side === 'l' ? 80 : 16, boardLeft: 24, boardRight: 24, boardTop: 80 });
+    assert.deepEqual(视图留白(page.first), { canvasLeft: 24, canvasRight: 24, boardLeft: 16, boardRight: 16, boardTop: 80 });
     const wide = 视图留白(page.render({ open: true, corner: 't' + side, width: 640 }));
     assert.equal(wide[side === 'l' ? 'canvasLeft' : 'canvasRight'], 680);
-    assert.equal(wide[side === 'l' ? 'boardLeft' : 'boardRight'], 680);
+    assert.equal(wide[side === 'l' ? 'boardLeft' : 'boardRight'], 668);
   }
 });
 
@@ -69,22 +78,21 @@ test('隐藏、首帧与完全被覆盖的视口不产生无效镜头位移', ()
   assert.deepEqual(跟随工作区(camera, valid, 图纸工作区(320, 视图留白())), camera);
 });
 
-test('CanvasRoot 传递停靠侧，画布用双侧工作区并更新聚焦返回镜头', () => {
+test('CanvasRoot 传递停靠侧，画布用双侧工作区', () => {
   const source = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
   const start = source.indexOf('function CanvasRoot('), end = source.indexOf('const inject =', start);
   const context = vm.createContext({});
   vm.runInContext(source.slice(start, end) + '\nthis.render = CanvasRoot;', context);
-  const props = { view: 'canvas', leftOpen: true, leftWidth: 620, leftSide: 'r' };
+  const props = { leftOpen: true, leftWidth: 620, leftSide: 'r', leftAtTop: false, projectPath: '/p', onNeedProject() {} };
   const forwarded = context.render({ ...props, renderSlot: (_name, value) => value });
   for (const key of Object.keys(props)) assert.equal(forwarded[key], props[key]);
-  assert.match(source, /前镜头\.current = 跟随工作区\(前镜头\.current, previous, next\)/);
   assert.match(source, /移镜\(跟随工作区\(镜头目标\.current \|\| cam\.current, previous, next\), true, false\)/);
   assert.match(source, /if \(!width \|\| view !== "canvas"\) return/);
 });
 
 test('动画尚未落位就反向停靠，以目标镜头计算，不累积半途偏移', () => {
   const source = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
-  const start = source.indexOf('const 上次工作区 ='), end = source.indexOf('/* 选项第一次出现', start);
+  const start = source.indexOf('const 上次工作区 ='), end = source.indexOf('/* ── 拖动平移、滚轮平移', start);
   const record = { current: null }, camera = { current: { x: 812.7, y: 28.5, z: .55 } }, target = { current: null };
   const scope = { reactUnused: null, React: { useRef: () => record, useLayoutEffect: fn => { fn(); } },
     viewportRef: { current: { getBoundingClientRect: () => ({ width: 1280 }) } },
@@ -100,13 +108,12 @@ test('动画尚未落位就反向停靠，以目标镜头计算，不累积半�
   camera.current = { x: 600, y: 28.5, z: .55 }; // 模拟仍在途中。
   render('l');
   assert.ok(Math.abs(target.current.x - 812.7) < 1e-8);
-  assert.ok(Math.abs(scope.前镜头.current.x - 812.7) < 1e-8);
   assert.equal(target.current.y, 28.5); assert.equal(target.current.z, .55);
 });
 
 test('视口缩窄至被面板完全覆盖后再展开，不丢失镜头参考位置', () => {
   const source = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
-  const start = source.indexOf('const 上次工作区 ='), end = source.indexOf('/* 选项第一次出现', start);
+  const start = source.indexOf('const 上次工作区 ='), end = source.indexOf('/* ── 拖动平移、滚轮平移', start);
   let width = 1280;
   const record = { current: null }, camera = { current: { x: 812.7, y: 28.5, z: .55 } }, target = { current: null };
   const context = vm.createContext({ React: { useRef: () => record, useLayoutEffect: fn => fn() },
@@ -122,18 +129,25 @@ test('视口缩窄至被面板完全覆盖后再展开，不丢失镜头参考�
   width = 1280; render(); assert.ok(Math.abs(target.current.x - 812.7) < 1e-8);
 });
 
-test('手动调整后的静置期间，面板停靠和视口变宽只记录工作区，不自动平移', () => {
+test('定时取景静置时，工作台开合仍即时让位，保留手动缩放和纵向位置', () => {
   const source = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
-  const start = source.indexOf('const 上次工作区 ='), end = source.indexOf('/* 选项第一次出现', start);
+  const start = source.indexOf('const 上次工作区 ='), end = source.indexOf('/* ── 拖动平移、滚轮平移', start);
   let width = 1280, updates = 0; const moves = [], record = { current: null };
   const context = vm.createContext({ React: { useRef: () => record, useLayoutEffect: fn => fn() },
     viewportRef: { current: { getBoundingClientRect: () => ({ width }) } }, ResizeObserver: class { observe() {} disconnect() {} },
     view: 'canvas', project: 'project', focused: null, cam: { current: { x: 210, y: 80, z: .98 } }, 镜头目标: { current: null },
     前镜头: { current: null }, 自动取景Ref: { current: { isAuto: () => false } },
     latest: { current: { 更新取景: () => updates++ } }, 图纸工作区, 跟随工作区, 移镜: (...args) => moves.push(args) });
-  const render = side => { context.留白 = 视图留白({ leftSide: side }); vm.runInContext('{ ' + source.slice(start, end) + ' }', context); };
-  render('l'); render('r'); width = 1600; render('r');
-  assert.equal(updates, 3); assert.equal(moves.length, 0);
-  assert.deepEqual(context.cam.current, { x: 210, y: 80, z: .98 });
-  assert.equal(record.current.center, 图纸工作区(width, 视图留白({ leftSide: 'r' })).center);
+  const render = leftOpen => {
+    context.留白 = 视图留白({ leftOpen });
+    vm.runInContext('{ ' + source.slice(start, end) + ' }', context);
+  };
+  render(false);
+  render(true);
+  assert.deepEqual(moves[0], [{ x: 478, y: 80, z: .98 }, true, false]);
+  context.镜头目标.current = moves[0][0];
+  render(false);
+  assert.deepEqual(moves[1], [{ x: 210, y: 80, z: .98 }, true, false]);
+  assert.equal(moves.length, 2);
+  assert.equal(updates, 3);
 });

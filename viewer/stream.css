@@ -393,13 +393,13 @@
 .s2stream .liverow .mind[hidden], .s2stream .liverow .live-note[hidden] { display: none; }
 .s2stream .liverow .live-note { font: 12px/var(--base) var(--font-text); color: var(--ink-3); }
 .s2stream .liverow .ld-wave { flex-direction: row; width: auto; gap: 3px;
-  color: var(--st-run-rail); }
+  color: var(--st-run-ink); }
 .s2stream .liverow .w { color: var(--ink-2); letter-spacing: 2px; }
 /* 秒表一秒走一格。等宽数字 —— 不然每秒都在抽一下（字在变，不是动效）。 */
 .s2stream .liverow .t { font-variant-numeric: tabular-nums; }
 /* 减少动态效果下露出来的兜底字形。波那边 mirror.css 会把 `.ld` 整个 display:none，
    这一根条不能跟着哑了 —— 它说的是「还在跑」，那是信息，不是装饰。 */
-.s2stream .liverow .fb { display: none; color: var(--st-run-rail); }
+.s2stream .liverow .fb { display: none; color: var(--st-run-ink); }
 @media (prefers-reduced-motion: reduce) {
   .s2stream .liverow .fb { display: inline; }
 }
@@ -415,7 +415,7 @@
    最暗最小的一档(隐藏档):不折不藏,但不占视线。 */
 .s2stream .node-tag{
   display:inline-block; margin-right:.5em; padding:0 .35em;
-  font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
+  font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,"Cascadia Mono",Consolas,monospace;
   color:var(--ink-2); border:1px solid var(--line-strong);
   vertical-align:1px; user-select:none;
 }

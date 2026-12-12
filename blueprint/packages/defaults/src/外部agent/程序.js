@@ -1,0 +1,114 @@
+/** 随 Blueprint 固定的 Codex／Claude Code 命令行在哪、用什么环境、套哪一份项目边界。
+ * 外部节点（`外部worker.js`）和左窗「Agent 选择」页的登录检查、「试一次」共用这一份，节点和面板看到的是同一个程序。
+ * 11-18 从 1.1.8 的 `node/src/外部程序.js` 搬回来；边界换成新结构的 `隔离.js`（在项目里做：整个项目能读写，系统文档碰不到）。 */
+import { readFileSync, existsSync, realpathSync, mkdirSync, readdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { 范围Of, 系统临时目录, 用户私人位置 } from '../隔离.js'
+
+const require = createRequire(import.meta.url)
+
+/**
+ * 找提供方的包：先照这份代码所在的地方找（仓库的 blueprint/node_modules）；找不到再去 dsh 的 profile 里找（桌面版的 Codex 提供方装在
+ * ~/.dsh/profiles/desktop 里，开发依赖.mjs 生成仓库 node_modules 时有意跳过它；11-25 界面会话在隔离实例里查出 Codex 卡「没装好」）。
+ * profile 先找 desktop，再找别的。都找不到照第一个错报。
+ */
+function 找包(名) {
+  try { return require.resolve(名) } catch (首错) {
+    const 夹 = join(process.env.DSH_HOME ? process.env.DSH_HOME : join(homedir(), '.dsh'), 'profiles')
+    let 们 = []
+    try { 们 = readdirSync(夹, { withFileTypes: true }).filter(项 => 项.isDirectory() && 项.name !== 'node_modules').map(项 => 项.name) } catch {}
+    for (const 名字 of ['desktop', ...们.filter(x => x !== 'desktop')]) {
+      try { return createRequire(join(夹, 名字, 'package.json')).resolve(名) } catch {}
+    }
+    throw 首错
+  }
+}
+
+/** 测试换成假程序用：key → { 命令 }。正式运行不碰。 */
+export const 程序覆盖 = new Map()
+
+/** 版本号比大小（只比 主.次.补，预发布后缀不管）：a 比 b 新 → 正数。 */
+const 比版本 = (a, b) => {
+  const 数 = v => String(v || '').split('-')[0].split('.').map(x => Number(x) || 0)
+  const [x, y] = [数(a), 数(b)]
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0)
+  return 0
+}
+/** ChatGPT 桌面版自带的 Codex（`/Applications/ChatGPT.app/Contents/Resources/codex-cli`）：在就回 { 版本, 程序 }，不在 → null。 */
+export const ChatGPT里的Codex = (夹 = process.env.BLUEPRINT_CHATGPT_CODEX_DIR || '/Applications/ChatGPT.app/Contents/Resources/codex-cli') => {
+  try {
+    const 包 = JSON.parse(readFileSync(join(夹, 'codex-package.json'), 'utf8')), 程序 = join(夹, 包.entrypoint || 'bin/codex')
+    return existsSync(程序) && 包.version ? { 版本: 包.version, 程序 } : null
+  } catch { return null }
+}
+
+/**
+ * Codex：随包的（dsh 的 Codex 提供方带的 @openai/codex）和 ChatGPT 桌面版自带的，哪个新用哪个。
+ * 11-25 真跑：随包的是 0.153.4，OpenAI 按客户端版本给模型——它只列得出 gpt-6-astra、5.6 那几个，用 gpt-6.1-sol 报
+ * 「not supported when using Codex with a ChatGPT account」；ChatGPT 桌面版里的是 0.171，目录和用户在 ChatGPT 里看到的一样。
+ * 登录检查、试一次、查模型、外部节点开工都用这一个，节点和面板看到的是同一个程序。Claude Code 照旧只认随包的，装法不对照实报错。
+ */
+export function 程序位置(key) {
+  if (程序覆盖.has(key)) return 程序覆盖.get(key)
+  if (key === 'codex') {
+    const provider = createRequire(找包('@deepseek-ai/dsh-subagent-codex/package.json'))
+    const manifest = provider.resolve('@openai/codex/package.json'), pkg = JSON.parse(readFileSync(manifest, 'utf8'))
+    const entry = join(dirname(manifest), pkg.bin.codex)
+    const 随包 = { 版本: pkg.version, 命令: [process.execPath, entry], 状态: ['login', 'status'], 登录: ['login'] }
+    const 桌面 = ChatGPT里的Codex()
+    return 桌面 && 比版本(桌面.版本, pkg.version) > 0 ? { ...随包, 版本: 桌面.版本, 命令: [桌面.程序], 来源: 'ChatGPT' } : 随包
+  }
+  if (key === 'claudeCode') {
+    const provider = createRequire(找包('@deepseek-ai/dsh-subagent-claude-code/package.json'))
+    const sdk = createRequire(join(dirname(provider.resolve('@anthropic-ai/claude-agent-sdk')), 'package.json'))
+    const platform = dirname(sdk.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`))
+    const binary = join(platform, process.platform === 'win32' ? 'claude.exe' : 'claude')
+    if (!existsSync(binary)) throw new Error('随包的 Claude Code 程序不在')
+    return { 版本: null, 命令: [binary], 状态: ['auth', 'status', '--json'], 登录: ['auth', 'login'], 版本参数: ['--version'] }
+  }
+  throw new Error('没有这家 Agent')
+}
+
+// 提供方启动时会去掉带凭据特征的环境变量；我们启动时同样去掉，用的是它自己登录的账号。
+const 凭据变量 = /(API_?KEY|AUTH_TOKEN|ACCESS_TOKEN|SECRET|PASSWORD)/i
+export const 干净环境 = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !凭据变量.test(key)))
+
+/**
+ * Codex 自己要写的两处（照 1.1.8 的项目隔离）：`~/.codex/tmp` 和 `~/.codex/installation_id`。登录和设置（auth.json、config.toml）不在里面，照旧写不进。
+ * 它的状态库另放到这次的临时目录（`外部环境` 的 CODEX_SQLITE_HOME）。
+ */
+function Codex可写() {
+  const home = process.env.CODEX_HOME || join(homedir(), '.codex')
+  return [join(home, 'tmp'), join(home, 'installation_id')]
+}
+
+/**
+ * 和节点一样的项目边界（`隔离.js` 的 范围Of）：整个项目能读写，系统文档、上一级别的项目、私人文件夹碰不到。
+ * Codex 多放行它自己要写的那两处。`节` 给了编号，临时目录就是这个节点自己的那一个。
+ */
+export function 外部范围(根, 节, key) {
+  const 范围 = 范围Of(null, 根, 节)
+  return key === 'codex' ? { ...范围, 写: [...范围.写, ...Codex可写()] } : 范围
+}
+
+/** 「试一次」「查模型」用的：项目根换成一个用完就删的临时目录，别的照旧（私人文件夹读不到，临时目录之外写不进）。 */
+export function 试跑范围(根, key) {
+  const 真根 = realpathSync(根)
+  return { 根: 真根, 写: [真根, ...(key === 'codex' ? Codex可写() : [])], 读: [真根], 禁: [], 护: [...用户私人位置()], 编号: '试跑' }
+}
+
+/** 这个范围的命令会拿到的临时目录（`隔离命令` 给的 TMPDIR 就是它）：先建好，启动前要往里放东西（交回格式）。 */
+export function 外部临时目录(范围) {
+  const 夹 = join(系统临时目录(), 'blueprint', 范围.编号 || '项目')
+  mkdirSync(夹, { recursive: true })
+  return 夹
+}
+
+/** 套完边界以后再补的环境：Codex 的状态库放进临时目录；Claude Code 的命令工具在自己的临时目录里建东西，默认在边界外的 /private/tmp（1.1.8 实测）。 */
+export function 外部环境(key, env) {
+  if (key === 'codex') { const 夹 = join(env.TMPDIR, 'codex-state'); mkdirSync(夹, { recursive: true }); return { ...env, CODEX_SQLITE_HOME: 夹 } }
+  if (key === 'claudeCode') return { ...env, CLAUDE_CODE_TMPDIR: env.TMPDIR }
+  return env
+}

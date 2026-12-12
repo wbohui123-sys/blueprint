@@ -50,9 +50,30 @@ window.__ModuleLoader__.load({
     // 画廊整页只建一份：会话切换导致重挂载时原样搬回，不重读、不丢视图选择。
     const 接 = {};
     let 窗 = null, 画廊 = null, 旧 = null, 目标 = { session: null }, 上次范围 = null;
-    // 停靠栏地址统一用项目根会话授权（与 workspace 页同一写法）；路径都是项目内相对路径。
-    function 开(session, path) {
-      try { 接.openResource(文件地址(目标.root || session, path)); }
+    // 停靠栏地址要一个 dsh 会话来授权：dsh 照这个会话的工作目录找文件（路径都是项目内相对路径）。
+    // 自由蓝图里 root 是项目文件夹的路径、不是会话（11-24 真跑：「打开」报 workspaceFileScope did not resolve）——
+    // 先用真会话（节点自己的）；手上只有文件夹（外部节点）就向后台要这张蓝图里任何一个开过 dsh 会话的节点：它们的工作目录都是项目文件夹。
+    // Codex、Claude Code 节点和它们的队员记的是那一家的线程号，dsh 不认（11-28 截图：借到 Codex 队员的线程号，图片读取报 workspaceFileScope did not resolve）；
+    // 这张蓝图里一个 dsh 会话都没有，就借 dsh 里别的会话（工作目录是这个文件夹的优先、再挑最近用过的），路径换成绝对路径——dsh 读文件允许工作目录以外。
+    const 是文件夹 = value => /^(\/|[A-Za-z]:[\\/])/.test(String(value || ""));
+    async function 授权会话(session, path) {
+      const 们 = [目标.session, session, 目标.root].filter(Boolean);
+      const 会话 = 们.find(value => !是文件夹(value));
+      if (会话) return { 会话, 路: path };
+      const 根 = 们.find(是文件夹);
+      const response = 根 ? await fetch("/studio/api/history?" + new URLSearchParams({ 要: "树", 项目: 根 }), { credentials: "same-origin" }) : null;
+      const data = response?.ok ? await response.json() : null;
+      const 有 = data?.ok ? Object.values(data.节点们 || {}).find(节 => 节?.会话 && 节.类型 !== "codex" && 节.类型 !== "claude-code") : null;
+      if (有) return { 会话: 有.会话, 路: path };
+      if (!根) throw new Error(译("这张蓝图里还没有开过会话的节点，打不开文件"));
+      const 键 = value => String(value || "").replace(/\\/g, "/").replace(/\/+$/, ""), 夹 = 键(根);
+      const 时 = 行 => new Date(行.lastActive || 行.updatedAt || 行.createdAt || 0).getTime() || 0;
+      const 行们 = Object.entries(接.dsh会话们?.() || {}).map(([id, 行]) => ({ id, cwd: 行?.cwd, lastActive: 行?.lastActive, updatedAt: 行?.updatedAt, createdAt: 行?.createdAt })).sort((甲, 乙) => (键(乙.cwd) === 夹) - (键(甲.cwd) === 夹) || 时(乙) - 时(甲));
+      if (!行们.length) throw new Error(译("DeepSeek Harness 里还没有任何对话，打不开文件"));
+      return { 会话: 行们[0].id, 路: 是文件夹(path) ? path : 夹 + "/" + String(path).replace(/^(?:\.\/)+/, "") };
+    }
+    async function 开(session, path) {
+      try { const { 会话, 路 } = await 授权会话(session, path); 接.openResource(文件地址(会话, 路)); }
       catch (error) { toast(译("右侧停靠栏打不开这个文件：{error}", { error: error?.message || error })); }
     }
     function 开网页(url) {
@@ -93,8 +114,8 @@ window.__ModuleLoader__.load({
       画廊.sync();
     }
 
-    function FilesTab({ node, sessionId, active = true, setTab, inputActions, openResource, openBrowser }) {
-      Object.assign(接, { openResource, openBrowser, inputActions, setTab });
+    function FilesTab({ node, sessionId, active = true, setTab, inputActions, openResource, openBrowser, dsh会话们 }) {
+      Object.assign(接, { openResource, openBrowser, inputActions, setTab, dsh会话们 });
       const hostRef = React.useRef(null);
       use界面语言(React);
       const [查, set查] = React.useState(null);
@@ -118,12 +139,14 @@ window.__ModuleLoader__.load({
         const visible = () => active && !document.hidden;
         const refresh = async version => {
           await 画廊.refresh();
-          if (version === generation && visible()) timer = setTimeout(() => refresh(version), 3000);
+          if (version === generation && visible()) timer = setTimeout(() => refresh(version), 现.nodeId != null ? 3000 : 5000);
         };
         const sync = () => {
           const version = ++generation; clearTimeout(timer);
           换目标({ ...现, visible: visible() });
-          if (visible() && 现.nodeId != null) timer = setTimeout(() => refresh(version), 3000);
+          // 开着就隔几秒重读（外部节点 3 秒；普通节点原来不重读、要切走再回来才多出新文件——11-26 用户：「生一张就能看一张，文件廊就同步」，现在 5 秒一读，
+          // 读的是已经按会话事件条数缓存的那一份，没新东西不重画）。
+          if (visible() && 现.session) timer = setTimeout(() => refresh(version), 现.nodeId != null ? 3000 : 5000);
         };
         sync();
         document.addEventListener("visibilitychange", sync);
@@ -141,13 +164,14 @@ window.__ModuleLoader__.load({
         h("div", { ref: hostRef, className: "bpf-host", hidden: !现.session }));
     }
 
-    const inject = ["slots", "sidebarRight"];
+    const inject = ["slots", "sidebarRight", "sessions"];
     function apply(ctx) {
       ctx.effect(() => ctx.slots.inject("blueprint.left.tab", () => ctx.slots.register({
         name: "blueprint.left.tab", key: "files",
         inject: () => ({
           openResource: address => ctx.sidebarRight.openResource(address),
           openBrowser: url => ctx.sidebarRight.openTab("browser", { params: { url }, revealIfOpened: false }),
+          dsh会话们: () => ctx.sessions?.list?.getSnapshot?.()?.byId,
         }),
       }, FilesTab)), "files tab");
       ctx.effect(() => () => { 画廊?.dispose(); 窗?.remove(); 窗 = 画廊 = 旧 = null; 目标 = { session: null }; 上次范围 = null; }, "files gallery");

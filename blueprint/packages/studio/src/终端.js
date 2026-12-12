@@ -1,7 +1,8 @@
 /** Studio 只验证项目与翻译传输；PTY、屏幕、身份和释放均由原生 controller 管理。 */
 import { once } from 'node:events'
 import { 检查项目操作, 项目操作会话 } from './项目操作.js'
-import { 在项目终端执行域, 关闭节点终端 } from '../../node/src/index.js'
+import { 关闭节点终端 } from './借来的/终端.js'
+import { 在项目终端执行域 } from './旧功能桩.js'
 
 const fail = (code, message) => Object.assign(new Error(message), { code })
 const identity = value => {

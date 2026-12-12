@@ -1,0 +1,212 @@
+/* 夜间以中性灰阶区分画布、阅读面、卡片、栏头与浮层。 */
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) :is(body,.bp-win),
+html[data-blueprint-night-monitor]:where([data-blueprint-soft-night]) :is(body,.bp-win) {
+  --dsw-alias-bg-base:var(--skin-reading);
+  --dsw-alias-bg-layer-1:var(--skin-reading);
+  --dsw-alias-bg-layer-2:var(--skin-surface);
+  --dsw-alias-bg-layer-3:var(--skin-raised);
+  --dsw-specific-menu:var(--skin-raised);
+  --dsw-menu-surface-fill:var(--skin-raised);
+  --dsw-specific-input-major:var(--skin-inset);
+  --dsw-elevation-panel:0 0 0 1px var(--skin-control),0 8px 24px #0006;
+  --dsw-elevation-soft:0 0 0 1px var(--skin-line),0 4px 16px #0004;
+  --dsw-elevation-prominent:0 0 0 1px var(--skin-control),0 16px 40px #0007;
+}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) body,
+html[data-blueprint-night-monitor]:where([data-blueprint-soft-night]) body {
+  color-scheme:dark;
+  background:var(--bp-workspace);color:var(--bp-ink);
+  --bp-shadow-window:0 8px 24px #0005,inset 0 1px 0 #ffffff08;
+  --bp-shadow-menu:0 8px 24px #0006,inset 0 1px 0 #ffffff0c;
+}
+html[data-blueprint-night-monitor] .bp-left {
+  --dsh-content-font-size:15px;
+  --bp-shadow-card:0 2px 6px #0004,0 14px 36px #0004,0 32px 80px #0003;
+  --bp-shadow-card-lifted:0 4px 12px #0005,0 24px 56px #0005,0 48px 104px #0004;
+}
+html[data-blueprint-night-monitor] .bp-left-panel{border-color:var(--bp-line);background:var(--skin-reading)}
+html[data-blueprint-night-monitor] .bp-frame :is(.bp-pane-head,.bp-win-head,.bp-tool-head){background:var(--skin-panel)}
+html[data-blueprint-night-monitor] .bp-rail{background:var(--skin-nav)}
+html[data-blueprint-night-monitor] .bp-rail button[data-on]{background:var(--skin-selected);color:var(--skin-ink);box-shadow:inset 3px 0 var(--skin-focus)}
+html[data-blueprint-night-monitor] .bp-logo-toggle{background:var(--skin-spine);color:var(--skin-spine-ink)}
+html[data-blueprint-night-monitor] .bp-node-plate{background:var(--skin-spine);color:var(--skin-spine-ink)}
+html[data-blueprint-night-monitor] .bp-node-plate em{color:var(--skin-secondary)}
+
+/* 项目列表、用量和工作区工具现在与字标共用一条顶栏。 */
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-frame .bp-top {
+  --bp-top-divider:var(--skin-top-line);
+  color:var(--skin-ink);
+}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-top :is(.bp-brand-compact,.bp-tsave-title,.bp-project-entry,.bp-project-metrics-row){color:var(--skin-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-top :is(.bp-tools>button,.bp-auto-stop-trigger,.bp-help-entry,.bp-entry-settings button[aria-haspopup]){color:var(--bp-top-status-ink,var(--skin-secondary))}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-top :is(.bp-brand-button,.bp-project-entry,.bp-tools>button,.bp-auto-stop-trigger,.bp-help-entry,.bp-entry-settings button[aria-haspopup]):not(:disabled):is(:hover,:focus-visible,[aria-expanded=true],[aria-pressed=true]) {
+  background:var(--skin-top-hover);
+  color:var(--bp-top-status-ink,var(--skin-ink));
+}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-top :is(.bp-tools>button:disabled,.bp-auto-stop-trigger:disabled){color:var(--skin-disabled)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-top .bp-tools>button[aria-pressed=true]{box-shadow:inset 0 -2px var(--skin-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-top .bp-auto-stop-trigger[data-state=armed]{--bp-top-status-ink:var(--st-run-rail)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-top .bp-auto-stop-trigger:is([data-state=stopping],[data-state=stopped]){--bp-top-status-ink:var(--st-wait-rail)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-top :is(.bp-project-metric>span,.bp-project-metric small,.bp-project-metrics[data-stale] .bp-project-metric>b){color:var(--skin-muted)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-top .bp-connect-model>span{background:var(--st-wait-rail)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-brand [data-logo-wordmark] [stroke]{stroke:var(--skin-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-brand [data-logo-wordmark] [fill]:not([fill=none]){fill:var(--skin-ink)}
+
+@media(max-width:1280px){
+  html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-frame .bp-top .bp-brand{width:160px}
+}
+@media(max-width:980px){
+  html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-frame .bp-top .bp-brand{width:50px}
+}
+@media(max-width:820px){
+  html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-frame .bp-top .bp-project-entry:is(.bp-mode-to-dsh,.bp-blueprint-name){padding-inline:8px;font-size:12px}
+  html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-frame .bp-top .bp-connect-model{margin-right:0;padding-inline:0}
+}
+
+/* 新模板、定时停止和站内审核共用反色的主要操作。 */
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) :is(
+  .bp-tools .bp-auto-stop-panel button[type=submit]:not(:disabled),
+  .bp-switcher-save button.is-primary,
+  .bp-tsave-float>.bp-tsave-button,
+  .bp-review-actions .bp-review-primary
+){background:var(--skin-action);border-color:var(--skin-action);color:var(--skin-canvas)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) :is(
+  .bp-tools .bp-auto-stop-panel button[type=submit]:not(:disabled),
+  .bp-switcher-save button.is-primary,
+  .bp-tsave-float>.bp-tsave-button,
+  .bp-review-actions .bp-review-primary
+):is(:hover:not(:disabled),[aria-expanded=true]){background:var(--skin-action-hover);border-color:var(--skin-action-hover)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) :is(.bp-auto-stop-panel,.bp-switcher,.bp-tsave){background:var(--skin-raised);border-color:var(--skin-line)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-switcher-save {
+  --bp-ink-2:var(--bp-secondary);
+  --bp-ink-3:var(--bp-muted);
+}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-switcher-save p[role=alert]{color:var(--st-stop-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-tsave-float,
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-tsave-float>button+button{border-color:var(--skin-control)}
+
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-project #np-host :is(button,input,select,textarea):focus-visible,
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-project #np-host .np-seg input:focus-visible+span{outline-color:var(--skin-focus)}
+/* 正文、材料预览与输入区各有自己的表面，过程条保留低亮度。 */
+html[data-blueprint-night-monitor] .bp-chat-body{
+  --bp-surface:var(--skin-reading);
+  --dsw-alias-bg-base:var(--skin-reading);
+  --dsw-alias-bg-layer-1:var(--skin-reading);
+}
+html[data-blueprint-night-monitor] .bp-chat-body [data-chat-flow-kind=assistant-step] [class*="_markdown"]{font-size:15px;line-height:26px}
+html[data-blueprint-night-monitor] .bp-chat-body [data-chat-group-part=reasoning]{color:var(--bp-secondary)}
+html[data-blueprint-night-monitor] .bp-chat-body [data-step-process]>div:first-child>button{background:var(--skin-inset)}
+html[data-blueprint-night-monitor] .bp-chat-body [data-composer-card]{background:var(--skin-raised);border-color:var(--bp-control);box-shadow:0 6px 20px #0003}
+html[data-blueprint-night-monitor] .bp-chat-body [data-composer-dock]{background:var(--skin-surface)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-chat-body [data-chat-flow-kind=assistant-step]:has(.bp-asking){background:var(--st-ask-paper)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-chat-body [data-chat-flow-kind=assistant-step]:has(.bp-asking)::before{background:var(--st-ask-rail);color:var(--skin-canvas)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night],[data-bp-mode=dsh]) .bp-chat-body .bp-asking-label{color:var(--st-ask-ink)}
+html[data-blueprint-night-monitor] .bp-chat-materials .artifact-card{background:var(--skin-surface)}
+html[data-blueprint-night-monitor] .bp-chat-materials :is(.artifact-visual,.artifact-doc-preview){background:var(--skin-inset)}
+html[data-blueprint-night-monitor] .bp-chat-materials .artifact-content{background:var(--skin-surface)}
+html[data-blueprint-night-monitor] .bp-chat-materials .artifact-title{color:var(--bp-ink)}
+html[data-blueprint-night-monitor] .bp-chat-materials .artifact-meta{color:var(--bp-muted)}
+html[data-blueprint-night-monitor] .bp-chat-materials .artifact-doc-heading{color:var(--bp-secondary);font-weight:500}
+html[data-blueprint-night-monitor] :is(.bp-home-form #np-host .np-request-input,.bp-home-form #np-host #np-attach,.bp-home-form .np-advanced-body,.bp-frame .bp-home-skip){background:var(--bp-surface)}
+/* 首页输入面、底部操作带与最近项目用完整色块区分。 */
+html[data-blueprint-night-monitor] .bp-entry{background-size:120px 120px}
+html[data-blueprint-night-monitor] .bp-home-form #np-host .np-request-input{background:var(--skin-surface);border-color:var(--skin-control);box-shadow:0 12px 32px #0005,inset 0 1px 0 #ffffff09}
+html[data-blueprint-night-monitor] .bp-home-form #np-host .np-simple-options{background:var(--skin-panel);box-shadow:inset 0 1px var(--skin-line)}
+html[data-blueprint-night-monitor] .bp-home-form #np-host #np-desc{color:var(--skin-ink)}
+html[data-blueprint-night-monitor] .bp-home-form #np-host #np-desc::placeholder{color:var(--skin-secondary);opacity:1}
+html[data-blueprint-night-monitor] .bp-start-home .bp-entry-project{background:var(--skin-nav);border-color:var(--skin-line);box-shadow:inset 0 1px 0 #ffffff06}
+html[data-blueprint-night-monitor] .bp-start-home .bp-entry-project:hover{background:var(--skin-panel);border-color:var(--skin-control)}
+html[data-blueprint-night-monitor] .bp-entry-project-icon{background:var(--skin-panel);color:var(--skin-secondary);border-color:var(--skin-line)}
+html[data-blueprint-night-monitor] .bp-entry-project-name{color:var(--skin-ink)}
+html[data-blueprint-night-monitor] .bp-entry-project-meta{color:var(--skin-muted)}
+html[data-blueprint-night-monitor] .bp-entry-project-arrow{color:var(--skin-secondary)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-entry-connect{background:var(--skin-panel);border-color:var(--skin-line);color:var(--skin-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-entry-connect :is(h2,.bp-entry-connect-path>li:first-child){color:var(--skin-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) :is(.bp-entry-connect-kicker,.bp-entry-connect-copy,.bp-entry-connect-path){color:var(--skin-secondary)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-entry-connect-kicker>span{background:var(--skin-control)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-entry-connect-path{border-color:var(--skin-line)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) :is(.bp-entry-connect-number,.bp-entry-connect-path>li+li::before,.bp-entry-connect-path>li:first-child .bp-entry-connect-number){color:var(--skin-muted)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-frame .bp-entry-connect-button{background:var(--skin-action);border-color:var(--skin-action);color:var(--skin-canvas)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-frame .bp-entry-connect-button:hover{background:var(--skin-action-hover);border-color:var(--skin-action-hover)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-entry-connect-button:focus-visible{outline-color:var(--skin-focus)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bp-connect{background:rgb(0 0 0 / .35)}
+html[data-blueprint-night-monitor] :is(.bp-entry-primary,.bps-primary,.bp-connect .bp-connect-primary),
+html[data-blueprint-night-monitor] .bp-home-form #np-host #np-go{background:var(--skin-action);border-color:var(--skin-action);color:var(--skin-canvas)}
+html[data-blueprint-night-monitor] :is(.bp-entry-primary,.bps-primary,.bp-connect .bp-connect-primary):hover:not(:disabled),
+html[data-blueprint-night-monitor] .bp-home-form #np-host #np-go:hover:not(:disabled){background:var(--skin-action-hover);border-color:var(--skin-action-hover);color:var(--skin-canvas)}
+html[data-blueprint-night-monitor] .bp-home-animation {
+  --bp-ink:var(--skin-ink);--bp-secondary:var(--skin-secondary);--bp-muted:var(--skin-muted);
+  --bp-rail:var(--skin-st-run-rail);
+}
+html[data-blueprint-night-monitor] :is(.bpx-error,.bpx-tool-state[data-bad],.bpx-steps li[data-bad] .bpx-step-meta,.bp-auto-stop-error,.bp-handoff-notice-error,.bp-storage-error,.bps-error){color:var(--st-stop-ink)}
+html[data-blueprint-night-monitor] .bp-connect-problem{background:var(--st-stop-paper);border-color:var(--st-stop-line);color:var(--st-stop-ink)}
+html[data-blueprint-night-monitor] .bp-project-metrics-detail .bp-project-metrics-warning{color:var(--st-wait-ink)}
+html[data-blueprint-night-monitor] .bpm-button.bpm-danger{color:var(--st-stop-ink);border-color:var(--st-stop-line)}
+html[data-blueprint-night-monitor] .bpm-button.bpm-danger:hover{background:var(--st-stop-paper);border-color:var(--st-stop-line)}
+
+/* 图纸继续以矩形与连线表达组织关系，状态脊用深字配亮底。 */
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc{color:var(--ink);--sys-border:var(--skin-control);--sys-head:var(--skin-panel)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ncompact.ntree:not(.sel,.is-gray,.is-pending-edit,.is-pending-delete,.o-ask,.o-stop,.o-idle,.o-dead,.o-gone){border-color:var(--skin-line)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .ncompact.ndock.ntree:not(.is-gray)>.bhead{background:linear-gradient(var(--skin-nav) 17px,var(--skin-panel) 17px)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .ncompact.nblueprint>.bhead{background:var(--skin-panel)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-plat,.bpc-brief-cmd){background:var(--skin-nav)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-brief-box>header{background:var(--skin-panel)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-command-strip,.bpc-tools){background:var(--skin-panel);border-color:var(--skin-line);box-shadow:var(--bp-shadow-window)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-command-strip .nmodel .seg.open{background:var(--skin-selected)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-running-panel{background:var(--skin-raised)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-board-agent-mark{background:var(--skin-spine);color:var(--skin-spine-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-board-task:is([data-state=todo],[data-state=unknown]) .bpc-task-mark,
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-running-toggle:not([data-active]) .bpc-running-mark{color:var(--skin-muted)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-wires path[stroke]:not([data-cross]){stroke:var(--skin-wire)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-wires path[data-cross]{stroke:var(--skin-focus)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-wires .bpc-zone{stroke:var(--skin-line)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .s-ask .node-tree-status{font-weight:600}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ncompact.ntree .node-role-kind{color:var(--ink-3)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .ncompact.ndock.ntree .num{font-size:10.5px}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.rail,.node-status-mark){color:var(--skin-canvas)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .s-wait .node-status-mark{background:var(--st-wait-rail);color:var(--skin-canvas)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .s-idle .node-status-mark{background:var(--st-idle-paper);color:var(--st-idle-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .s-dead .node-status-mark{color:var(--st-dead-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.o-idle{opacity:1}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.o-idle:not(.is-gray){background:var(--st-idle-paper)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .ntree.o-idle .bhead :is(.num,.bname){color:var(--st-idle-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.s-idle,.s-done) :is(.r1,.r2){color:var(--ink-2)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .s-idle .pn{background:var(--frame);color:var(--ink-3)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bhead,.band,.bfoot,.band>.cell,.nmodel>div,.nmenu div){border-color:var(--hairline)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bhead .btype{border-color:var(--line-strong)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.nplugins,.nplug,.nplug-open){background:var(--surface);color:var(--ink);border-color:var(--line-strong)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .nplug.gate{background:var(--ink-2);color:var(--surface)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.nplug.inherited,.nplug-open){color:var(--ink-3)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .nplug.gate.inherited{background:var(--frame);color:var(--ink-2)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.o-ask:not(.sel,.is-gray,.is-pending-edit,.is-pending-delete){border-color:var(--st-ask-line)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.o-stop:not(.sel,.is-gray,.is-pending-edit,.is-pending-delete){border-color:var(--st-stop-line)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.o-idle:not(.sel,.is-gray,.is-pending-edit,.is-pending-delete){border-color:var(--hairline)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.sel{border-color:var(--skin-focus)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.sel::after{border-color:var(--skin-focus)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.node-toggle,.node-restart):hover{background:var(--chip)}
+
+/* 工作清单与弹出控制面板沿用同一套深色层次。 */
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc[data-view=board]{background:var(--workspace)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-board,.bpc-column-name,.bpc-task-title,.bpc-task-full,.bpc-board-load-note button,.bpc-running-main,.bpc-running-note button){color:var(--ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-board-status,.bpc-board-description,.bpc-board-agent,.bpc-task-description,.bpc-board-empty,.bpc-running-row p,.bpc-running-group){color:var(--ink-2)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-column-count,.bpc-column-hint,.bpc-task-meta,.bpc-task-full-head,.bpc-zoom,.bpc-running-kind,.bpc-running-note,.bpc-running-row-head>span,.bpc-running-panel>header>span,.bpc-running-group>span){color:var(--ink-3)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-column[data-state=attention] .bpc-column-name{color:var(--st-ask-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-column-body,.bpc-board details.bpc-column,.bpc-task-full-head,.bpc-running-panel,.bpc-running-panel>header,.bpc-running-group,.bpc-running-row){border-color:var(--hairline)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-running-row,.bpc-running-stop){background:var(--surface);color:var(--ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-running-panel{color:var(--ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-running-group,.bpc-board-load-note){background:var(--frame)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-board-load-note{color:var(--ink-2);border-color:var(--line-strong)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-task-open,.bpc-running-stop){border-color:var(--line-strong);color:var(--ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-task-open:hover,.bpc-running-stop:hover:not(:disabled),button.bpc-running-main:hover,.bpc-running-toggle:hover,.bpc-running-toggle[aria-expanded=true]){background:var(--chip);color:var(--ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-board-task[data-state=ask] .bpc-task-open{background:var(--st-ask-paper);border-color:var(--st-ask-line);color:var(--st-ask-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-running-row .bpc-running-error{color:var(--st-stop-ink)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-task-open,.bpc-board-agent,.bpc-running-stop):disabled{color:var(--skin-disabled)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-task-open,.bpc-task-summary,.bpc-board-agent,.bpc-running-toggle,.bpc-running-main,.bpc-running-stop,.bpc-tools button):focus-visible{outline-color:var(--skin-focus)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-message,.bpc-operation-message){background:var(--surface);color:var(--ink-2);border-color:var(--line-strong)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-tools,.bpc-tools:hover,.bpc-tools:focus-within){background:var(--skin-panel);color:var(--ink-2)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.bpc-tools button:hover,.bpc-tools button[aria-pressed=true]){background:var(--chip);color:var(--ink)}
+html[data-blueprint-night-monitor] .bp-review-error{color:var(--st-stop-ink)}
+
+@media(prefers-reduced-motion:reduce){
+  html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .ncompact>.s-ask>.rail{animation:none}
+}

@@ -40,7 +40,7 @@ test('素材、临时与来源记录均可浏览；源码可读，未知格式�
     await writeFile(join(root,'.blueprint-tmp/候选/拼图.jpg'), 'image')
     await writeFile(join(root,'.blueprint-evidence/来源/网页.txt'), 'source')
     const assets = await list(root, {session:'s',path:'素材/素材包'})
-    for(const [name, kind, opening] of [['参考.png','image','preview'],['动作.mp4','video','preview'],['声音.wav','audio','preview'],['角色.gd','document','preview'],['角色.glb','file','reveal'],['原件.zip','file','reveal']]) {
+    for(const [name, kind, opening] of [['参考.png','image','preview'],['动作.mp4','video','system'],['声音.wav','audio','system'],['角色.gd','document','preview'],['角色.glb','file','system'],['原件.zip','file','system']]) {
       const item = assets.items.find(item => item.title === name)
       assert.equal(item.kind,kind); assert.equal(item.opening,opening)
     }
@@ -65,6 +65,22 @@ test('浏览拒绝越界和隐藏配置，不沿符号链接递归或读取其�
     await assert.rejects(list(root,{session:'s',view:'assets',path:'.blueprint-tmp'}))
     await assert.rejects(list(root,{session:'s',view:'process',path:'素材'}))
   } finally {await rm(root,{recursive:true,force:true}); await rm(outside,{recursive:true,force:true})}
+})
+
+test('浏览目录时应用包保留本地试玩类型与系统打开方式，普通目录仍为文件目录', async () => {
+  const root = await mkdtemp(join(tmpdir(),'material-application-bundle-')), list = 创建材料目录()
+  try {
+    await mkdir(join(root,'导出/Outpost 7.app/Contents'),{recursive:true})
+    await mkdir(join(root,'导出/普通目录'),{recursive:true})
+    const page = await list(root,{session:'s',view:'used',path:'导出'})
+    const app = page.items.find(item=>item.path==='导出/Outpost 7.app')
+    assert.equal(app.directory,true)
+    assert.equal(app.kind,'playable')
+    assert.equal(app.opening,'system')
+    const folder = page.items.find(item=>item.path==='导出/普通目录')
+    assert.equal(folder.directory,true)
+    assert.equal(folder.kind,'file')
+  } finally { await rm(root,{recursive:true,force:true}) }
 })
 
 test('会话材料恢复实际读取；网页候选和叫醒话里的路径只留在引用里不列出；保留事件位置且不改变产物规则', async () => {

@@ -185,7 +185,7 @@ function 注册持久问题(ctx) {
                             h(NativeQuestion, { ...props, matched: { ...pending, questions: 问题展示(pending.questions) }, useQuestionCard, actions }),
                             h(BlueprintQuestionMaterialLinks, { pending, useStore: props.useStore }));
                 };
-                entry.component = decorated; entry.select = choose;
+                entry.component = 按界面(original, decorated); entry.select = choose;   // dsh 原样时画原生问卷（界面模式.js）
             };
             const off = scope.slots.subscribe('conversation.composer', sync); sync();
             return () => { off(); restore(); };

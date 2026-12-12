@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const source = readFileSync(new URL('./项目存储.js', import.meta.url), 'utf8');
 const tick = () => new Promise(setImmediate);
-function fixture({ native = true } = {}) {
+function fixture({ native = true, workspace = null } = {}) {
     const elements = [], calls = [], registrations = [], effects = [], events = new Map();
     let server = { defaultRoot: '/文稿/Blueprint/项目', revision: 0, roots: ['/旧位置', '/文稿/Blueprint/项目'] }, picked = '/新的保存位置', fail = false, denied = false;
     class Element {
@@ -38,7 +38,7 @@ function fixture({ native = true } = {}) {
         },
     };
     vm.createContext(sandbox); vm.runInContext(source, sandbox);
-    const ctx = { effect: callback => { effects.push(callback()); }, slots: {
+    const ctx = { effect: callback => { effects.push(callback()); }, get: name => name === 'uiWorkspace' ? workspace?.(calls) : undefined, slots: {
         inject: (_name, callback) => callback(), register: (options, component) => { registrations.push({ options, component }); return () => {}; } } };
     const api = sandbox.createBlueprintProjectStorage(ctx);
     const host = () => new Element('div');
@@ -84,6 +84,22 @@ test('浏览器版可输入完整路径，取消不保存；提交后使用相�
     choosing = f.api.choose(); await tick(); dialog = f.elements.filter(element => element.tag === 'dialog').at(-1); form = dialog.children[0];
     form.children[2].value = '/浏览器输入的目录'; form.onsubmit({ preventDefault() {} }); await choosing;
     assert.equal(f.api.payload().项目位置, '/浏览器输入的目录'); f.dispose();
+});
+
+test('浏览器版有 dsh 选目录时直接弹选文件夹窗口；选不了才退回输入路径', async () => {
+    let answer = async () => '/系统窗口选的目录';
+    const f = fixture({ native: false, workspace: calls => ({ pickDirectory: async () => { calls.push(['host-pick']); return answer(); } }) });
+    f.api.mount(f.host()); await tick();
+    await f.api.choose();
+    assert.equal(f.elements.filter(element => element.tag === 'dialog').length, 0);
+    assert.equal(f.api.payload().项目位置, '/系统窗口选的目录');
+    answer = async () => null; await f.api.choose();
+    assert.equal(f.api.payload().项目位置, '/系统窗口选的目录'); assert.equal(f.calls.filter(call => call[0] === 'host-pick').length, 2);
+    answer = async () => { throw new Error('directory-picker-unavailable'); };
+    const choosing = f.api.choose(); await tick(); await tick();
+    const dialog = f.elements.filter(element => element.tag === 'dialog').at(-1), form = dialog.children[0];
+    form.children[2].value = '/手输的目录'; form.onsubmit({ preventDefault() {} }); await choosing;
+    assert.equal(f.api.payload().项目位置, '/手输的目录'); f.dispose();
 });
 
 test('打开目录只请求当前位置，跨窗口更改后先更新显示并要求重新确认创建', async () => {

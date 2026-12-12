@@ -8,7 +8,7 @@ const 界面语言 = readFileSync(new URL('../../../viewer/界面语言.js', imp
 function helpers(extra = {}) {
   const context = { react: { createContext: () => ({}) }, URL, URLSearchParams, encodeURIComponent, Set, Map,
     window: {}, location: { href: 'http://127.0.0.1:3090/' }, ...extra };
-  vm.runInNewContext(界面语言 + '\n' + source + '\nthis.api={index:对话材料索引,group:过程材料,prose:正文材料,signature:材料变更签,read:读取对话材料,address:对话材料文件地址,open:打开对话材料};', context);
+  vm.runInNewContext(界面语言 + '\n' + source + '\nthis.api={查询:文件查询,index:对话材料索引,group:过程材料,prose:正文材料,signature:材料变更签,read:读取对话材料,address:对话材料文件地址,open:打开对话材料};', context);
   return context.api;
 }
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -87,12 +87,22 @@ test('接口失败、不前进的分页和撤销都明确结束，不把空数�
 });
 
 test('刷新签只跟来源落盘和历史窗口变化，不跟每片思考文字变化', () => {
-  const h = helpers(), root = { callId: 'call' }, node = toolNode(root);
-  const before = h.signature(snapshot([node]));
-  root.detail = '更多流式文字'; assert.equal(h.signature(snapshot([node])), before);
-  root.kind = 'tool-result'; assert.notEqual(h.signature(snapshot([node])), before);
-  const settled = h.signature(snapshot([node])); root.isError = true;
-  assert.notEqual(h.signature(snapshot([node])), settled);
+  // 原生存储里节点一变就换新对象（chat-snapshot-builder 按对象认改动），这里照样每次给新节点。
+  const h = helpers(), root = { callId: 'call' };
+  const before = h.signature(snapshot([toolNode(root)]));
+  assert.equal(h.signature(snapshot([toolNode({ ...root, detail: '更多流式文字' })])), before);
+  assert.notEqual(h.signature(snapshot([toolNode({ ...root, kind: 'tool-result' })])), before);
+  const settled = h.signature(snapshot([toolNode({ ...root, kind: 'tool-result' })]));
+  assert.notEqual(h.signature(snapshot([toolNode({ ...root, kind: 'tool-result', isError: true })])), settled);
+});
+
+test('刷新签按节点对象记住各自的数，同一个节点对象不再重算', () => {
+  const h = helpers();
+  let reads = 0;
+  const root = { callId: 'call', get kind() { reads++; return 'tool-result'; } }, node = toolNode(root);
+  const first = h.signature(snapshot([node])), counted = reads;
+  assert.equal(h.signature(snapshot([node])), first);
+  assert.equal(reads, counted);
 });
 
 test('打开图片沿当前记录会话，网页走原浏览器入口，危险协议不能打开', async () => {
@@ -105,40 +115,59 @@ test('打开图片沿当前记录会话，网页走原浏览器入口，危险�
   await assert.rejects(h.open(ctx, { available: true, url: 'javascript:alert(1)', kind: 'web' }), /网页地址/);
 });
 
-test('对话视频与音频沿文件廊同一预览地址，内置浏览器接受，应用同源地址仍被拒绝', async () => {
-  const require = createRequire(new URL('../../../.dsh/profiles/web/package.json', import.meta.url));
-  const browser = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-sidebar-browser/client'), 'utf8');
-  const parseStart = browser.indexOf('\t\tfunction parseBrowserAddress('), parseEnd = browser.indexOf('\t\t//#endregion', parseStart);
-  assert.ok(parseStart >= 0 && parseEnd > parseStart);
-  const parse = vm.runInNewContext(browser.slice(parseStart, parseEnd) + '\nparseBrowserAddress', { URL });
-  const studio = readFileSync(new URL('../../../viewer/studio.html', import.meta.url), 'utf8');
-  const urlStart = studio.indexOf('function 预览网址('), urlEnd = studio.indexOf('\nasync function 打开文件链接', urlStart);
-  const session = 'current-session';
-  for (const hostname of ['127.0.0.1', 'localhost']) {
-    const location = new URL(`http://${hostname}:3090/`), browsers = [], h = helpers({ location });
-    const galleryURL = vm.runInNewContext(studio.slice(urlStart, urlEnd) + '\n预览网址', { URL, window: {}, location });
-    const ctx = { get: () => ({ openTab: (_kind, options) => browsers.push(options.params.url), openResource: () => assert.fail('音视频不应进入文本预览') }) };
-    for (const [kind, path] of [['video', '导出/残阳圣堂-声音TEMP-A-圣堂安魂-60s.mp4'],
-      ['video', '导出/残阳圣堂-声音TEMP-B-落日丧钟-60s.mp4'], ['audio', '作品空间/4/audio/temp A.wav']]) {
-      await h.open(ctx, { available: true, session, path, kind, opening: 'preview' });
-      const target = browsers.at(-1);
-      assert.equal(target, galleryURL(session, path));
-      assert.equal(parse(target, location.origin).ok, true);
-      assert.notEqual(new URL(target).origin, location.origin);
-      assert.equal(decodeURIComponent(new URL(target).pathname), `/studio/preview/${session}/${path}`);
-    }
-    assert.equal(parse(`${location.origin}/studio/preview/${session}/导出/视频.mp4`, location.origin).reason, 'application-origin');
-  }
+test('每个文件要么在 Blueprint 里看、要么交给电脑上的应用：音视频交系统播放器，dsh 桌面版里网页文件交系统浏览器，预览栏没加载也交系统（11-22）', async () => {
+  const posts = [];
+  const fetch = async (url, init) => { posts.push([url, JSON.parse(init.body)]); return { ok: true, json: async () => ({ ok: true, revealed: posts.length === 99 }) }; };
+  const browsers = [], resources = [];
+  const ctx = { get: () => ({ openTab: (_kind, options) => browsers.push(options.params.url), openResource: value => resources.push(value) }) };
+  const desktop = helpers({ fetch, location: new URL('dsh-app://app/') });
+  for (const item of [{ kind: 'video', path: 'shots/d2/run.mp4', opening: 'system' }, { kind: 'video', path: 'a.mp4', opening: 'preview' },
+    { kind: 'audio', path: 'b.wav' }, { kind: 'web', path: '灰盒/index.html', opening: 'browser' }])
+    await desktop.open(ctx, { available: true, session: 's', ...item });
+  assert.deepEqual(posts.map(([url, body]) => [url, body.path]), [['/studio/api/artifact-open', 'shots/d2/run.mp4'], ['/studio/api/artifact-open', 'a.mp4'],
+    ['/studio/api/artifact-open', 'b.wav'], ['/studio/api/artifact-open', '灰盒/index.html']]);
+  assert.deepEqual(browsers, []); assert.deepEqual(resources, []);
+  const web = helpers({ fetch, location: new URL('http://127.0.0.1:3090/') });
+  await web.open(ctx, { available: true, session: 's', kind: 'web', path: '灰盒/index.html', opening: 'browser' });
+  assert.equal(new URL(browsers[0]).pathname, '/studio/preview/s/%E7%81%B0%E7%9B%92/index.html', '网页能开预览地址时仍在侧栏浏览器里看');
+  await desktop.open({ get: () => undefined }, { available: true, session: 's', kind: 'image', path: 'a.png' });
+  assert.equal(posts.at(-1)[1].path, 'a.png', '预览栏没加载好也交给系统');
+  await assert.rejects(desktop.open(ctx, { available: true, url: 'javascript:alert(1)', kind: 'web' }), /网页地址/, '外部危险地址仍拒绝');
+  const 选中 = helpers({ fetch: async () => ({ ok: true, json: async () => ({ ok: true, revealed: true }) }), location: new URL('dsh-app://app/') });
+  assert.deepEqual({ ...await 选中.open(ctx, { available: true, session: 's', kind: 'file', path: 'x.glb', opening: 'system' }) }, { revealed: true }, '没有应用能开时告诉卡片已在文件夹里选中');
 });
 
-test('桌面对话媒体保留已授权预览地址；无法生成地址时明确报错，不打开空白页', async () => {
-  const calls = [], opened = [], signed = new URL('http://localhost:3100/studio/preview/session~' + 'a'.repeat(64) + '/导出/视频.mp4').href;
-  let url = signed;
-  const h = helpers({ window: { blueprintDesktop: { previewURL: (session, path) => { calls.push([session, path]); return url; } } } });
-  const ctx = { get: () => ({ openTab: (_kind, options) => opened.push(options.params.url) }) };
-  const item = { available: true, session: 'session', path: '导出/视频.mp4', kind: 'video' };
-  await h.open(ctx, item); assert.equal(opened[0], signed); assert.deepEqual(calls, [['session', item.path]]);
-  url = null;
-  await assert.rejects(h.open(ctx, item), /无法创建项目预览地址/);
-  assert.equal(opened.length, 1);
-});
+test('写过又删掉的文件：dsh 回 404 才算删了，查不了的当在；同一路径只问一次；项目根下没有、记忆夹里有的算在', async () => {
+  const h = helpers(), 问过 = []
+  const 有 = new Set(['/p/项目/在.md', '/p/项目/.blueprint/memory/notes/记.md'])
+  const 坏 = new Set(['/p/项目/坏.md'])
+  const 发 = async (url, init) => {
+    const path = new URL(url).searchParams.get('path'); 问过.push([path, init.method])
+    if (坏.has(path)) throw new Error('网断了')
+    return { status: 有.has(path) ? 200 : 404, ok: 有.has(path) }
+  }
+  const 查 = h.查询('/p/项目/', 发)
+  assert.equal(await 查('在.md'), true)
+  assert.equal(await 查('./在.md'), true)
+  assert.equal(await 查('.blueprint/节点/N3-城市地图.md'), false)
+  assert.equal(await 查('notes/记.md'), true, '点开会去记忆夹那一份')
+  assert.equal(await 查('坏.md'), null, '查不了的不说删了')
+  assert.equal(await 查('/别处/x.md'), false, '绝对路径照原样问')
+  assert.equal(await 查('../外面.md'), null)
+  assert.equal(问过.filter(([path]) => path === '/p/项目/在.md').length, 1, '同一路径只问一次')
+  assert.ok(问过.every(([, method]) => method === 'HEAD'))
+})
+
+test('外部节点对话里的卡（项目文件夹当 session、给了进文件页的回调）：「启动」的交系统打开，不进文件页；普通文件进文件页（11-26）', async () => {
+  const posts = [], 预览们 = [], resources = []
+  const fetch = async (url, init) => { posts.push([url, JSON.parse(init.body)]); return { ok: true, json: async () => ({ ok: true }) } }
+  const ctx = { get: () => ({ openTab: () => {}, openResource: value => resources.push(value) }) }
+  const h = helpers({ fetch })
+  const 根 = '/p/新项目 26', 预览 = item => { 预览们.push(item.path) }
+  await h.open(ctx, { available: true, session: 根, kind: 'playable', path: '打开雨夜光影样街.command' }, 预览)
+  await h.open(ctx, { available: true, session: 根, kind: 'file', path: 'x.glb', opening: 'reveal' }, 预览)
+  await h.open(ctx, { available: true, session: 根, kind: 'document', path: '设计/03.md' }, 预览)
+  assert.deepEqual(posts.map(([url, body]) => [url, body.session, body.path]), [['/studio/api/artifact-open', 根, '打开雨夜光影样街.command'], ['/studio/api/artifact-reveal', 根, 'x.glb']])
+  assert.deepEqual(预览们, ['设计/03.md'])
+  assert.deepEqual(resources, [], '不拼 dsh 会话地址')
+})

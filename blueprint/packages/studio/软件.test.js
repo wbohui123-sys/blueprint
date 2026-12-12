@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile, chmod, readFile } from 'node:fs/promises
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Readable } from 'node:stream'
-import { 软件HTTP, 软件们 } from './src/软件.js'
+import { 软件HTTP, 软件安装器, 软件们 } from './src/软件.js'
 
 const 款 = (key, 命令, cask = false) => ({ key, 类别: '测试', 名: key.toUpperCase(), 说: `${key} 的说明`, 命令, 包: 命令, cask })
 const 清单 = [款('a', 'bp-tool-a'), 款('b', 'bp-tool-b', true), 款('broken', 'bp-broken'), 款('app', 'bp-app', true), 款('nocmd', 'bp-nocmd')]
@@ -30,8 +30,8 @@ async function 场地(t, { 有brew = true } = {}) {
   await mkdir(bin)
   await writeFile(brew, 假brew); await chmod(brew, 0o755)
   await writeFile(join(bin, 'bp-tool-a'), '#!/bin/sh\n'); await chmod(join(bin, 'bp-tool-a'), 0o755)
-  const 接口 = 软件HTTP((res, _status, body) => { res.body = body }, {
-    清单, 环境: { PATH: `${bin}:/usr/bin:/bin`, LOG: log, BIN: bin }, brew位置: () => 有brew ? brew : null, 开终端: async () => { 开过.push(true) } })
+  const 器 = 软件安装器({ 清单, 环境: { PATH: `${bin}:/usr/bin:/bin`, LOG: log, BIN: bin }, brew位置: () => 有brew ? brew : null, 开终端: async () => { 开过.push(true) } })
+  const 接口 = 软件HTTP((res, _status, body) => { res.body = body }, { 安装器: 器 })
   const request = async (path, body) => {
     const req = Readable.from(body === undefined ? [] : [JSON.stringify(body)]); req.method = body === undefined ? 'GET' : 'POST'; req.url = path
     const res = {}; await 接口(req, res, path); return res.body
@@ -45,7 +45,7 @@ async function 场地(t, { 有brew = true } = {}) {
     }
     throw new Error('假 brew 一直没装完')
   }
-  return { request, 行, 等装完, 日志: async () => (await readFile(log, 'utf8').catch(() => '')).trim().split('\n'), 开过 }
+  return { 器, request, 行, 等装完, 日志: async () => (await readFile(log, 'utf8').catch(() => '')).trim().split('\n'), 开过 }
 }
 
 test('装没装看命令在不在 PATH 里；类别、名称、说明照清单给', async t => {
@@ -113,6 +113,33 @@ test('没有 Homebrew：安装直接说缺 Homebrew；装 Homebrew 打开终端'
   assert.equal(错.ok, false)
 })
 
+test('节点和软件页共用一条队列：等到有结果才回话，装好给命令位置，失败给原因，停下只是不等', async t => {
+  const f = await 场地(t)
+  assert.deepEqual(await f.器.等('a'), { 装好: true, 位置: f.器.位置('a') }, '已经装好的当场回')
+  assert.equal((await f.器.等('b')).装好, false, '没排进队的不等')
+  f.器.装('b')
+  assert.equal(f.行((await f.request('/api/software')).value, 'b').装.状态, '安装中', '节点排的，软件页看得到')
+  const 好 = await f.器.等('b')
+  assert.equal(好.装好, true); assert.match(好.位置, /bp-tool-b$/)
+  f.器.装('broken')
+  const 坏 = await f.器.等('broken')
+  assert.equal(坏.装好, false); assert.match(坏.说明, /no bottle available/)
+  f.器.装('nocmd')
+  const 停 = new AbortController(), 等着 = f.器.等('nocmd', 停.signal)
+  停.abort()
+  await assert.rejects(等着)
+  const value = await f.等装完()
+  assert.equal(f.行(value, 'nocmd').装.状态, '失败', '停下不等之后，安装照常跑完')
+  assert.deepEqual((await f.日志()).filter(line => line.startsWith('start')), ['start install --cask bp-tool-b', 'start install bp-broken', 'start install bp-nocmd'])
+})
+
+test('没有 Homebrew：节点排进去当场就有结果，不会一直等', async t => {
+  const f = await 场地(t, { 有brew: false })
+  f.器.装('b')
+  const 结果 = await f.器.等('b')
+  assert.equal(结果.装好, false); assert.match(结果.说明, /Homebrew/)
+})
+
 test('正式清单：键和命令不重复，同一类挨在一起，命令名只用安全字符', () => {
   const keys = 软件们.map(row => row.key), 命令们 = 软件们.map(row => row.命令)
   assert.equal(new Set(keys).size, keys.length)
@@ -124,4 +151,44 @@ test('正式清单：键和命令不重复，同一类挨在一起，命令名�
   }
   const 类别们 = 软件们.map(row => row.类别).filter((类别, i, all) => 类别 !== all[i - 1])
   assert.equal(new Set(类别们).size, 类别们.length, '同一类要挨在一起，页面才不会分成两段')
+})
+
+// Windows（11-30）：安装工具是 winget，命令名照 PATHEXT 找 .exe；带界面的软件装到 Program Files 下带版本号的文件夹，不进 PATH。
+// 在 Mac 上跑：只把 platform 换成 win32，路径分隔符照本机的，查的逻辑一样。
+const 假winget = `#!/bin/sh
+echo "$*" >> "$LOG"
+id=""; prev=""
+for a; do [ "$prev" = "--id" ] && id="$a"; prev="$a"; done
+case "$id" in
+  BP.Gui) mkdir -p "$PF/BP Gui 2.1/bin"; printf '' > "$PF/BP Gui 2.1/bin/bpgui.exe" ;;
+  BP.Cli) printf '' > "$BIN/bp-cli.exe" ;;
+esac
+`
+test('Windows：用 winget 装，带界面的软件到安装位置去找；没有 winget 编号的不让装', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'blueprint-software-win-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const bin = join(root, 'bin'), pf = join(root, 'Program Files'), winget = join(root, 'winget'), log = join(root, 'winget.log')
+  await mkdir(bin); await mkdir(pf)
+  await writeFile(winget, 假winget); await chmod(winget, 0o755)
+  const 清单 = [
+    { ...款('cli', 'bp-cli'), win: { id: 'BP.Cli' } },
+    { ...款('gui', 'bp-gui', true), win: { id: 'BP.Gui', 命令: 'bpgui', 位置们: [{ 在: 'ProgramFiles', 段: ['BP Gui *', 'bin', 'bpgui.exe'] }] } },
+    款('mac-only', 'bp-mac'),
+  ]
+  const 器 = 软件安装器({ 清单, platform: 'win32', 环境: { PATH: `${bin}:/usr/bin:/bin`, PATHEXT: '.EXE;.CMD', ProgramFiles: pf, LOCALAPPDATA: join(root, 'local'), LOG: log, BIN: bin, PF: pf }, brew位置: () => winget })
+  let value = 器.读()
+  assert.equal(value.管家.名, 'winget')
+  assert.equal(value.管家.能自己装, false)
+  assert.equal(value.软件们.find(r => r.key === 'gui').命令, 'bpgui')
+  assert.equal(value.软件们.find(r => r.key === 'mac-only').能装, false)
+  器.装('mac-only')
+  assert.match(器.读().软件们.find(r => r.key === 'mac-only').装.说明, /不能一键安装/)
+  器.装('cli'); 器.装('gui')
+  assert.equal((await 器.等('cli')).装好, true)
+  const gui = await 器.等('gui')
+  assert.equal(gui.装好, true)
+  assert.match(gui.位置, /BP Gui 2\.1.+bpgui\.exe$/)
+  const 记 = (await readFile(log, 'utf8')).trim().split('\n')
+  assert.match(记[0], /^install --id BP\.Cli --exact --source winget /)
+  assert.match(记[1], /--id BP\.Gui/)
 })

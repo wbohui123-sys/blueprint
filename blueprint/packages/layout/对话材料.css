@@ -11,3 +11,5 @@
 .bp-chat-material-warning button{margin-left:8px;padding:2px 6px;border:1px solid var(--bp-line);background:var(--bp-surface);color:var(--bp-secondary);font:inherit;cursor:pointer}
 .bp-chat-material-warning button:hover{background:var(--bp-soft)}
 @media(max-width:420px){.bp-chat-materials .artifact-content{padding:8px}.bp-chat-materials .artifact-card.image-card{grid-template-columns:min(36%,120px) minmax(0,1fr)}}
+/* 成果卡直角、卡里的钮留 4px（11-22 从撤掉的项目窗样式搬来，对话材料是成果卡唯一的用处了）。 */
+.bpm-artifacts .artifact-card{border-radius:0}.bpm-artifacts .artifact-button{border-radius:4px}

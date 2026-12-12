@@ -1,12 +1,15 @@
-import { 听名册 } from '../../roster/src/index.js'
+import { 听名册 } from './新名册.js'
 import { readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { 项目存储 } from '../../prompt/src/路径.js'
-import { 项目删除中 } from '../../node/src/项目删除状态.js'
+import { 项目存储 } from './借来的/路径.js'
+import { 项目删除中 } from './借来的/项目删除状态.js'
 import { 创建名册读缓存 } from './名册读缓存.js'
-import { 读项目名称, 项目显示名, 同步项目名称, 听项目名称 } from '../../node/src/项目名称.js'
+import { 读项目名称, 项目显示名, 同步项目名称, 听项目名称 } from './借来的/项目名称.js'
 
-/** 只登记工作区和标题；不为会话分组恢复、叫醒 Agent。 */
+/**
+ * 只登记工作区和标题；不为会话分组恢复、叫醒 Agent。保存位置里每个 Blueprint 项目（有 信息.db 的文件夹，零节点的也算）登记成 dsh 的一个工作区，
+ * 项目名单从这里列（index.js 的 项目们）。打开的已有文件夹在打开时登记，不在这里扫。
+ */
 export function 接项目分组(ctx, projectRoot) {
   ctx.inject(['workspaceRegistry', 'sessionTitle', 'sessions', 'sessionPersistence', 'sessionProjections'], scoped => {
     const readRoster = 创建名册读缓存()
@@ -27,7 +30,7 @@ export function 接项目分组(ctx, projectRoot) {
           if (项目删除中(directory)) continue
           try {
             const roster = await readRoster(directory)
-            if (!roster?.rows.length) continue
+            if (!roster) continue
             const canonical = await realpath(directory)
             if (项目删除中(directory)) continue
             const workspace = await scoped.workspaceRegistry.create(directory, 项目显示名(await 读项目名称(directory), entry.name))

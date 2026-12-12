@@ -23,6 +23,13 @@ test('就绪只认非媒体、active 且已配 Key 的连接；模型目录有�
     assert.equal(连接可用(media), false);
     assert.equal(找连接(list(media), 'media-siliconflow'), null);
 });
+
+test('登录了 DeepSeek 账号（12-02）：没填 Key，但 dsh 报出账号那条有模型，也算接好；清单里那条没 Key、dsh 却报它有模型不算', () => {
+    const 带 = (routable, ...rows) => ({ ...list(...rows), routable });
+    assert.equal(模型就绪(带(['deepseek-account'], deepseek(false), media)), true, '账号登录了');
+    assert.equal(模型就绪(带([], deepseek(false))), false, '账号没登录，dsh 不报它');
+    assert.equal(模型就绪(带(['deepseek-official'], deepseek(false))), false, '清单里的照旧看 Key');
+});
 test('创建前查选中模型所属的服务商；没选时看部署默认，再退到 DeepSeek 官方', () => {
     const openai = { id: 'openai', name: 'OpenAI', namespace: 'llm-pi-ai', baseURL: 'https://api.openai.com/v1', api: 'openai-responses', key: { configured: true }, active: true, models: [{ id: 'gpt-x' }] };
     const data = list(deepseek(false), openai);

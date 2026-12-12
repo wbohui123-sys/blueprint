@@ -10,6 +10,7 @@ if (process.isMainFrame) {
     platform: process.platform,
     chooseProjectDirectory: path => ipcRenderer.invoke('blueprint:choose-project-directory', path),
     authorizeProjectDirectory: path => ipcRenderer.invoke('blueprint:authorize-project-directory', path),
+    chooseSourceDirectory: path => ipcRenderer.invoke('blueprint:choose-source-directory', path),
     previewURL: (session, path) => ipcRenderer.sendSync('blueprint:preview-url', session, path),
     // A refreshed window can briefly run against a main process awaiting restart.
     takeAttentionTarget: () => ipcRenderer.invoke('blueprint:attention-target').catch(() => null),

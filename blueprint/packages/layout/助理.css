@@ -3,13 +3,45 @@
 .bp-top .bp-help-entry:hover,.bp-top .bp-help-entry:focus-visible,.bp-top .bp-help-entry[aria-expanded=true]{color:#F5F7FA;background:#252B33}
 /* 和旁边原生齿轮一样大、一样粗：齿轮实际画 22px，16 格 1.3 的线（≈1.8px），这里 24 格用 2。 */
 .bp-top .bp-help-entry svg{display:block;width:22px;height:22px;stroke-width:2}
-.bp-help .bp-help-new{margin-left:auto;padding:0 12px;border:0;border-left:1px solid var(--bp-line);border-radius:0;background:transparent;color:var(--bp-secondary);font:500 12px/30px var(--bp-font-ui);cursor:pointer}
+.bp-help .bp-help-new{margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:0 12px;border:0;border-left:1px solid var(--bp-line);border-radius:0;background:transparent;color:var(--bp-secondary);font:500 12px/30px var(--bp-font-ui);cursor:pointer}
+.bp-help .bp-help-new span{font-family:ui-monospace,"SF Mono",Menlo,"Cascadia Mono",Consolas,monospace}
 .bp-help .bp-help-new:hover{color:var(--bp-ink);background:var(--bp-hover)}
 .bp-help .bp-help-new:disabled{opacity:.45;cursor:default;background:transparent}
 .bp-help .bp-win-x{margin-left:0}
+/* ☰（12-01 丙）：标题栏最左边，和 × 一样的方格；开着时实底反白。 */
+.bp-help .bp-help-menu{flex:none;width:30px;padding:0;border:0;border-right:1px solid var(--bp-line);border-radius:0;background:transparent;color:var(--bp-secondary);font:14px/30px ui-monospace,monospace;cursor:pointer}
+.bp-help .bp-help-menu:hover{color:var(--bp-ink);background:var(--bp-hover)}
+.bp-help .bp-help-menu[data-on]{color:var(--bp-surface);background:var(--bp-ink)}
+.bp-help .bp-help-menu:disabled{opacity:.45;cursor:default;background:transparent}
+/* 对话区：侧栏和遮罩盖在它上面，窗口不变宽。 */
+.bp-help-main{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.bp-help-scrim{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.06)}
+/* 侧栏：从左边滑出（短过渡），右边一根细线。每行：标题＋时间一整块可点，最右一个「删除」；问「删除？是／否」时就在这一行里。 */
+.bp-help-drawer{position:absolute;top:0;bottom:0;left:0;z-index:6;width:min(280px,86%);display:flex;flex-direction:column;border-right:1px solid var(--bp-ink);background:var(--bp-surface);animation:bp-help-drawer-in .16s cubic-bezier(.22,1,.36,1)}
+@keyframes bp-help-drawer-in{from{transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){.bp-help-drawer{animation:none}}
+.bp-help-history-list{flex:1 1 0;min-height:0;overflow:auto;margin:0;padding:0;list-style:none}
+.bp-help-history-list>li{display:flex;align-items:stretch;border-bottom:1px solid var(--bp-line)}
+.bp-help-history-list>li:hover,.bp-help-history-list>li:focus-within{background:var(--bp-hover)}
+.bp-help-history-list>li[data-current]{background:var(--bp-soft);box-shadow:inset 2px 0 0 var(--bp-ink)}
+.bp-help-history-list button{border:0;border-radius:0;background:transparent;color:var(--bp-ink);cursor:pointer}
+.bp-help-history-pick{flex:1 1 0;min-width:0;display:flex;align-items:baseline;gap:10px;padding:8px 4px 8px 12px;text-align:left;font:13px/20px var(--bp-font-ui)}
+.bp-help-history-pick:disabled{cursor:default;color:var(--bp-secondary)}
+.bp-help-history-title{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-help-history-list time{flex:none;color:var(--bp-muted);font:11px/20px ui-monospace,monospace}
+.bp-help-history-delete{flex:none;padding:0 12px 0 6px;color:var(--bp-muted);font:11px/20px ui-monospace,monospace}
+.bp-help-history-delete:hover,.bp-help-history-delete:focus-visible{color:var(--bp-ink);text-decoration:underline}
+.bp-help-history-ask{flex:none;display:flex;align-items:center;gap:6px;padding:0 10px 0 4px;font:12px/20px var(--bp-font-ui)}
+.bp-help-history-ask button{height:22px;padding:0 8px;border:1px solid var(--bp-ink);font:11px/20px ui-monospace,monospace}
+.bp-help-history-ask .bp-help-history-yes{background:var(--bp-ink);color:var(--bp-surface)}
+.bp-help-history-ask button:disabled{opacity:.5;cursor:default}
+.bp-help-history-note{margin:0;padding:16px 12px;color:var(--bp-secondary);font:13px/20px var(--bp-font-ui)}
 .bp-help-status{box-sizing:border-box;gap:14px;align-items:flex-start;padding:24px 18px;background:var(--bp-surface);color:var(--bp-secondary);font:13px/21px var(--bp-font-ui)}
 .bp-help-status p{margin:0;max-width:420px;overflow-wrap:anywhere}
-.bp-help-hello{box-sizing:border-box;flex:1 1 0;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:32px 24px;background:var(--bp-surface);color:var(--bp-ink);font:13px/21px var(--bp-font-ui)}
-.bp-help-hello b{font:500 18px/26px var(--bp-font-ui)}
-.bp-help-hello p{margin:0;max-width:420px;color:var(--bp-secondary)}
+/* 空白页（12-01 丙）：中间偏上一句话（比正文大一号、500 粗），下面一排直角细框小按钮，等宽字；不加图标、不加颜色。 */
+.bp-help-hello{box-sizing:border-box;flex:1 1 0;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px 20px 18%;background:var(--bp-surface);color:var(--bp-ink)}
+.bp-help-hello p{margin:0;max-width:420px;font:500 14px/22px var(--bp-font-ui)}
+.bp-help-starts{display:flex;flex-wrap:wrap;gap:6px}
+.bp-help-starts button{height:26px;margin:0;padding:0 10px;border:1px solid var(--bp-line);border-radius:0;background:transparent;color:var(--bp-ink);font:12px/24px ui-monospace,monospace;cursor:pointer}
+.bp-help-starts button:hover,.bp-help-starts button:focus-visible{border-color:var(--bp-ink);background:var(--bp-hover)}
 @media(pointer:coarse){.bp-help-status .bps-button{min-height:44px}}

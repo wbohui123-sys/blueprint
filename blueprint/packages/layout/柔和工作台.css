@@ -1,0 +1,597 @@
+/* 白底和中性灰给正文留出视觉空间。首页主标题保留衬线。 */
+html[data-blueprint-soft-workbench] body {
+  --bp-editorial:Georgia,"Songti SC","Noto Serif CJK SC","Microsoft YaHei UI","Microsoft YaHei",serif;
+  --bp-shell-action:var(--skin-primary,#2f2f2f);
+  --bp-shell-action-hover:var(--skin-primary-hover,#474747);
+  --bp-shadow-input:0 1px 2px #0000000a,0 5px 18px -6px #00000020;
+  --bp-shadow-window:0 2px 6px #0000000b,0 12px 32px -10px #00000024;
+  --bp-shadow-menu:0 2px 5px #0000000c,0 7px 18px -5px #00000020;
+  color-scheme:var(--skin-scheme,light);
+  background:var(--bp-workspace);
+  color:var(--bp-ink);
+}
+
+/* 顶栏保留工具与项目路径。字标、分隔线、交互状态各用一层墨色。 */
+[data-blueprint-soft-workbench] .bp-frame .bp-top {
+  color:var(--bp-ink);
+}
+[data-blueprint-soft-workbench] .bp-brand [data-logo-wordmark] [stroke] {
+  stroke:var(--bp-ink);
+}
+[data-blueprint-soft-workbench] .bp-brand [data-logo-wordmark] [fill]:not([fill=none]) {
+  fill:var(--bp-ink);
+}
+[data-blueprint-soft-workbench] .bp-brand [data-logo-guides] {
+  opacity:.12;
+}
+[data-blueprint-soft-workbench] .bp-top :is(.bp-brand-compact,.bp-project-entry,.bp-tab,.bp-tools>button,.bp-auto-stop-trigger,.bp-help-entry,.bp-entry-settings button[aria-haspopup]) {
+  color:var(--bp-secondary);
+}
+[data-blueprint-soft-workbench] .bp-top :is(.bp-project-entry,.bp-tab,.bp-tools>button,.bp-auto-stop-trigger,.bp-help-entry,.bp-entry-settings button[aria-haspopup]):is(:hover:not(:disabled),:focus-visible,[aria-expanded=true],[data-on]) {
+  color:var(--bp-ink);
+  background:var(--bp-hover);
+}
+[data-blueprint-soft-workbench] .bp-top .bp-tab[data-on] {
+  box-shadow:none;
+  background:var(--bp-selected);
+}
+[data-blueprint-soft-workbench] .bp-top :is(.bp-project-entry,.bp-tools>button,.bp-help-entry,.bp-entry-settings button[aria-haspopup]) {
+  height:32px;
+  border-radius:6px!important;
+}
+[data-blueprint-soft-workbench] .bp-top .bp-tools>button:disabled {
+  color:var(--bp-disabled);
+}
+[data-blueprint-soft-workbench] .bp-top .bp-project-entry small {
+  color:var(--bp-muted);
+}
+[data-blueprint-soft-workbench] .bp-top .bp-blueprint-name {
+  padding-inline-start:16px;
+  border-inline-start:1px solid var(--bp-line);
+  color:var(--bp-ink);
+  font:500 14px/22px var(--bp-font-ui);
+}
+[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-top .bp-project-metrics-row {
+  color:var(--bp-ink);
+}
+[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-top .bp-project-metrics:is(:hover,[open]) .bp-project-metrics-row {
+  background:var(--bp-hover);
+}
+[data-blueprint-soft-workbench] .bp-top :is(.bp-project-metric>span,.bp-project-metric small,.bp-project-metrics[data-stale] .bp-project-metric>b) {
+  color:var(--bp-muted);
+}
+[data-blueprint-soft-workbench] .bp-top .bp-auto-stop-trigger[data-state=armed] {
+  color:var(--bp-secondary);
+}
+[data-blueprint-soft-workbench] .bp-top .bp-auto-stop-trigger:is([data-state=stopping],[data-state=stopped]) {
+  color:var(--skin-action);
+}
+[data-blueprint-soft-workbench] .bp-top .bp-auto-stop-panel button[type=submit]:not(:disabled) {
+  color:var(--skin-on-primary,white);
+  background:var(--bp-shell-action);
+  border-color:var(--bp-shell-action);
+}
+
+/* 浮动阅读窗。窗头仅标识位置与选中项，目录与正文靠细线分层。 */
+[data-blueprint-soft-workbench] .bp-frame .bp-left {
+  --bp-shadow-card:var(--bp-shadow-window);
+  --bp-shadow-card-lifted:0 3px 8px #00000012,0 16px 38px -12px #0000002d;
+}
+[data-blueprint-soft-workbench] .bp-frame :is(.bp-win,.bp-tool-panel,.bp-project-metrics-detail,.bp-auto-stop-panel) {
+  border-radius:12px;
+  border-color:var(--bp-line);
+}
+[data-blueprint-soft-workbench] .bp-frame :is(.bp-pane-head,.bp-win-head,.bp-tool-head) {
+  background:var(--bp-surface);
+}
+[data-blueprint-soft-workbench] .bp-frame :is(.bp-win-head,.bp-tool-head) {
+  border-radius:11px 11px 0 0;
+}
+[data-blueprint-soft-workbench] .bp-frame :is(.bp-rail,.bp-tool-page[data-active]) {
+  background:var(--bp-soft);
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-logo-space {
+  border-color:var(--bp-line);
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-logo-toggle {
+  border-radius:11px 0 0 0!important;
+  background:var(--bp-selected);
+  color:var(--skin-link);
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-left[data-side=r]>.bp-logo-toggle {
+  border-radius:0 11px 0 0!important;
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-left:not([data-open])>.bp-logo-toggle {
+  border-radius:11px!important;
+}
+[data-blueprint-soft-workbench] .bp-frame :is(.bp-rail button,.bp-view-tool,.bp-tool-actions>button) {
+  border-radius:7px!important;
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-rail button {
+  margin:3px 4px 0;
+  height:40px;
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-rail button.bp-rail-end {
+  border-top:0;
+  margin-block-end:4px;
+}
+[data-blueprint-soft-workbench] .bp-frame :is(.bp-rail button[data-on],.bp-view-tool[data-on],.bp-win-tab[data-on]) {
+  color:var(--skin-link);
+  background:var(--bp-selected);
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-win-tab[data-on] {
+  box-shadow:none;
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-tool-page[data-active]::after {
+  background:var(--bp-muted);
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-node-plate {
+  color:var(--bp-ink);
+  background:var(--bp-soft);
+  border:1px solid var(--bp-line);
+  border-radius:6px;
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-node-plate[data-empty] {
+  color:var(--bp-muted);
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-node-plate :is(i,em) {
+  color:var(--bp-muted);
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-node-plate b {
+  font:600 13px/16px var(--bp-font-ui);
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-node-plate> :not(:first-child) {
+  border-color:var(--bp-line);
+}
+
+/* 对话先读叙述，需要时再展开运行记录。 */
+[data-blueprint-soft-workbench] .bp-chat-body [data-chat-flow] {
+  --dsh-chat-flow-gap:16px;
+}
+[data-blueprint-soft-workbench] .bp-chat-body div:has(>[data-chat-flow]):has(>[data-chat-turn-spacer]) {
+  padding-inline:clamp(15px,4%,26px);
+}
+[data-blueprint-soft-workbench] .bp-chat-body [data-chat-flow-kind=assistant-step]:not([data-chat-group-part=reasoning])::before {
+  content:"";
+  flex-basis:2px;
+  align-self:stretch;
+  background:var(--bp-line);
+  margin-inline:5px 3px;
+}
+[data-blueprint-soft-workbench] .bp-chat-body [data-chat-flow-kind=assistant-step] [class*="_markdown"] {
+  font:14px/1.8 var(--bp-font-ui);
+}
+[data-blueprint-soft-workbench] .bp-chat-body [data-chat-flow] [class*="_markdown"] :is(h1,h2,h3) {
+  font-family:var(--bp-font-ui);
+  line-height:1.35;
+}
+[data-blueprint-soft-workbench] .bp-chat-body [data-chat-flow-kind=user] [class*="_bubble"] {
+  background:var(--bp-soft);
+  border:0;
+  border-radius:12px 12px 3px 12px;
+  padding:10px 14px;
+}
+[data-blueprint-soft-workbench] .bp-chat-body :is([data-changed-files],[data-step-process]>div:first-child>button) {
+  border-radius:6px!important;
+}
+[data-blueprint-soft-workbench] .bp-chat-body [data-composer-seat] {
+  padding:12px;
+}
+[data-blueprint-soft-workbench] .bp-chat-body [data-composer-card] {
+  border-radius:13px;
+  border-color:var(--bp-line);
+  background:var(--bp-surface);
+  box-shadow:var(--bp-shadow-input);
+}
+[data-blueprint-soft-workbench] .bp-chat-body [data-composer-card]:focus-within {
+  border-color:var(--bp-focus);
+  box-shadow:0 0 0 2px var(--bp-selected),var(--bp-shadow-input);
+}
+[data-blueprint-soft-workbench] .bp-chat-body [data-composer-card] button[class*="_primary"] {
+  border-radius:7px!important;
+}
+[data-blueprint-soft-workbench] .bp-review-card {
+  border-radius:8px;
+}
+[data-blueprint-soft-workbench] .bp-review-actions .bp-review-primary {
+  background:var(--bp-shell-action);
+  border-color:var(--bp-shell-action);
+}
+
+/* 首页把项目输入作为主操作，最近项目用分隔线组织。 */
+[data-blueprint-soft-workbench] .bp-entry {
+  background-image:none;
+}
+[data-blueprint-soft-workbench] .bp-start-home .bp-home-network {
+  opacity:.12;
+}
+[data-blueprint-soft-workbench] .bp-start-home .bp-home-animation {
+  --bp-ink:var(--skin-ink);
+  --bp-secondary:var(--skin-secondary);
+  --bp-grid:transparent;
+}
+[data-blueprint-soft-workbench] .bp-home-heading h1 {
+  color:var(--bp-ink);
+  font:400 clamp(26px,5.2vw,48px)/1.12 var(--bp-editorial);
+  letter-spacing:-.025em;
+}
+[data-blueprint-soft-workbench] .bp-home-heading .bp-home-chinese {
+  font:400 clamp(17px,2.4vw,22px)/1.5 var(--bp-font-ui);
+}
+[data-blueprint-soft-workbench] .bp-home-heading .bp-entry-kicker {
+  color:var(--bp-muted);
+}
+[data-blueprint-soft-workbench] .bp-home-form #np-host .np-request-input {
+  border-color:var(--bp-control);
+  border-radius:13px;
+  box-shadow:var(--bp-shadow-input);
+}
+[data-blueprint-soft-workbench] .bp-home-form #np-host .np-request-input:focus-within {
+  border-color:var(--bp-focus);
+  outline-color:var(--bp-focus);
+  box-shadow:0 0 0 2px var(--bp-selected),var(--bp-shadow-input);
+}
+[data-blueprint-soft-workbench] .bp-home-form #np-host #np-desc::placeholder {
+  color:var(--bp-muted);
+}
+[data-blueprint-soft-workbench] .bp-home-form #np-host #np-go {
+  color:var(--skin-on-primary,white);
+  background:var(--bp-shell-action);
+  border-color:var(--bp-shell-action);
+  border-radius:7px!important;
+}
+[data-blueprint-soft-workbench] .bp-home-form #np-host #np-go:hover:not(:disabled) {
+  background:var(--bp-shell-action-hover);
+}
+[data-blueprint-soft-workbench] .bp-home-form #np-host #np-go:disabled {
+  opacity:.55;
+}
+[data-blueprint-soft-workbench] .bp-entry-recent {
+  max-width:640px;
+}
+[data-blueprint-soft-workbench] .bp-entry-recent h2 {
+  color:var(--bp-ink);
+  font:600 16px/1.4 var(--bp-font-ui);
+}
+[data-blueprint-soft-workbench] .bp-start-home .bp-entry-project-list {
+  grid-template-columns:minmax(0,1fr);
+  gap:0;
+  border-block:1px solid var(--bp-line);
+}
+[data-blueprint-soft-workbench] .bp-start-home .bp-entry-project {
+  min-height:54px;
+  padding:8px 10px;
+  border:0;
+  background:var(--bp-surface);
+}
+[data-blueprint-soft-workbench] .bp-start-home .bp-entry-project+.bp-entry-project {
+  border-top:1px solid var(--bp-line);
+}
+[data-blueprint-soft-workbench] .bp-start-home .bp-entry-project:hover {
+  background:var(--bp-hover);
+}
+[data-blueprint-soft-workbench] .bp-entry-project-icon {
+  border-radius:7px;
+  background:var(--bp-soft);
+  color:var(--bp-secondary);
+}
+[data-blueprint-soft-workbench] .bp-entry-project-meta {
+  font-family:var(--bp-font-mono);
+}
+[data-blueprint-soft-workbench] .bp-entry-connect {
+  background:var(--bp-surface);
+  border:1px solid var(--bp-line);
+  border-radius:8px;
+  color:var(--bp-ink);
+}
+[data-blueprint-soft-workbench] .bp-entry-connect-kicker {
+  color:var(--skin-link);
+}
+[data-blueprint-soft-workbench] .bp-entry-connect-kicker>span {
+  border-radius:50%;
+  background:currentColor;
+}
+[data-blueprint-soft-workbench] .bp-entry-connect h2 {
+  color:var(--bp-ink);
+  font-family:var(--bp-font-ui);
+}
+[data-blueprint-soft-workbench] .bp-entry-connect :is(.bp-entry-connect-copy,.bp-entry-connect-path,.bp-entry-connect-number),
+[data-blueprint-soft-workbench] .bp-entry-connect-path>li+li::before {
+  color:var(--bp-secondary);
+}
+[data-blueprint-soft-workbench] .bp-entry-connect .bp-entry-connect-path {
+  border-color:var(--bp-line);
+}
+[data-blueprint-soft-workbench] .bp-entry-connect .bp-entry-connect-path>li:first-child {
+  color:var(--bp-ink);
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-entry-connect-button {
+  color:var(--skin-on-primary,white);
+  background:var(--bp-shell-action);
+  border-color:var(--bp-shell-action);
+  border-radius:7px!important;
+}
+[data-blueprint-soft-workbench] .bp-frame .bp-entry-connect-button:hover {
+  background:var(--bp-shell-action-hover);
+  border-color:var(--bp-shell-action-hover);
+}
+
+[data-blueprint-soft-workbench] .bp-draft-form {
+  border-radius:12px;
+  box-shadow:var(--bp-shadow-window);
+}
+[data-blueprint-soft-workbench] .bp-draft-head h1 {
+  font:600 22px/1.35 var(--bp-font-ui);
+}
+[data-blueprint-soft-workbench] .bp-frame :is(.bp-entry-close,.bp-skin-import,.bp-skin-remove) {
+  border-radius:6px!important;
+}
+[data-blueprint-soft-workbench] .bp-skin-option {
+  border-radius:8px;
+  overflow:hidden;
+}
+[data-blueprint-soft-workbench] .bp-skin-option:has(:checked) {
+  box-shadow:inset 0 0 0 1px var(--bp-focus);
+}
+
+/* 人文日间：白色阅读面、细分隔、灰色辅助文字；填色用于局部交互反馈。 */
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) body {
+  --bp-shadow-input:0 1px 2px #00000004,0 4px 16px -6px #00000012;
+  --bp-shadow-window:0 1px 3px #00000008,0 8px 28px -12px #00000024;
+  --bp-shadow-menu:0 2px 4px #00000008,0 8px 24px -8px #00000020;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-frame :is(.bp-left-panel,.bp-pane-head,.bp-win-head,.bp-tool-head) {
+  background:var(--skin-reading);
+  border-color:var(--skin-line);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-frame .bp-rail {
+  background:var(--skin-nav);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-frame .bp-node-plate {
+  padding:0;
+  background:transparent;
+  border:0;
+  border-radius:0;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-frame .bp-node-plate i {
+  font:500 11px/18px var(--bp-font-mono);
+  color:var(--bp-secondary);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-frame .bp-node-plate b {
+  font:600 15px/20px var(--bp-font-ui);
+  border-color:var(--skin-line);
+  margin-left:10px;
+  padding-left:10px;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-frame .bp-rail button {
+  color:var(--bp-secondary);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-frame .bp-rail button[data-on] {
+  color:var(--bp-ink);
+  background:var(--skin-selected);
+  box-shadow:none;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-frame .bp-logo-toggle {
+  color:var(--bp-ink);
+  background:transparent;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-frame .bp-top .bp-blueprint-name {
+  border:0;
+  border-left:1px solid var(--skin-line);
+  border-radius:0!important;
+  background:transparent;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-top .bp-project-metrics-row {
+  color:var(--bp-secondary);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-top .bp-project-metric:not(.bp-project-quota)>b {
+  color:var(--bp-ink);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-top .bp-project-metrics[data-stale] .bp-project-metric>b,
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-top .bp-project-metrics .bpx-c-quota-name {
+  color:var(--bp-muted);
+}
+
+/* 标题、正文与说明分成字级；模型行自然并入白色阅读窗。 */
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) :is(.bpx-page,.bp-node-doc) {
+  background:var(--skin-reading);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-body {
+  --bp-surface:var(--skin-reading);
+  --dsw-alias-bg-base:var(--skin-reading);
+  --dsw-alias-bg-layer-1:var(--skin-reading);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-content {
+  padding:22px clamp(16px,4cqi,28px) 28px;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-head {
+  padding:3px clamp(16px,4cqi,28px) 9px;
+  border-bottom:0;
+  background:transparent;
+  color:var(--bp-muted);
+  font:11px/16px var(--bp-font-mono);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-head .bpx-xtag {
+  min-height:16px;
+  padding:0 8px 0 0;
+  border-right:1px solid var(--skin-line);
+  background:transparent;
+  color:var(--bp-secondary);
+  font:600 10px/16px var(--bp-font-mono);
+  letter-spacing:.04em;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-it {
+  margin:10px 0 8px;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) :is(.bpx-c-it,.bp-node-doc) .bni-text .said,
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-body [data-chat-flow-kind=assistant-step] [class*="_markdown"] {
+  font:400 15px/1.65 var(--bp-font-ui);
+  color:var(--bp-ink);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-it .said>:not(:first-child) {
+  margin-top:16px;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-it .said :is(h1,h2,h3) {
+  font:600 16px/1.5 var(--bp-font-ui);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-lead {
+  padding:2px 0 2px 12px;
+  background:transparent;
+  border-left-color:var(--skin-line);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-bubble {
+  background:var(--skin-soft);
+  border-radius:12px 12px 3px 12px;
+  font:400 15px/1.65 var(--bp-font-ui);
+}
+
+/* 技术过程为轻量灰字索引，每项仍由原来的 details 控制展开。 */
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-flow>.bpx-c-tool {
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  color:var(--bp-muted);
+  font:12px/1.6 var(--bp-font-ui);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-tool>summary {
+  padding:2.5px 0;
+  border-radius:4px;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-tool>summary:hover {
+  background:var(--skin-soft);
+  color:var(--bp-secondary);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-flow>.bpx-c-tool.is-flat {
+  padding:2.5px 0 2.5px 12px;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-tool :is(code,pre) {
+  font:12px/1.6 var(--bp-font-mono);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-tool pre {
+  margin:6px 0 8px 12px;
+  padding:10px 12px;
+  border:0;
+  border-radius:5px;
+  background:var(--skin-inset);
+  color:var(--bp-secondary);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-flow>.bpx-c-tool[data-bad] {
+  padding-left:10px;
+  border-left:2px solid var(--st-stop-rail);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-tool[data-bad]>summary {
+  color:var(--st-stop-ink);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-body [data-step-process]>div:first-child>button {
+  background:transparent;
+  color:var(--bp-muted);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-body [data-step-process]>div:first-child>button:hover {
+  background:var(--skin-soft);
+  color:var(--bp-secondary);
+}
+
+/* 成果以细框组织，预览与信息处在同一白色平面。 */
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-flow>.bp-chat-materials {
+  margin:6px 0 10px;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-materials .artifact-card {
+  overflow:hidden;
+  border:1px solid var(--skin-line);
+  border-radius:10px;
+  background:var(--skin-reading);
+  box-shadow:none;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-materials :is(.artifact-visual,.artifact-doc-preview,.artifact-content) {
+  background:var(--skin-reading);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-materials .artifact-title {
+  color:var(--bp-ink);
+  font:600 14px/20px var(--bp-font-ui);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-materials :is(.artifact-doc-meta,.artifact-meta) {
+  color:var(--bp-muted);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-materials .artifact-button {
+  border-radius:5px;
+  border-color:var(--skin-control);
+  background:var(--skin-reading);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-materials .artifact-button:hover {
+  background:var(--skin-soft);
+}
+
+/* 白色输入卡以轻边线与阴影独立，周围延续阅读面的留白。 */
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-body [data-composer-seat] {
+  background:var(--skin-reading);
+  border-top:0;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-body [data-composer-card] {
+  background:var(--skin-reading);
+  border-color:var(--skin-line);
+  box-shadow:var(--bp-shadow-input);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-body [data-composer-card]:focus-within {
+  border-color:var(--skin-focus);
+  box-shadow:0 0 0 1px var(--skin-focus),var(--bp-shadow-input);
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-card .bpx-c-row {
+  border:0;
+  background:transparent;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-compose .bpx-c-send:not(:disabled) {
+  background:var(--skin-action);
+  color:#fff;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-chat-body [data-composer-card] button[class*="_primary"]:disabled,
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpx-c-compose .bpx-c-send:disabled {
+  background:var(--skin-soft);
+  color:var(--bp-muted);
+  opacity:1;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) :is(.bpx-c-it,.bp-chat-body [class*="_markdown"],.bp-node-doc) a[href] {
+  color:var(--skin-link);
+  text-decoration:underline;
+  text-decoration-color:var(--skin-control);
+  text-underline-offset:3px;
+}
+html[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) :is(.bpx-c-it,.bp-chat-body [class*="_markdown"],.bp-node-doc) a[href]:hover {
+  color:var(--skin-action);
+  text-decoration-color:currentColor;
+}
+
+/* 安装其他皮肤时也能看到此预览。 */
+.bp-skin-preview[data-soft-workbench] {
+  background-image:none;
+}
+.bp-skin-preview[data-soft-workbench] .bp-skin-preview-bar {
+  box-sizing:border-box;
+  border-bottom:1px solid var(--skin-line);
+}
+.bp-skin-preview[data-soft-workbench] .bp-skin-preview-bar::after {
+  content:"";
+  position:absolute;
+  inset:6px auto auto 8%;
+  width:17%;
+  height:3px;
+  background:var(--skin-ink);
+}
+.bp-skin-preview[data-soft-workbench] .bp-skin-preview-panel {
+  background:var(--skin-soft);
+}
+.bp-skin-preview[data-soft-workbench] .bp-skin-preview-graph i {
+  border:1px solid var(--skin-line);
+  border-radius:3px;
+}
+.bp-skin-preview[data-soft-workbench] .bp-skin-preview-graph i::after {
+  content:"";
+  position:absolute;
+  inset:3px 4px auto;
+  height:2px;
+  background:var(--skin-ink);
+}
+.bp-skin-preview[data-soft-workbench] .bp-skin-preview-graph i+i {
+  border-inline-start:2px solid var(--skin-action);
+}

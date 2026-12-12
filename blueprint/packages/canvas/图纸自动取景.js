@@ -93,3 +93,21 @@ export function 创建图纸自动取景({ move, camera, enabled: initialEnabled
     dispose() { stop(); input = null; manualUntil = 0; },
   };
 }
+
+/** 图纸横排还是竖排（11-22 晚）：记在这台电脑上，存不进就按竖排。 */
+const 方向键 = 'blueprint.canvas.direction';
+export function 读图纸方向(storage = globalThis.localStorage) {
+  try { return storage?.getItem(方向键) === '横' ? '横' : '竖'; } catch { return '竖'; }
+}
+export function 记图纸方向(方向, storage = globalThis.localStorage) {
+  try { storage?.setItem(方向键, 方向 === '横' ? '横' : '竖'); } catch {}
+}
+
+/** 收起的卡（11-28）：按项目记在这台电脑上，`Set(编号)`。存不进、读不出就当都展开着。 */
+const 收起键 = 项目 => `blueprint.canvas.folded.${项目 || ''}`;
+export function 读收起(项目, storage = globalThis.localStorage) {
+  try { const v = JSON.parse(storage?.getItem(收起键(项目)) || '[]'); return new Set(Array.isArray(v) ? v.map(String) : []); } catch { return new Set(); }
+}
+export function 记收起(项目, 收起们, storage = globalThis.localStorage) {
+  try { if (收起们?.size) storage?.setItem(收起键(项目), JSON.stringify([...收起们])); else storage?.removeItem(收起键(项目)); } catch {}
+}

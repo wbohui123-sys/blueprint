@@ -45,6 +45,7 @@ function historyHarness() {
     身份Of: async (_ctx, sessions, id, passed) => { assert.equal(sessions, rows); assert.equal(passed, events); assert.equal(id, 'selected'); return identity },
     json: (_res, code, body) => ({ code, body }),
     工作计时: { 读取: () => { throw new Error('不应读取工作时间或折叠对话') } },
+    项目们: async () => [{ 项目: '/projects/空', 名字: '空', 节点数: 0, 在跑: false }],
   }
   return { context, seen, identity, history: runInNewContext('(' + historySource.trim() + ')', context) }
 }
@@ -52,6 +53,7 @@ test('目录读取不建树、不读节点历史，身份读取保留原身份�
   const h = historyHarness()
   const catalog = await h.history({}, 'selected', '目录')
   assert.equal(catalog.body.sessions[0].id, 'selected')
+  assert.deepEqual(catalog.body.项目们.map(项 => [项.项目, 项.节点数]), [['/projects/空', 0]], '项目名单（11-22）：零节点的项目也列出来')
   assert.deepEqual(h.seen, [['list', false]])
   const result = await h.history({}, 'selected', '身份')
   assert.equal(result.body.身份, h.identity)

@@ -1,0 +1,473 @@
+/* 项目简报按单栏阅读；右侧留出批注与操作的位置。 */
+[data-blueprint-editorial-paper] .bpc {
+  --paper-title:Georgia,"Songti SC","Noto Serif CJK SC","Microsoft YaHei UI","Microsoft YaHei",serif;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-scroll {
+  background:#fff;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  width:min(100%,960px);
+  gap:36px;
+  margin-inline:auto;
+  padding:32px clamp(16px,5cqi,64px) 64px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-header {
+  align-items:flex-start;
+  border-bottom:2px solid #363636;
+  padding-bottom:24px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-title {
+  font:500 clamp(25px,4cqi,38px)/1.35 var(--paper-title);
+  letter-spacing:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-description {
+  line-height:1.8;
+  max-width:55ch;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-column {
+  border-top:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-column-head {
+  padding:0 0 12px;
+  border-bottom:1px solid #c8c8c8;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-column-name {
+  font:600 19px/1.4 var(--paper-title);
+}
+[data-blueprint-editorial-paper] .bpc .bpc-column-body {
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  border-top:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-task {
+  background:#fff;
+  border:0;
+  border-bottom:1px solid #e6e6e6;
+  border-radius:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-summary {
+  grid-template-columns:22px minmax(0,1fr) 114px;
+  gap:12px;
+  padding:20px 0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-title {
+  -webkit-line-clamp:unset;
+  font:600 16px/1.65 var(--font-ui);
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-description,
+[data-blueprint-editorial-paper] .bpc .bpc-board-task[data-state=ask] .bpc-task-description {
+  display:block;
+  white-space:normal;
+  overflow:visible;
+  line-height:1.85;
+  font-size:13px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-meta {
+  margin-top:9px;
+  color:var(--soft-muted);
+  font-size:10.5px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-mark {
+  width:22px;
+  height:26px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-side {
+  align-self:stretch;
+  align-items:flex-start;
+  gap:8px;
+  padding:4px 0 0 14px;
+  border-left:1px solid #e6e6e6;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-open {
+  min-height:28px;
+  padding:3px 7px;
+  border:1px solid #d6d6d6;
+  border-radius:3px;
+  background:#fff;
+  font-size:11px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-task[data-state=ask] .bpc-task-open {
+  background:#333;
+  border-color:#333;
+  color:#fff;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-task[open] {
+  box-shadow:none;
+  border-radius:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-task[open]>.bpc-task-summary {
+  padding-bottom:12px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-full {
+  margin:0 126px 22px 34px;
+  padding:14px 0 0;
+  border-top:1px solid #e5e5e5;
+  color:#353535;
+  font-size:14px;
+  line-height:1.9;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-full-head {
+  padding-top:0;
+  border:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-task:hover,
+[data-blueprint-editorial-paper] .bpc .bpc-board-task[data-selected] {
+  background:#fcfcfc;
+}
+/* 原有状态色贯穿简报、任务图标和节点色带。 */
+[data-blueprint-editorial-paper] .bpc .bpc-board-status[data-state=run]::before {background:var(--st-run-rail)}
+[data-blueprint-editorial-paper] .bpc .bpc-board-status[data-state=done]::before {background:var(--st-done-rail)}
+[data-blueprint-editorial-paper] .bpc .bpc-board-status[data-state=wait]::before {background:var(--st-wait-rail)}
+[data-blueprint-editorial-paper] .bpc .bpc-board-status[data-state=idle]::before {background:var(--st-idle-rail)}
+[data-blueprint-editorial-paper] .bpc .bpc-board-status[data-state=ask]::before {background:var(--st-ask-rail)}
+[data-blueprint-editorial-paper] .bpc .bpc-board-status[data-state=stop]::before {background:var(--st-stop-rail)}
+[data-blueprint-editorial-paper] .bpc .bpc-board-status {color:var(--soft-secondary)}
+
+/* 图纸中的节点像索引卡，状态色仍在左侧。 */
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ncompact:is(.ntree,.nhead) {
+  border-radius:2px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ntree>.bhead,
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ncompact.nblueprint.nhead>.bhead {
+  border-radius:1px 1px 0 0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ntree>.bhead .bname {
+  font-family:var(--paper-title);
+  font-size:16px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ncompact.nblueprint.nhead .bname {
+  font:600 20px/24px var(--paper-title);
+}
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ntree>.band {
+  border-radius:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-wires .bpc-zone {
+  stroke-dasharray:3 5;
+  rx:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-brief .bpc-plat {
+  border-radius:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-brief-box {
+  border:0;
+  border-top:1px solid #bbb;
+  border-bottom:1px solid #e2e2e2;
+  border-radius:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-brief-box>header {
+  padding-left:0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-brief-box>header>b {
+  font-family:var(--paper-title);
+}
+@container blueprint-board (max-width:560px) {
+  [data-blueprint-editorial-paper] .bpc .bpc-task-summary {
+    grid-template-columns:20px minmax(0,1fr);
+    gap:8px;
+  }
+  [data-blueprint-editorial-paper] .bpc .bpc-task-side {
+    grid-column:2;
+    flex-direction:row;
+    align-items:center;
+    justify-content:space-between;
+    border-left:0;
+    padding:4px 0 0;
+  }
+  [data-blueprint-editorial-paper] .bpc .bpc-task-full {
+    margin-inline:28px 0;
+  }
+}
+
+/* 装订后的工作简报：目录、正文、页边批注形成三个阅读层次。 */
+[data-blueprint-editorial-paper] .bpc .bpc-board {
+  width:min(100%,1280px);
+  padding:26px clamp(16px,3cqi,40px) 64px;
+  gap:0;
+}
+[data-blueprint-editorial-paper] .paper-masthead {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding:0 0 14px;
+  border-bottom:1px solid #303030;
+  color:#666;
+  font:10px/1.5 var(--font-mono);
+  letter-spacing:.06em;
+}
+[data-blueprint-editorial-paper] .paper-edition {
+  color:#333;
+  font:600 12px/1.5 var(--font-ui);
+  letter-spacing:.15em;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-header {
+  padding:30px 0 22px;
+  border-bottom:0;
+  gap:16px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-title {
+  max-width:24ch;
+  font-size:clamp(26px,3.6cqi,42px);
+  line-height:1.35;
+  text-wrap:balance;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-board-description {
+  max-width:none;
+  font-size:11px;
+  line-height:1.8;
+}
+[data-blueprint-editorial-paper] .paper-overview {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:16px 28px;
+  padding:16px 0;
+  border-block:1px solid #e1e1e1;
+  margin-bottom:28px;
+}
+[data-blueprint-editorial-paper] .paper-progress {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  color:#666;
+  font:10px/1.5 var(--font-mono);
+}
+[data-blueprint-editorial-paper] .paper-progress-track {
+  width:100px;
+  height:4px;
+  overflow:hidden;
+  background:#ededed;
+}
+[data-blueprint-editorial-paper] .paper-progress-fill {
+  display:block;
+  height:100%;
+  background:var(--st-done-rail);
+}
+[data-blueprint-editorial-paper] .paper-signals {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px 20px;
+}
+[data-blueprint-editorial-paper] .paper-signal {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:#606060;
+  font:11px/1.5 var(--font-ui);
+}
+[data-blueprint-editorial-paper] .paper-signal b {
+  color:#333;
+  font:500 11px/1 var(--font-mono);
+}
+[data-blueprint-editorial-paper] .paper-signal-dot {
+  width:5px;
+  height:5px;
+  background:var(--st-run-rail);
+}
+[data-blueprint-editorial-paper] .paper-signal[data-state=ask] i {background:var(--st-ask-rail)}
+[data-blueprint-editorial-paper] .paper-signal[data-state=stop] i {background:var(--st-stop-rail)}
+[data-blueprint-editorial-paper] .paper-binding {
+  display:grid;
+  grid-template-columns:156px minmax(0,1fr);
+  gap:32px;
+  align-items:start;
+}
+[data-blueprint-editorial-paper] .paper-directory {
+  position:sticky;
+  top:12px;
+  min-width:0;
+  max-height:calc(100vh - 170px);
+  overflow:auto;
+  padding-right:16px;
+  border-right:1px solid #e8e8e8;
+}
+[data-blueprint-editorial-paper] .paper-directory-title {
+  margin:0 0 14px;
+  color:#777;
+  font:500 10px/1.5 var(--font-ui);
+  letter-spacing:.08em;
+}
+[data-blueprint-editorial-paper] .paper-directory-link {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  width:100%;
+  padding:8px 0;
+  border:0;
+  background:none;
+  color:#454545;
+  font:12px/1.5 var(--font-ui);
+  text-align:left;
+  cursor:pointer;
+}
+[data-blueprint-editorial-paper] .paper-directory-link:hover {color:#111}
+[data-blueprint-editorial-paper] .paper-directory-count {
+  color:#888;
+  font:10px/1.5 var(--font-mono);
+}
+[data-blueprint-editorial-paper] .paper-owner-filter {
+  display:block;
+  margin-top:22px;
+  padding-top:16px;
+  border-top:1px solid #e5e5e5;
+  color:#777;
+  font:10px/1.6 var(--font-ui);
+}
+[data-blueprint-editorial-paper] .paper-owner-select {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  margin-top:8px;
+  padding:6px 2px;
+  border:0;
+  border-bottom:1px solid #ccc;
+  border-radius:0;
+  background:#fff;
+  color:#444;
+  font:11px/1.5 var(--font-ui);
+}
+[data-blueprint-editorial-paper] .paper-filter-note {
+  margin:10px 0;
+  color:#888;
+  font:10px/1.5 var(--font-ui);
+}
+[data-blueprint-editorial-paper] .paper-content {min-width:0}
+[data-blueprint-editorial-paper] .paper-reading-tools {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  margin:0 0 24px;
+  color:#777;
+  font:10px/1.5 var(--font-ui);
+}
+[data-blueprint-editorial-paper] .paper-reading-label {margin-right:auto}
+[data-blueprint-editorial-paper] .paper-reading-tools button {
+  padding:5px 8px;
+  border:1px solid #e2e2e2;
+  border-radius:3px;
+  background:#fff;
+  color:#555;
+  font:11px/1.5 var(--font-ui);
+  cursor:pointer;
+}
+[data-blueprint-editorial-paper] .paper-reading-tools button[aria-pressed=true] {background:#ededed;color:#222}
+[data-blueprint-editorial-paper] .bpc .paper-content .bpc-column {
+  margin-bottom:36px;
+  scroll-margin-top:16px;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-column-name {font-size:18px}
+[data-blueprint-editorial-paper] .bpc .bpc-task-summary {
+  grid-template-columns:20px minmax(0,1fr) 126px;
+  padding:22px 0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-task-title {font-size:15px}
+[data-blueprint-editorial-paper] .bpc .bpc-task-description {font-size:12px}
+[data-blueprint-editorial-paper] .paper-source {
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  margin-top:8px;
+  padding-top:10px;
+  border-top:1px solid #e8e8e8;
+  width:100%;
+  overflow-wrap:anywhere;
+}
+[data-blueprint-editorial-paper] .paper-source-label {color:#888;font:9px/1.5 var(--font-ui)}
+[data-blueprint-editorial-paper] .paper-source-name {color:#555;font:500 11px/1.65 var(--font-ui)}
+[data-blueprint-editorial-paper] .paper-task-id {color:#888;font:10px/1.5 var(--font-mono)}
+[data-blueprint-editorial-paper] .bpc .bpc-task-full {
+  margin:0 138px 24px 32px;
+  padding:16px 18px;
+  border:1px solid #e8e8e8;
+  border-left:2px solid #bbb;
+  background:#fcfcfc;
+  font:14px/1.95 var(--paper-title);
+}
+[data-blueprint-editorial-paper] .paper-attribution {
+  display:flex;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:18px;
+  padding-top:10px;
+  border-top:1px solid #e1e1e1;
+  color:#777;
+  font:10px/1.6 var(--font-ui);
+}
+[data-blueprint-editorial-paper] .bpc-board[data-paper-compact] .bpc-task-summary {padding-block:12px}
+[data-blueprint-editorial-paper] .bpc-board[data-paper-compact] .bpc-task-description {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+}
+[data-blueprint-editorial-paper] .bpc [hidden] {display:none!important}
+[data-blueprint-editorial-paper] .paper-directory :is(button,select):focus-visible,
+[data-blueprint-editorial-paper] .paper-reading-tools button:focus-visible {
+  outline:2px solid #555;
+  outline-offset:3px;
+}
+@container blueprint-board (max-width:760px) {
+  [data-blueprint-editorial-paper] .paper-binding {grid-template-columns:minmax(0,1fr);gap:20px}
+  [data-blueprint-editorial-paper] .paper-directory {
+    position:static;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:8px 16px;
+    max-height:none;
+    padding:0 0 16px;
+    border-right:0;
+    border-bottom:1px solid #ddd;
+  }
+  [data-blueprint-editorial-paper] .paper-directory-title {width:100%;margin:0}
+  [data-blueprint-editorial-paper] .paper-directory-link {width:auto;gap:6px}
+  [data-blueprint-editorial-paper] .paper-owner-filter {width:100%;margin:0;padding-top:8px;border:0}
+  [data-blueprint-editorial-paper] .paper-filter-note {margin:0}
+  [data-blueprint-editorial-paper] .paper-content .bpc-task-summary {grid-template-columns:20px minmax(0,1fr)}
+  [data-blueprint-editorial-paper] .paper-content .bpc-task-side {
+    grid-column:2;
+    flex-direction:row;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:8px;
+    border:0;
+    padding:0;
+  }
+  [data-blueprint-editorial-paper] .paper-content .paper-source {
+    width:100%;
+    flex-direction:row;
+    align-items:baseline;
+    gap:8px;
+    border:0;
+    margin:0;
+    padding:0;
+  }
+  [data-blueprint-editorial-paper] .paper-content .paper-source-label {display:none}
+  [data-blueprint-editorial-paper] .paper-content .bpc-task-full {margin-inline:32px 0}
+}
+[data-blueprint-editorial-paper] .paper-directory-link[aria-current=location] {
+  color:#171717;
+  font-weight:600;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ntree:not(.nworker)>.bhead {
+  background:#fafafa;
+  border-bottom:1px solid #ececec;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ntree .node-role-number {
+  color:#555;
+  font-weight:500;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ntree.nworker .nworker-top {
+  border-bottom:1px solid #f0f0f0;
+}
+[data-blueprint-editorial-paper] .bpc .bpc-stage>.ntree.sel {
+  outline-offset:3px;
+}

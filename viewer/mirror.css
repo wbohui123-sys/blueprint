@@ -123,38 +123,38 @@
 /* 未启动（2026-10-25 用户：没跑过、在等的就是未启动；跑过、在等的是暂停）：现在就是登记在表里、还没派出的块。
    纯灰纸、灰条、不印字形，整块半透明（`.o-idle`）——跟等其他节点的金纸 ⏸ 分开。DESIGN_GUIDE 3.3。 */
 .s-idle{background:var(--st-idle-paper)}
-.s-idle .rail{background:var(--st-idle-rail);color:#FFF}
+.s-idle .rail{background:var(--st-idle-rail);color:var(--st-idle-ink)}
 .s-idle .pn{background:rgba(0,0,0,.05);color:#7A7A7A}
 .s-idle .r1{color:#6E6E6E}.s-idle .r2{color:#8E8E8E}
 
 .s-run{background:var(--st-run-paper)}
-.s-run .rail{background:var(--st-run-rail)}
+.s-run .rail{background:var(--st-run-rail);color:var(--st-run-ink)}
 
 .s-wait{background:var(--st-wait-paper)}
 /* 2026-09-13 从冷灰换成原来「等你回应」那身金（DESIGN_GUIDE 2.2）。
    正文字色不再压灰 —— 跟原来金纸上一样用默认墨色。 */
-.s-wait .rail{background:var(--st-wait-rail);color:#3A2600}
+.s-wait .rail{background:var(--st-wait-rail);color:var(--st-wait-ink)}
 
 .s-done{background:var(--st-done-paper)}
 /* 字形取条色上对比度更高的那一端:深条用纸色字形,浅条用墨色字形 */
-.s-done .rail{background:var(--st-done-rail);color:#1C4A38}
+.s-done .rail{background:var(--st-done-rail);color:var(--st-done-paper)}
 .s-done .r1{color:#4C5A54}.s-done .r2{color:#7E8C86}
 
 .s-ask{background:var(--st-ask-paper)}
-.s-ask .rail{background:var(--st-ask-rail);color:#3A1400}
+.s-ask .rail{background:var(--st-ask-rail);color:var(--st-ask-ink)}
 
 .s-stop{background:var(--st-stop-paper)}
-.s-stop .rail{background:var(--st-stop-rail)}
+.s-stop .rail{background:var(--st-stop-rail);color:var(--st-stop-ink)}
 
 .s-dead{background:var(--st-dead-paper)}
 .s-dead>.cell{border-left-color:rgba(255,255,255,.09)}
-.s-dead .rail{background:var(--st-dead-rail);color:#7B838C}
+.s-dead .rail{background:var(--st-dead-rail);color:var(--st-dead-ink)}
 .s-dead .pn{background:rgba(255,255,255,.06);color:#8C8C8C}
 .s-dead .r1{color:#7B838C}.s-dead .r2{color:#5A616A}
 
 /* 名册去掉的分支保留入口，执行卡与目标镜像整张压灰。 */
 .s-gone{background:#ECEEEF;color:#7B838C}
-.s-gone .rail{background:#A8ADAE;color:#FFF}
+.s-gone .rail{background:var(--st-idle-rail);color:var(--st-idle-ink)}
 /* 外部 run 的角标（叶 6，2026-10-18 用户选 C）：骑在上边框右侧，一半露在砖外；墨底反白，不加色相。 */
 .nbrick .xtag{position:absolute;right:8px;top:-9px;z-index:2;height:16px;padding:0 6px;display:grid;place-items:center;
       background:var(--ink);color:var(--surface);font:700 9px/1 var(--font-mono);letter-spacing:.06em;white-space:nowrap}
@@ -167,13 +167,17 @@
 .nbrick.o-run{border:1px solid var(--st-run-line)}          /* 全树的基准线 */
 .nbrick.o-wait{border:1px solid var(--st-wait-line)}
 .nbrick.o-done{border:1px solid var(--st-done-line)}
-.nbrick.o-idle{border:1px dashed var(--st-idle-line);opacity:.6;box-shadow:none;background:var(--st-idle-paper)}
+.nbrick.o-idle{border:1px solid var(--st-idle-line);box-shadow:none;background:var(--st-idle-paper)}
+/* 11-21：没开始的卡是实的、点得进（章程定了，等派活或你开口）；只有你加的、上一级还没定章程的那块（灰）画虚、半透明。 */
+.nbrick.o-idle.is-gray{border-style:dashed;opacity:.6}
 .nbrick.o-idle .bhead .num,.nbrick.o-idle .bhead .bname{color:#7A7A7A}
 .nbrick.o-dead{border:1px solid var(--st-dead-line)}
+/* 待确认（11-25）：它交了东西请你看，不是问你问题——借「等待」那套黄，不呼吸；条上是「!」不是「?」。待回答照旧橙色。 */
+.nbrick.is-confirm{--st-ask-rail:var(--st-wait-rail);--st-ask-paper:var(--st-wait-paper);--st-ask-line:var(--st-wait-line);--st-ask-ink:var(--st-wait-ink)}
 .nbrick.o-ask{border:1.5px solid var(--st-ask-line);
-       box-shadow:0 0 0 3px rgba(242,96,28,.22)}
+       box-shadow:0 0 0 3px color-mix(in srgb,var(--st-ask-rail) 22%,transparent)}
 .nbrick.o-stop{border:1.5px solid var(--st-stop-line);
-        box-shadow:0 0 0 3px rgba(214,69,53,.20)}
+        box-shadow:0 0 0 3px color-mix(in srgb,var(--st-stop-rail) 20%,transparent)}
 /* Blueprint 位置的中性细边压过状态边 —— 它是**位置**的标记，不是第八种状态。 */
 .nbrick.nroot,.ngbrick.nroot{border-color:var(--sys-border)}
 
@@ -196,8 +200,8 @@
 /* ② 等你回应 = **整块砖**外圈的呼吸。有面积、有颜色、会胀会缩。
       两种动一眼分得出:一个 10px 见方在条子里,一个在砖外面胀缩。
       2026-09-03 从带挪到砖 —— 3.3 写的是"整卡呼一下",不是半张卡。 */
-@keyframes call{0%,100%{box-shadow:0 0 0 3px rgba(242,96,28,.22)}
-                50%    {box-shadow:0 0 0 5px rgba(242,96,28,.46)}}
+@keyframes call{0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--st-ask-rail) 22%,transparent)}
+                50%    {box-shadow:0 0 0 5px color-mix(in srgb,var(--st-ask-rail) 46%,transparent)}}
 .nbrick.o-ask.live{animation:call 2.8s ease-in-out infinite}
 
 @media (prefers-reduced-motion:reduce){
@@ -327,7 +331,7 @@
    纸和边还归「关着比开着重」那件事管，颜色一插手，重量就没人扛了。
    字形取纸色（3.3：深条用纸色字形）—— 两族的条都是深的。 */
 .npulse .rail{width:20px;background:var(--st-run-rail)}
-.npulse .rail i{font-style:normal;font-size:9px;color:var(--st-run-paper)}
+.npulse .rail i{font-style:normal;font-size:9px;color:var(--st-run-ink)}
 /* `Pulse` 那一格走 mono ＋ `capitalize`，**跟 part 名（`Plan`／`Dock`）同一条路**
    —— 它在那一格的位置上，就该长成那一格的样子。 */
 .npulse .pn{width:64px;font:600 11px/1 var(--font-mono);letter-spacing:.2px;
@@ -351,7 +355,7 @@
 .nkill>.cell{display:flex;align-items:center;justify-content:center;border-left:1px solid rgba(23,23,23,.08)}
 .nkill>.cell:first-child{border-left:none}
 .nkill .rail{width:20px;background:var(--st-stop-rail)}
-.nkill .rail i{font-style:normal;font-size:9px;color:var(--st-stop-paper)}
+.nkill .rail i{font-style:normal;font-size:9px;color:var(--st-stop-ink)}
 .nkill .pn{width:64px;font:600 11px/1 var(--font-mono);letter-spacing:.2px;
       color:var(--ink-2);text-transform:capitalize}
 .nkill .st{flex:1;font:600 11px/1 var(--font-mono);letter-spacing:1.2px;color:var(--ink)}
@@ -370,7 +374,7 @@
 .nstart>.cell{display:flex;align-items:center;justify-content:center;border-left:1px solid rgba(23,23,23,.08)}
 .nstart>.cell:first-child{border-left:none}
 .nstart .rail{width:20px;background:var(--st-run-rail)}
-.nstart .rail i{font-style:normal;font-size:9px;color:var(--st-run-paper)}
+.nstart .rail i{font-style:normal;font-size:9px;color:var(--st-run-ink)}
 .nstart .pn{width:64px;font:600 11px/1 var(--font-mono);letter-spacing:.2px;
       color:var(--ink-2);text-transform:capitalize}
 .nstart .st{flex:1;font:600 11px/1 var(--font-mono);letter-spacing:1.2px;color:var(--ink)}
@@ -391,7 +395,7 @@
 .npulse.off{background:var(--bad-solid);border-color:var(--bad-solid)}
 .npulse.off>.cell{border-left-color:rgba(255,255,255,.12)}
 .npulse.off .rail{background:var(--st-stop-rail)}
-.npulse.off .rail i{color:var(--st-stop-paper)}
+.npulse.off .rail i{color:var(--st-stop-ink)}
 .npulse.off .pn{color:#C6C6C6}
 .npulse.off .st{color:var(--bad-solid-ink)}
 .npulse.off:focus-visible{outline-color:var(--bad-solid-ink)}

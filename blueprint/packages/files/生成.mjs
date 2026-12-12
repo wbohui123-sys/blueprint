@@ -1,5 +1,7 @@
 // 发布浏览器半：原样嵌入 viewer 的产物画廊、材料浏览器、样式与两段打开函数，接上 文件流.js。
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile as 写文件 } from 'node:fs/promises'
+// 内容没变就不写（11-28）：dsh 看 client.js 的修改时间、大小判断要不要把插件就地换新，白写一次 Blueprint 界面就从头来一次。
+const writeFile = async (url, text) => { if (await readFile(url, 'utf8').catch(() => null) === String(text)) return; await 写文件(url, text) }
 import { 界面语言段 } from '../../../viewer/界面语言生成.mjs'
 const root = new URL('../../../', import.meta.url)
 const read = path => readFile(new URL(path, root), 'utf8')

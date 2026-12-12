@@ -1,0 +1,21 @@
+{
+  "name": "@blueprint/defaults",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Blueprint 的默认搭配（11-22 自由蓝图）：内核（节点、版本、事件）、分工表、节点看到的字、记忆、外部 agent，由 @blueprint/host 照装配来跑。存在项目的 系统文档/信息.db",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json",
+    "./src/*": "./src/*"
+  },
+  "files": [
+    "src",
+    "提示词"
+  ],
+  "peerDependencies": {
+    "@blueprint/host": "0.0.0",
+    "@deepseek-ai/dsh-llm": ">=0.2.1-alpha.2 <0.3.0"
+  }
+}

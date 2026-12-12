@@ -1,7 +1,7 @@
 /** 界面的只读材料浏览：只列一层目录，只读取当前页文件的元数据。 */
 import { readdir, stat, open } from 'node:fs/promises'
 import { join } from 'node:path'
-import { 检查产物 } from '../../node/src/产物.js'
+import { 检查产物 } from './借来的/产物.js'
 import { 产物路径, 产物类型, 安全产物文件 } from './产物.js'
 
 const options = {any:true, includeTemporary:true, includeEvidence:true}
@@ -31,7 +31,8 @@ async function head(file, size = 2048) {
 async function metadata(root, entry, session) {
   const checked = await 检查产物(root, {entry:entry.path}, options)
   const file = await 安全产物文件(root, checked.path), info = await stat(file)
-  const item = {...checked, kind:checked.directory ? 'file' : 产物类型(checked.path), session,
+  const kind = 产物类型(checked.path)
+  const item = {...checked, kind:checked.directory && kind !== 'playable' ? 'file' : kind, session,
     id:checked.path, available:true, modified:info.mtimeMs, size:info.size, history:[], declared:false}
   if (checked.directory) {
     try {

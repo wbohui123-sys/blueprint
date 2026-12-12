@@ -20,25 +20,25 @@ function BlueprintSettingsDock({ active = true, className = '' }) {
             }
         };
     }, [active]);
+    // dsh 0.2.2 起设置收进「账号菜单」，按钮画成「…」，新用户找不到；这里把图标换成 dsh 自带的齿轮、提示写「设置」（11-21）。
+    react.useLayoutEffect(() => {
+        const target = host.current;
+        if (!target || typeof MutationObserver !== 'function') return;
+        const swap = () => {
+            for (const use of target.querySelectorAll('svg[data-icon="dsw-icon-ellipsis-outline-medium"] use')) {
+                use.setAttribute('href', '#dsw-icon-settings-outline-medium');
+                use.closest('button')?.setAttribute('title', 译('设置'));
+            }
+        };
+        swap();
+        const observer = new MutationObserver(swap);
+        observer.observe(target, { childList: true, subtree: true });
+        return () => observer.disconnect();
+    }, []);
     return h('div', { ref: host, className: 'bp-settings-dock ' + className, role: 'group', 'aria-label': 译('设置入口') });
 }
-let blueprintHistoryHost = null;
-const blueprintHistoryListeners = new Set();
-const blueprintHistorySource = {
-    getSnapshot: () => blueprintHistoryHost,
-    subscribe: listener => { blueprintHistoryListeners.add(listener); return () => blueprintHistoryListeners.delete(listener); },
-};
-function BlueprintNativeProjectHistory() {
-    const host = react.useRef(null);
-    react.useLayoutEffect(() => {
-        const target = host.current; blueprintHistoryHost = target;
-        for (const listener of blueprintHistoryListeners) listener();
-        return () => { if (blueprintHistoryHost === target) { blueprintHistoryHost = null; for (const listener of blueprintHistoryListeners) listener(); } };
-    }, []);
-    return h('div', { ref: host, className: 'bpm-native-history' });
-}
 function 注册常驻设置(ctx) {
-    // 原侧栏仅保留设置的原生 owner；工作区浏览器按需放进项目弹窗。
+    // 原侧栏仅保留设置的原生 owner；会话列表（工作区浏览器）11-22 跟「项目」窗一起撤了。
     ctx.effect(() => {
         let current, original, decorated;
         const restore = () => { if (current && current.component === decorated) current.component = original; };
@@ -47,11 +47,10 @@ function 注册常驻设置(ctx) {
             if (native === current) return;
             restore(); current = native; if (!native) return;
             original = native.component;
-            decorated = function BlueprintSidebarOwner(props) {
-                const host = react.useSyncExternalStore(blueprintHistorySource.subscribe, blueprintHistorySource.getSnapshot);
-                return h(react.Fragment, null, props.renderSlot('sidebar.settings', { wide: false }),
-                    host ? blueprintSettingsPortal(props.renderSlot('sidebar.workspaces', { wide: true }), host) : null);
-            };
+            // 切到 dsh 原样时画原生侧栏（界面模式.js）。
+            decorated = 按界面(original, function BlueprintSidebarOwner(props) {
+                return props.renderSlot('sidebar.settings', { wide: false });
+            });
             native.component = decorated;
         };
         const off = ctx.slots.subscribe('sidebar', sync); sync();
@@ -70,10 +69,10 @@ function 注册常驻设置(ctx) {
             if (!native) return;
             original = native.component;
             const NativeSettings = original;
-            decorated = function BlueprintSettings(props) {
+            decorated = 按界面(NativeSettings, function BlueprintSettings(props) {
                 const host = react.useSyncExternalStore(blueprintSettingsSource.subscribe, blueprintSettingsSource.getSnapshot);
                 return host ? blueprintSettingsPortal(h(NativeSettings, { ...props, wide: false }), host) : null;
-            };
+            });
             native.component = decorated;
         };
         const unsubscribe = ctx.slots.subscribe("sidebar.settings", sync);

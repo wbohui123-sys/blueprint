@@ -1,0 +1,43 @@
+.bp-sk-page{padding:0;gap:0;overflow:hidden}
+.bp-sk-top{display:grid;gap:10px;padding:12px 14px 10px;border-bottom:1px solid var(--bp-line)}
+.bp-sk-heading,.bp-sk-actions,.bp-sk-filters{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.bp-sk-heading{justify-content:space-between}
+.bp-sk-heading h2{margin:0;font-size:16px;line-height:22px}
+.bp-sk-heading p{font-size:11px}
+.bps-page .bp-sk-primary,.bps-page .bp-sk-primary:is(:hover,:active):not(:disabled){background:var(--bp-ink);color:var(--bp-surface);border-color:var(--bp-ink)}
+.bp-sk-search{box-sizing:border-box;width:100%;min-width:0;height:30px;padding:0 8px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:inherit}
+.bp-sk-filters button[aria-pressed=true]{background:var(--bp-selected);border-color:var(--bp-ink)}
+.bp-sk-filters button span{margin-inline-start:5px;color:var(--bp-secondary);font-family:var(--bp-font-mono)}
+.bp-sk-add{display:grid;justify-items:start;gap:7px;padding:8px 10px;border:1px solid var(--bp-line);color:var(--bp-secondary);overflow-wrap:anywhere}
+.bp-sk-add p{margin:0}
+.bp-sk-results{flex:1;min-height:0;overflow:auto}
+.bp-sk-list{margin:0;padding:0;list-style:none}
+.bp-sk-item{border-bottom:1px solid var(--bp-line)}
+.bp-sk-item .bp-sk-row{display:grid;grid-template-columns:minmax(0,1fr) auto 8px;align-items:center;gap:8px;width:100%;height:auto;min-height:44px;padding:5px 14px;border:0;line-height:16px;text-align:left}
+.bp-sk-row:focus-visible{outline-offset:-2px}
+.bp-sk-row[aria-expanded=true]{background:var(--bp-selected)}
+.bp-sk-copy{display:grid;min-width:0;gap:1px}
+.bp-sk-copy strong{font:600 12px/16px var(--bp-font-mono);overflow-wrap:anywhere}
+/* 来源（12-02）：名字后面一个小字标，本项目／dsh／agents／插件。 */
+.bp-sk-source{margin-left:8px;padding:0 5px;border:1px solid var(--bp-line);color:var(--bp-secondary);font:500 10px/14px var(--bp-font-ui);font-style:normal;white-space:nowrap}
+.bp-sk-toggle:disabled[title]{cursor:not-allowed;opacity:.55}
+.bp-sk-copy>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--bp-secondary);font-weight:400}
+.bp-sk-row[aria-expanded=true] .bp-sk-copy>span{white-space:normal;overflow-wrap:anywhere}
+.bp-sk-state{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--bp-secondary)}
+.bp-sk-state::before{content:"";width:5px;height:5px;border:1px solid currentColor;border-radius:50%}
+.bp-sk-state[data-state=ready]::before{color:var(--st-run-rail,#14A177);background:currentColor}
+.bp-sk-state[data-state=blocked]{font-weight:600;color:var(--bp-ink)}
+.bp-sk-chevron{width:5px;height:5px;border-right:1px solid;border-bottom:1px solid;transform:rotate(-45deg)}
+.bp-sk-row[aria-expanded=true] .bp-sk-chevron{transform:rotate(45deg)}
+.bp-sk-detail{display:grid;gap:6px;padding:6px 14px 10px}
+.bp-sk-condition,.bp-sk-detail p{margin:0;color:var(--bp-secondary)}
+.bp-sk-body{margin:0;max-height:19rem;overflow:auto;padding:8px;border:1px solid var(--bp-line);font:11px/1.6 var(--bp-font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.bp-sk-empty,.bp-sk-page>.bps-lede,.bp-sk-page>.bps-error{margin:10px 14px;color:var(--bp-secondary)}
+.bp-sk-page>.bps-lede{flex:none}
+
+.bp-sk-scenarios{display:flex;gap:4px;overflow:auto;padding:2px}
+.bp-sk-scenarios button{white-space:nowrap;border-color:transparent}
+.bp-sk-scenarios button[aria-pressed=true]{background:var(--bp-ink);color:var(--bp-surface);border-color:var(--bp-ink)}
+.bp-sk-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding-right:10px}
+.bp-sk-item .bp-sk-row{padding-right:6px}
+.bp-sk-line .bp-sk-toggle{padding-inline:6px;font-size:11px}

@@ -82,8 +82,12 @@ export function 汇总项目计量(records, devices, table, officialProviders, n
 }
 
 /** 独立计量不受图纸节点上限或当前 Sub 批次约束，不恢复 Agent。 */
-export async function 读取项目计量(rows, session, readEvents, table, providers, now) {
-  const members = 项目操作会话(rows.map(row => ({ ...row, sessionId: row.id, parentSessionId: row.parentSession })), session)
+/**
+ * `根`（11-28）：项目里一个 dsh 会话都没有（节点全是 Codex、Claude Code）时，按文件夹算——没有会话的账，设备用量账照读。
+ * 用户：「好像开外置节点的时候不记录运行时间」——顶栏原来只拿会话来问，全是外置节点的项目一直是「—」。
+ */
+export async function 读取项目计量(rows, session, readEvents, table, providers, now, 根 = null) {
+  const members = session ? 项目操作会话(rows.map(row => ({ ...row, sessionId: row.id, parentSessionId: row.parentSession })), session) : []
   const records = new Array(members.length)
   let cursor = 0
   await Promise.all(Array.from({ length: Math.min(4, members.length) }, async () => {
@@ -93,7 +97,7 @@ export async function 读取项目计量(rows, session, readEvents, table, provi
       catch { records[i] = { row, events: null } }
     }
   }))
-  const root = rows.find(row => row.id === session)?.cwd
+  const root = session ? rows.find(row => row.id === session)?.cwd : 根
   const devices = { records: [], error: '' }
   try {
     for (const line of (await readFile(join(root, '系统文档/用量.jsonl'), 'utf8')).split('\n')) {

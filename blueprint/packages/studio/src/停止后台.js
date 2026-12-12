@@ -1,4 +1,4 @@
-import { 关掉留下的进程 } from '../../node/src/留下的进程.js'
+import { 关掉留下的进程 } from './借来的/留下的进程.js'
 
 /** 停当前节点的后台执行；委派出去的子代理仍由自己的停止按钮管理。 */
 export function 停止会话后台(ctx, sessionId) {

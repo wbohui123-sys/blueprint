@@ -1,42 +1,792 @@
-/* helm 与 dock 共用节点结构，颜色、宽度与角色字号区分身份。 */
-.bpc .ncompact:is(.nhelm,.ndock){--node-head:#eef1f3;--node-head-line:#d5dce2;--node-mark:#53616d;--node-meta:#68737e;--node-kind:#53616d;--node-title:#252e37;--node-divider:#c3cbd2;--node-control:#64707c;--node-hover:#e0e6eb;--node-hover-ink:#252e37;--node-focus:#171717;--node-edge:#59636d}
-/* 未启动（DESIGN_GUIDE 3.3）：整块纯灰，顶栏、角色条、字一起褪成无色相的灰。 */
-.bpc .ncompact.o-idle:is(.nhelm,.ndock){--node-head:var(--st-idle-paper);--node-head-line:#CFCFCF;--node-mark:#8A8A8A;--node-meta:#8A8A8A;--node-kind:#7A7A7A;--node-title:#6E6E6E;--node-divider:#C8C8C8;--node-control:#9A9A9A;--node-edge:var(--st-idle-rail)}
-.bpc .ncompact.nhelm{--node-head:#1b222a;--node-head-line:#38434e;--node-mark:#e1e7ed;--node-meta:#aab6c2;--node-kind:#e1e7ed;--node-title:#f5f7fa;--node-divider:#4a5663;--node-control:#b6c1cc;--node-hover:#303c48;--node-hover-ink:#fff;--node-focus:#dce6ef;--node-edge:#1b222a}
-.bpc .ncompact.ndock{--node-button-size:24px;--node-head-height:calc(2 * var(--node-button-size) + 4px);--node-head-top:1.5px;--node-head-bottom:1.5px}
-.bpc .ncompact:is(.nhelm,.ndock)>.node-role-edge{flex:none;height:4px;min-height:4px;background:var(--node-edge)}
-.bpc .ncompact:is(.nhelm,.ndock) .bhead{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;grid-template-rows:20px 20px;gap:0;height:var(--node-head-height,64px);min-height:var(--node-head-height,64px);padding:var(--node-head-top,12px) 0 var(--node-head-bottom,11px) 10px;background:var(--node-head);border-bottom:1px solid var(--node-head-line);box-shadow:none}
-.bpc .ncompact:is(.nhelm,.ndock) .node-role-mark{grid-column:1;grid-row:1 / 3;align-self:center;width:24px;height:24px;fill:none;stroke:var(--node-mark);stroke-width:1.1;stroke-linecap:square;stroke-linejoin:miter}
-.bpc .ncompact:is(.nhelm,.ndock) .node-role-register{opacity:.5}
-.bpc .ncompact:is(.nhelm,.ndock) .num{grid-column:2;grid-row:1;display:flex;align-items:center;gap:5px;min-width:0;margin:0 8px 0 0;color:var(--node-meta);font:9px/20px var(--font-mono);text-transform:none;white-space:nowrap;overflow:hidden}
-.bpc .ncompact:is(.nhelm,.ndock) .node-role-kind{color:var(--node-kind);font-size:18px;line-height:20px;letter-spacing:.02em;font-weight:600}
-.bpc .ncompact.ndock .node-role-kind{font-size:14px}
-.bpc .ncompact:is(.nhelm,.ndock) .node-role-number{min-width:0;overflow:hidden;text-overflow:ellipsis;border-left:1px solid var(--node-divider);padding-left:5px}
-.bpc .ncompact:is(.nhelm,.ndock) .bname{grid-column:2;grid-row:2;align-self:center;height:20px;margin:0 8px 0 0;color:var(--node-title);font:600 14px/20px var(--font-ui);letter-spacing:.02em;text-overflow:ellipsis}
-/* 右侧两格沿用 helm：整列共边，中间一条细线。 */
-.bpc .ncompact:is(.nhelm,.ndock) .node-actions{grid-column:3;grid-row:1 / 3;display:grid;grid-template-rows:repeat(2,minmax(0,1fr));align-self:stretch;width:32px;height:auto;margin:calc(0px - var(--node-head-top,12px)) 0 calc(0px - var(--node-head-bottom,11px));border-left:1px solid var(--node-head-line)}
-.bpc .ncompact:is(.nhelm,.ndock) .node-actions button{width:100%;min-width:0;max-width:none;height:100%;min-height:0;max-height:none;aspect-ratio:auto;border:0;color:var(--node-control)}
-.bpc .ncompact:is(.nhelm,.ndock) .node-actions button+button{border-top:1px solid var(--node-head-line)}
-.bpc .ncompact:is(.nhelm,.ndock) .node-actions .node-icon{width:14px;height:14px}
-.bpc .ncompact:is(.nhelm,.ndock) .node-actions button:hover{background:var(--node-hover);color:var(--node-hover-ink)}
-.bpc .ncompact:is(.nhelm,.ndock) .node-actions button:focus-visible{outline-color:var(--node-focus)}
-.bpc .ncompact:is(.nhelm,.ndock)>.band{height:64px;min-height:64px}
-.bpc .ncompact:is(.nhelm,.ndock) .txt{padding:6px 12px;gap:2px}
-.bpc .ncompact:is(.nhelm,.ndock) .r1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;height:auto;max-height:34px;font:500 12px/17px var(--font-ui)}
-.bpc .ncompact:is(.nhelm,.ndock) .r2{font-size:10px;line-height:14px}
-.bpc .ncompact:is(.nhelm,.ndock).sel{outline:none;border-color:var(--selection-line);box-shadow:none}
-.bpc .ncompact:is(.nhelm,.ndock).sel::after{content:"";position:absolute;inset:0;border:1px solid var(--selection-line);pointer-events:none;z-index:2}
-/* dock 沿用 run 的右侧两列：首排启停／重置，次排按需翻页；顶栏适应两排按钮。 */
-.bpc .ncompact.ndock .bhead{grid-template-columns:32px minmax(0,1fr) calc(2 * var(--node-button-size));grid-template-rows:repeat(2,var(--node-button-size))}
-.bpc .ndock.has-round-register .bpc-roundbar{padding:0;background:transparent}
-.bpc .ndock.has-round-register .bpc-roundbar button{color:var(--node-control)}
-.bpc .ndock.has-round-register .bpc-roundbar button:hover{background:var(--node-hover);color:var(--node-hover-ink)}
-.bpc .ndock.has-round-register .bpc-roundbar button:disabled{background:none;color:#b6c0c9}
-.bpc .ndock.has-round-register .bpc-roundbar button:focus-visible{outline-color:var(--node-focus)}
-.bpc .ndock.has-round-register .bpc-roundbar svg{stroke-width:1.5}
-.bpc .ncompact.ndock .node-controls{grid-column:3;grid-row:1 / 3;align-self:center;display:grid;grid-template-columns:calc(2 * var(--node-button-size));grid-template-rows:repeat(2,var(--node-button-size));gap:0;width:calc(2 * var(--node-button-size));height:calc(2 * var(--node-button-size))}
-.bpc .ncompact.ndock .node-controls :is(.node-actions,.bpc-roundbar){grid-area:auto;align-self:stretch;display:grid;grid-template-columns:repeat(2,var(--node-button-size));grid-template-rows:var(--node-button-size);width:calc(2 * var(--node-button-size));min-width:0;height:var(--node-button-size);margin:0;border:0}
-.bpc .ncompact.ndock .node-controls button{width:var(--node-button-size);min-width:var(--node-button-size);max-width:var(--node-button-size);height:var(--node-button-size);min-height:var(--node-button-size);max-height:var(--node-button-size);border:0;border-left:1px solid var(--node-head-line)}
-.bpc .ncompact.ndock .node-controls .node-actions button+button{border-top:0}
-.bpc .ncompact.ndock .node-controls .bpc-roundbar button{border-top:1px solid var(--node-head-line)}
-.bpc .ncompact.ndock .node-controls :is(.node-icon,svg){width:12px;height:12px}
+/* 左脊上段略越过右侧铭牌，下段沿用节点状态带。 */
+.bpc .ncompact.nblueprint{--root-head-height:54px;--root-spine-overlap:19px}
+.bpc .ncompact.nblueprint .node-root-spine{
+  position:absolute;z-index:2;top:0;left:0;display:grid;place-items:center;
+  width:var(--root-spine-width);height:calc(var(--root-head-height) + var(--root-spine-overlap));
+  background:var(--ink);color:var(--surface);pointer-events:none;
+  writing-mode:vertical-rl;font:500 10px/1 var(--font-mono);letter-spacing:.1em
+}
+.bpc .ncompact.nblueprint .node-root-spine::before,.bpc .ncompact.nblueprint .node-root-spine::after{
+  content:"";position:absolute;left:50%;width:7px;height:1px;transform:translateX(-50%);background:#777
+}
+.bpc .ncompact.nblueprint .node-root-spine::before{top:9px}
+.bpc .ncompact.nblueprint .node-root-spine::after{bottom:9px}
+.bpc .ncompact.nblueprint .bhead{
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:1fr 1fr;
+  height:var(--root-head-height);min-height:var(--root-head-height);
+  padding:0 0 0 calc(var(--root-spine-width) + 8px);border-bottom:1px solid var(--hairline);
+  background:var(--surface);color:var(--ink)
+}
+.bpc .ncompact.nblueprint .num{
+  grid-column:2;grid-row:2;align-self:start;min-width:0;margin:0 7px 0 0;
+  color:var(--ink-3);font:10px/16px var(--font-mono);font-style:normal
+}
+.bpc .ncompact.nblueprint .bname{
+  grid-column:1 / 3;grid-row:1;align-self:end;height:auto;color:var(--ink);
+  font:600 14px/20px var(--font-mono);text-overflow:ellipsis
+}
+.bpc .ncompact.nblueprint .node-profile{
+  display:inline-flex;align-items:center;justify-self:start;gap:8px;max-width:100%;
+  padding:0 4px 0 0;border:0;border-radius:0;background:none;text-align:left;cursor:pointer
+}
+.bpc .ncompact.nblueprint .node-profile small{color:var(--ink-2);font:10px/16px var(--font-ui)}
+.bpc .ncompact.nblueprint .node-profile:hover small{text-decoration:underline}
+.bpc .ncompact.nblueprint .node-profile:focus-visible{outline:1px solid var(--ink);outline-offset:1px}
+.bpc .ncompact.nblueprint .node-root-label{
+  grid-column:1;grid-row:2;align-self:start;margin-right:8px;color:var(--ink-2);
+  font:10px/16px var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.bpc .ncompact.nblueprint.o-idle{opacity:1}
+.bpc .ncompact.nblueprint>.band{height:112px;min-height:112px;background:var(--surface)}
+.bpc .ncompact.nblueprint>.bhead+.band{border-top:0}
+.bpc .ncompact.nblueprint>.band>.rail{width:var(--root-spine-width);flex-basis:var(--root-spine-width)}
+.bpc .ncompact.nblueprint>.bhead+.band>.rail{padding-top:var(--root-spine-overlap)}
+.bpc .ncompact:is(.o-ask,.o-stop){box-shadow:none}
+.bpc .ncompact.o-ask.live{animation:none}
+@media (prefers-reduced-motion:no-preference){
+  .bpc .ncompact>.s-ask>.rail{animation:bpc-root-ask 2.8s ease-in-out infinite}
+}
+@keyframes bpc-root-ask{50%{background-color:color-mix(in srgb,var(--st-ask-rail) 76%,var(--st-ask-paper))}}
+.bpc .ncompact.nblueprint .txt{padding:4px 8px;gap:2px}
+.bpc .ncompact.nblueprint .r1{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;
+  white-space:normal;height:auto;max-height:64px;color:var(--ink)
+}
+.bpc .ncompact.nblueprint .r2{color:var(--ink-2)}
+.bpc .ncompact.nblueprint .node-project-summary{
+  padding:9px 12px;gap:5px;justify-content:flex-start;align-items:stretch;border-left:0;
+}
+.bpc .node-project-health{display:flex;align-items:center;gap:6px;font:600 12px/16px var(--font-ui);color:var(--ink)}
+.bpc .node-project-health i{width:6px;height:6px;background:var(--st-idle-rail)}
+.bpc .node-project-health[data-health=run] i{background:var(--st-run-rail)}
+.bpc .node-project-health[data-health=done] i{background:var(--st-done-rail)}
+.bpc .node-project-health[data-health=ask] i{background:var(--st-ask-rail)}
+.bpc .node-project-health[data-health=wait] i{background:var(--st-wait-rail)}
+.bpc .node-project-health[data-health=stop] i,.bpc .node-project-health[data-health=dead] i{background:var(--st-stop-rail)}
+.bpc .node-project-summary-total{font:10px/14px var(--font-ui);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpc .node-project-summary button{border:0;background:transparent;color:var(--ink-2);cursor:pointer;font:10px/14px var(--font-ui);padding:0;text-align:left}
+.bpc .node-project-summary button:hover{color:var(--ink);background:var(--chip)}
+.bpc .node-project-summary button:focus-visible{outline:1px solid var(--selection-line);outline-offset:2px}
+.bpc .node-project-summary .node-project-attention{color:var(--st-ask-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpc .node-project-summary-states{display:flex;align-items:center;gap:6px;border-top:1px solid var(--hairline);padding-top:4px;overflow-x:auto;font:9px/14px var(--font-ui);color:var(--ink-3)}
+.bpc .node-project-summary-states>*{flex:none}
+.bpc .node-project-summary-states button{display:flex;align-items:center;gap:3px;font-size:9px}
+.bpc .node-project-summary-states i{width:3px;height:3px;background:var(--node-summary-color)}
+.bpc .node-project-summary-states b{font-family:var(--font-mono);font-weight:500}
+/* 旧版总座位：项目铭牌、全局状态与当前总 Dock。 */
+.bpc .ncompact.nblueprint.nseat{
+  --root-head-height:41px;
+  --seat-rule:light-dark(#a6b2a8,#627267);
+  --seat-hair:light-dark(#d6ddd6,#414d45);
+  --seat-bed:light-dark(#e8ede9,#303b34);
+  --seat-fill:light-dark(#eff2ef,#2c342e);
+  border:1px solid var(--seat-rule);
+}
+.bpc .ncompact.nblueprint.nseat .node-root-spine{
+  bottom:0;height:auto;display:flex;flex-direction:column;align-items:stretch;writing-mode:horizontal-tb;background:none
+}
+.bpc .ncompact.nblueprint.nseat .node-root-spine::before,.bpc .ncompact.nblueprint.nseat .node-root-spine::after{content:none}
+.bpc .nseat .node-root-spine>.seat-spine-name{
+  display:grid;place-items:center;flex:0 0 var(--seat-slot-height);background:light-dark(#222a25,#0e1310);
+  color:#f3f6f3;writing-mode:vertical-rl;font:11px/1 var(--font-mono);letter-spacing:.18em
+}
+.bpc .ncompact.nseat .node-root-spine>.rail{display:grid;place-items:center;flex:1;width:100%}
+.bpc .ncompact.nblueprint.nseat .bhead{
+  grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr;gap:6px;
+  padding:0 12px 0 calc(var(--root-spine-width) + 12px);border-bottom-color:var(--seat-hair)
+}
+.bpc .ncompact.nblueprint.nseat .bname{grid-area:1/1;align-self:center;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 17px/21px var(--font-mono)}
+.bpc .nseat .node-profile:hover{text-decoration:underline}
+.bpc .ncompact.nblueprint.nseat .node-root-label{grid-area:1/2;align-self:center;margin:0;font-size:11px}
+.bpc .ncompact.nblueprint.nseat>.band{height:58px;min-height:58px;padding-left:var(--root-spine-width)}
+.bpc .ncompact.nblueprint.nseat>.band>.rail{display:none}
+.bpc .ncompact.nblueprint.nseat .node-project-summary{padding:8px 12px 9px;gap:6px}
+.bpc .nseat .node-project-health{gap:7px;font:600 13px/19px var(--font-ui)}
+.bpc .node-project-work{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
+.bpc .node-project-work button{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:0 5px;border-right:1px solid var(--hairline);white-space:nowrap}
+.bpc .node-project-work button:last-child{border-right:0}
+.bpc .node-project-work button:disabled{cursor:default}
+.bpc .node-project-work button:disabled:hover{background:none;color:var(--ink-2)}
+.bpc .nseat .node-project-work{padding:0;gap:5px}
+.bpc .nseat .node-project-work button{padding:0 5px 0 0;border:0;border-right:1px solid var(--seat-hair);font-size:11px;line-height:16px}
+.bpc .nseat .node-project-work button:last-child{padding:0;border:0}
+.bpc .nseat .node-project-work b{font:600 15px/15px var(--font-mono)}
+.bpc .node-seat-health{position:relative;align-self:start}
+.bpc .node-seat-health>summary{list-style:none;cursor:pointer}
+.bpc .node-seat-health>summary::-webkit-details-marker{display:none}
+.bpc .node-seat-health>summary:is(:hover,:focus-visible){text-decoration:underline}
+.bpc .node-seat-health .node-project-summary-states{
+  position:absolute;z-index:4;top:calc(100% + 4px);left:0;display:grid;min-width:110px;gap:2px;
+  padding:6px 8px;border:1px solid var(--seat-rule);background:var(--surface);box-shadow:0 3px 9px #18221c1a
+}
+.bpc .node-seat-health [data-locate-state]{padding:1px 2px}
+.bpc .node-seat-health [data-locate-state] b{margin-left:auto}
+.bpc .node-seat-extension{
+  position:relative;flex:none;height:var(--seat-slot-height);margin:auto 0 0 var(--root-spine-width);
+  border-top:1px solid var(--seat-rule);background:var(--seat-bed)
+}
+.bpc .node-seat-well{position:absolute;inset:10px 11px;background:var(--seat-fill);border:1px solid var(--seat-rule);box-shadow:inset 0 2px 3px #222a251f}
+.bpc .node-seat-index{
+  position:absolute;top:calc(26px + var(--seat-dock-height) / 2);left:23px;transform:translateY(-50%);
+  display:grid;justify-items:start;gap:3px;padding:5px 0;border:0;background:none;
+  color:var(--ink-2);text-align:left;font:11px/14px var(--font-ui)
+}
+.bpc .node-seat-index b{color:var(--ink);font:600 12px/14px var(--font-mono)}
+.bpc .node-seat-index i{color:var(--ink-2);font-style:normal}
+.bpc .node-seat-index[data-seat-toggle]{cursor:pointer}
+.bpc .node-seat-index[data-seat-toggle]:is(:hover,[aria-expanded=true]) b{color:var(--st-run-ink)}
+.bpc .node-seat-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink-3);font:11px var(--font-ui)}
+.bpc .node-seat-track{position:absolute;width:200px;pointer-events:none}
+.bpc .node-seat-peek{position:absolute;top:calc(var(--seat-dock-height) + 4px);left:6px;right:6px;height:6px;background:var(--seat-bed);border:1px solid var(--seat-rule)}
+.bpc .node-seat-peek.is-above{top:-10px}
+.bpc .node-seat-choices{position:absolute;top:calc(var(--seat-dock-height) + 8px);left:0;right:0;display:grid;grid-auto-rows:38px;gap:8px;max-height:176px;overflow:auto;pointer-events:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.bpc .node-seat-choices button{
+  display:grid;grid-template-columns:23px minmax(0,1fr) 6px;gap:5px;align-items:center;min-width:0;
+  margin:0;padding:0 7px;border:1px solid var(--seat-rule);border-left:3px solid var(--seat-signal);
+  background:var(--surface);color:var(--ink);text-align:left;cursor:pointer
+}
+.bpc .node-seat-choices button:hover{background:var(--seat-fill)}
+.bpc .node-seat-choices button:focus-visible{outline:1px solid var(--selection-line);outline-offset:-2px}
+.bpc .node-seat-choices .rail{width:5px;height:5px}
+.bpc .node-seat-number{color:var(--ink-2);font:10px/14px var(--font-mono)}
+.bpc .node-seat-choices :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 11px/14px var(--font-ui)}
+.bpc .node-seat-choices small{color:var(--ink-2);font-size:10px}
+/* 连线压在砖后面（11-09 用户：「所有实线的显示层级位置在节点后面」）：wires 不另起层，按文档顺序垫在砖下。 */
+/* Producer 小头（11-10 起，11-13 晚改名）：墨线外框；黑脊通到底，命令栏左边那一格接着往下；名字一行 28，状态一行 30，
+   节点分布收进点开的小窗。说话等你回答时，状态那一小格呼吸（原来在左脊下段）。 */
+.bpc .ncompact.nblueprint.nhead{--root-head-height:28px;--seat-rule:var(--line-strong);border:1px solid var(--ink)}
+.bpc .nhead .node-seat-health{align-self:center}
+.bpc .ncompact.nblueprint.nhead .node-root-spine{bottom:0;height:auto;letter-spacing:.16em}
+.bpc .ncompact.nblueprint.nhead .node-root-spine::before,.bpc .ncompact.nblueprint.nhead .node-root-spine::after{content:none}
+.bpc .ncompact.nblueprint.nhead .bhead{grid-template-rows:1fr;padding:0 10px 0 calc(var(--root-spine-width) + 10px)}
+.bpc .ncompact.nblueprint.nhead .bname{grid-column:1;grid-row:1;align-self:center}
+.bpc .nhead .node-root-chat{
+  grid-column:2;grid-row:1;padding:2px 0 2px 4px;border:0;background:none;color:var(--ink-2);
+  white-space:nowrap;font:11px/16px var(--font-ui);cursor:pointer
+}
+.bpc .nhead .node-root-chat:hover{text-decoration:underline}
+.bpc .nhead .node-root-chat:focus-visible{outline:1px solid var(--selection-line)}
+.bpc .ncompact.nblueprint.nhead>.band{height:60px;min-height:60px;padding-left:var(--root-spine-width);overflow:visible}
+.bpc .ncompact.nblueprint.nhead>.band>.rail{display:none}
+.bpc .ncompact.nblueprint.nhead .node-project-summary{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;padding:0;overflow:visible}
+/* 职责条下方是全局状况和等你回答的数。 */
+.bpc .nhead .node-head-duty{display:flex;align-items:center;height:28px;padding:0 10px;border-bottom:1px solid var(--hairline);color:var(--ink-2);font:11px/14px var(--font-ui);white-space:nowrap;overflow:hidden}
+.bpc .nhead .node-head-status{display:flex;align-items:center;justify-content:space-between;gap:8px;height:31px;padding:0 10px}
+.bpc .nhead .node-head-running{flex:none;color:var(--ink-2);font:11px/16px var(--font-ui)}
+.bpc .nhead .node-head-running b{color:var(--ink);font:600 12px/16px var(--font-mono)}
+.bpc .nhead .node-project-health{font:600 12px/16px var(--font-ui)}
+.bpc .nhead .node-seat-health>summary::after{content:"";width:5px;height:5px;margin:-3px 0 0 2px;border:solid var(--ink-3);border-width:0 1px 1px 0;transform:rotate(45deg)}
+.bpc .nhead .node-seat-health[open]>summary::after{margin-top:3px;transform:rotate(225deg)}
+.bpc .nhead .node-project-attention{flex:none;padding:0;border:0;background:none;color:var(--st-ask-ink);font:600 11px/16px var(--font-ui);cursor:pointer}
+.bpc .nhead .node-project-attention:hover{text-decoration:underline}
+@media (prefers-reduced-motion:no-preference){
+  .bpc .nhead .node-project-health[data-health=ask] i{animation:bpc-head-ask 2.8s ease-in-out infinite}
+}
+@keyframes bpc-head-ask{50%{background-color:color-mix(in srgb,var(--st-ask-rail) 40%,var(--st-ask-paper))}}
+/* sub 条：挂在卡下面，从状态条右边起、比卡短一截，一条 20px；左边一小格是它自己的状态色。 */
+.bpc .nbrick>.nsubs{position:absolute;top:calc(100% + 1px);left:24px;right:-1px;display:flex;flex-direction:column}
+.bpc .nbrick .nsubs>.band.nsub{
+  height:20px;min-height:20px;display:flex;align-items:center;gap:6px;padding:0 6px 0 0;
+  border:1px solid var(--line-strong);border-top:0;background:var(--surface);color:var(--ink-2);font:10px/1 var(--font-mono)
+}
+.bpc .nbrick .nsubs>.band.nsub>i{flex:none;align-self:stretch;width:4px;background:var(--sub-signal)}
+.bpc .nbrick .nsubs>.band.nsub>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bpc .nbrick .nsubs>.band.nsub>b{flex:none;font:600 9px/1 var(--font-mono);color:var(--ink)}
+.bpc .nbrick .nsubs>.band.nsub:hover{color:var(--ink);background:var(--frame)}
+.bpc .nbrick .nsubs>.band.nsub.s-idle{border-style:dashed}
+.bpc .bpc-ghosts{z-index:3}
+.bpc .bpc-switch-copy{position:absolute!important;min-height:0!important;pointer-events:none!important;overflow:hidden!important;box-sizing:border-box}
+.bpc .ncompact:not(.nblueprint)>.bhead{background:var(--surface)}
+.bpc .ncompact:not(.nblueprint)>.s-ask{background:color-mix(in srgb,var(--st-ask-paper) 56%,var(--surface))}
+.bpc .ncompact:not(.nblueprint)>.s-stop{background:color-mix(in srgb,var(--st-stop-paper) 56%,var(--surface))}
+.bpc .ncompact:not(.nblueprint)>.s-done{background:color-mix(in srgb,var(--st-done-paper) 70%,var(--surface))}
+.bpc .ncompact:not(.nblueprint) .bname,.bpc .ncompact:not(.nblueprint) .r1{text-overflow:ellipsis}
+/* Dock：17px 身份层、24px 名称层、45px 单带正文。编号和阶段在上，名称和操作在下。 */
+.bpc .ncompact.ndock{
+  --dock-meta-paper:#eef1f3;
+  --dock-meta-ink:#53616d;
+}
+.bpc .ncompact.ndock.o-idle{
+  --dock-meta-paper:var(--st-idle-paper);
+  --dock-meta-ink:var(--ink-3);
+}
+.bpc .ncompact.ndock>.bhead{
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:17px minmax(0,1fr);
+  height:41px;min-height:41px;padding:0 0 0 8px;
+  background:linear-gradient(var(--dock-meta-paper) 17px,var(--surface) 17px);
+}
+.bpc .ncompact.ndock .num{
+  grid-column:1;grid-row:1;display:flex;align-items:center;gap:6px;
+  min-width:0;margin-right:6px;color:var(--dock-meta-ink);
+  font:600 10px/12px var(--font-mono);white-space:nowrap;
+}
+.bpc .ncompact.ndock .node-role-number{
+  min-width:0;padding-left:6px;border-left:1px solid var(--hairline);
+  overflow:hidden;text-overflow:ellipsis;
+}
+.bpc .ncompact.ndock .node-stage{
+  grid-column:2;grid-row:1;justify-self:end;max-width:88px;margin-right:7px;
+  color:var(--dock-meta-ink);font:600 9px/12px var(--font-mono);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+/* 组织图上的卡（11-14）：Producer 以外六种同一种卡，顶上一层写种类和编号，第二层名字和启停。 */
+.bpc .ncompact.ndock.ntree{--dock-meta-paper:var(--sys-head)}
+.bpc .ncompact.ndock.ntree .num{align-self:stretch;color:var(--ink)}
+.bpc .ncompact.ndock.ntree .node-role-number{padding-left:0;border-left:0}
+.bpc .ncompact.ndock.ntree .node-for{max-width:96px;color:var(--ink-2);font:500 10px/12px var(--font-ui);text-transform:none}
+.bpc .ncompact.ndock .bname{
+  grid-column:1;grid-row:2;height:16px;font:600 13px/16px var(--font-ui);
+}
+.bpc .ncompact.ndock .node-actions{
+  grid-column:2;grid-row:2;justify-self:end;align-items:stretch;
+}
+.bpc .ncompact.ndock .node-actions button{
+  width:21px;min-width:21px;max-width:21px;height:auto;min-height:0;max-height:none;aspect-ratio:auto;
+  color:var(--dock-meta-ink);
+}
+.bpc .ncompact.ndock>.band{height:45px;min-height:0;flex-shrink:1}
+.bpc .bpc-board .ncompact.ndock>.band{height:64px;min-height:64px}
+.bpc .ncompact.ndock .r1:only-child{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  height:auto;max-height:32px;white-space:normal;
+}
+.bpc .ncompact.ndock.sel{outline:none;border-color:var(--selection-line);box-shadow:none}
+.bpc .ncompact.ndock.sel::after{content:"";position:absolute;inset:0;border:1px solid var(--selection-line);pointer-events:none;z-index:2}
+
+/* 图纸上用结构识别节点，左脊表达状态。 */
+.bpc .bpc-stage>.ncompact.nhead:not(.sel){border-color:var(--line-strong)}
+.bpc .bpc-stage>.ncompact.nblueprint.nhead .node-root-spine{
+  align-items:start;padding-top:9px;background:var(--sys-fill);color:var(--sys-ink);
+  writing-mode:horizontal-tb;letter-spacing:.05em
+}
+.bpc .bpc-stage>.ncompact.nblueprint.nhead>.bhead{border-bottom:0}
+.bpc .bpc-stage>.ncompact.ntree:not(.sel,.o-dead,.o-gone){
+  border-width:1px;border-color:var(--line-strong);box-shadow:none
+}
+.bpc .bpc-stage>.ncompact.ntree.pairhi:not(.sel){outline:none;border-color:var(--ink-3)}
+/* 选中（11-26 用户：「选中节点的效果太轻了，不仔细找不发确定我选择了那个节点」）：墨框外再套一圈 2px 墨线、轻轻浮起来，一眼找得到。 */
+.bpc .bpc-stage>.ncompact.ntree.sel{border-width:1px;border-color:var(--selection-line);outline:2px solid var(--selection-line);outline-offset:2px;box-shadow:0 6px 16px #0000001f;z-index:3}
+.bpc .bpc-stage>.ncompact.ntree.sel::after{content:none}
+.bpc .bpc-stage>.ncompact.ntree .node-actions button{border-left-color:transparent}
+.bpc .bpc-stage>.ncompact .node-actions .node-toggle{
+  width:auto;min-width:32px;max-width:none;padding:0 5px;font:500 10px/1 var(--font-ui)
+}
+.bpc .bpc-stage>.ncompact.ntree>.bhead+.band{border-top:0}
+.bpc .bpc-stage>.ncompact.ntree>.band:not(.s-dead,.s-gone){background:var(--surface)}
+.bpc .bpc-stage>.ncompact.ntree>.band:not(.s-dead,.s-gone) .r1{
+  color:var(--ink-2);font:400 11px/16px var(--font-ui);text-overflow:ellipsis
+}
+.bpc .bpc-stage>.ncompact.ntree .node-role-kind{
+  margin-left:0;padding:0;background:transparent;color:var(--ink-2);font-weight:500;text-transform:uppercase
+}
+/* 「专家 · 大师名」可能很长：截成一行，留出右边的钮（全名在悬停里）。 */
+.bpc .bpc-stage>.ncompact.ntree .node-role-kind{display:inline-block;max-width:96px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:bottom}
+/* 队员卡（11-27）写「… team」（CLAUDE CODE TEAM 最长）：它卡顶只有开始／暂停、删除两枚钮，让种类字多占一些，team 不被截掉。 */
+.bpc .bpc-stage>.ncompact.ntree.is-teammate .node-role-kind{max-width:150px}
+.bpc .bpc-stage>.ncompact.ntree>.bhead>.bname{text-overflow:ellipsis}
+.bpc .bpc-stage .ncompact .node-status-mark{
+  width:16px;height:16px;flex:0 0 16px;border:0;font-size:11px;animation:none
+}
+.bpc .bpc-stage>.ncompact.ntree{
+  --status-spine-width:20px;
+  --status-head-height:41px
+}
+.bpc .bpc-stage>.ncompact.ntree>.bhead{
+  padding-left:calc(var(--status-spine-width) + 8px)
+}
+.bpc .bpc-stage>.ncompact>.band>.node-status-mark{
+  width:var(--status-spine-width);height:auto;flex-basis:var(--status-spine-width);overflow:visible
+}
+.bpc .bpc-stage>.ncompact>.bhead+.band>.node-status-mark::before{
+  content:"";position:absolute;inset:calc(-1 * var(--status-head-height)) 0 100%;background:inherit;pointer-events:none
+}
+.bpc .bpc-stage>.ncompact>.bhead+.band>.node-status-mark>i{
+  transform:translateY(calc(var(--status-head-height) / -2))
+}
+.bpc .bpc-stage>.ncompact>.band:has(+.bfoot,+.nsubs+.bfoot)>.node-status-mark::after{
+  content:"";position:absolute;inset:100% 0 auto;height:20px;background:inherit;pointer-events:none
+}
+.bpc .bpc-stage>.ncompact:has(.band>.node-status-mark)>.bfoot{padding-left:calc(var(--status-spine-width) + 8px)}
+.bpc .bpc-stage .s-wait .node-status-mark{background:var(--sys-border);color:var(--ink)}
+.bpc .bpc-stage .s-idle .node-status-mark{background:var(--frame);color:var(--ink-2)}
+.bpc .node-status-mark .ld-wave{width:3px;gap:1px}
+.bpc .node-status-mark .ld-wave b{width:3px;height:3px}
+.bpc .node-tree-detail{display:flex;align-self:stretch;align-items:center;gap:6px;min-width:0}
+.bpc .node-tree-detail>.r2{min-width:0}
+.bpc .node-tree-status{flex:none;margin-left:auto;color:var(--ink-2);white-space:nowrap;font:10px/15px var(--font-ui)}
+/* 简介写满两行（11-26，上限 25 字）：第一行通栏，第二行让出右下角给状态字（一个零宽的浮动占住第一行，状态字浮在它下面）。 */
+.bpc .bpc-stage>.ncompact.ntree .r1.r1-two{display:block;flex:none;align-self:stretch;width:100%;height:auto;white-space:normal;overflow:hidden;text-overflow:clip;overflow-wrap:anywhere;line-height:16px;max-height:32px}
+.bpc .bpc-stage>.ncompact.ntree .r1-two>.r1-gap{float:right;width:0;height:16px}
+.bpc .bpc-stage>.ncompact.ntree .r1-two>.node-tree-status{float:right;clear:right;margin-left:8px;line-height:16px}
+.bpc .s-ask .node-tree-status{color:var(--st-ask-ink);font-weight:600}
+.bpc .s-stop .node-tree-status{color:var(--st-stop-ink)}
+.bpc .s-dead .node-tree-status{color:var(--st-dead-ink)}
+
+/* 驾驶舱（11-13）：卡上一排插件小标志（实心＝关卡，浅灰＝从上面带下来的，虚线＝专家），等你点开始，和打开「插槽」的＋。 */
+.nbrick .nplugins{display:flex;align-items:center;gap:3px;height:22px;padding:0 6px 0 8px;border-top:1px solid #e6e6e6;background:#fff;overflow:hidden;cursor:pointer}
+.nbrick .nplug{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #171717;font:600 9.5px/1 system-ui,-apple-system,sans-serif;color:#171717;background:#fff;flex:none}
+.nbrick .nplug.gate{background:#171717;color:#fff}
+.nbrick .nplug.inherited{border-color:#bdbdbd;color:#8a8a8a}
+.nbrick .nplug.gate.inherited{background:#8a8a8a;border-color:#8a8a8a;color:#fff}
+.nbrick .nplug.expert{border-style:dashed}
+.nbrick .nplug-open{margin-left:auto;width:18px;height:16px;border:1px solid #bdbdbd;background:#fff;color:#626262;font:600 11px/1 system-ui,-apple-system,sans-serif;cursor:pointer;padding:0;border-radius:0;flex:none}
+/* 图纸的两个区（11-13 夜，图景二"分成上下两个区"）：框是 wires 里的细棱线矩形，区名小字在框的左上角。
+   点中一块 Designer 或一个 run，跨区那几根虚线连着的砖墨线外框亮起来（.relhi，选中的那块照旧是选中框）。 */
+/* 11-14 晚用户：「存在感太低了，我要他强一点」：框线用三档墨色（比卡的棱线深、比三个顶的墨线浅），区名英文（DESIGN／EXECUTION）、二档墨色加粗。 */
+/* 11-15 用户嫌黑线粗糙，挑了"浅线整圈，区名嵌在线上"：框线回到卡片棱线那档浅灰，区名坐在上边线上（切口在 mirror-render.js）。 */
+.bpc .bpc-wires .bpc-zone{stroke:var(--line-strong)}
+.bpc .bpc-wires .bpc-zone-name{font:600 10px/1 var(--font-mono, ui-monospace, monospace);fill:var(--ink-2);letter-spacing:.1em}
+.bpc .bpc-stage>.ncompact.ntree.relhi:not(.sel){border-color:var(--ink)}
+/* 加号（自由蓝图 11-22）：空图中间一个大的；根那一排最右边旁边一个小方加号；卡顶工具里一个 ➕。点了右边弹出加节点面板。 */
+.bpc .bpc-stage>.bpc-add{position:absolute;z-index:3;width:18px;height:18px;margin:0;padding:0;display:grid;place-items:center;border:1px solid var(--line-strong,#cfcfcf);border-radius:0;background:var(--surface,#fff);color:var(--ink-2,#626262);font:500 13px/1 var(--font-mono,ui-monospace,monospace);cursor:pointer}
+/* 卡外的钮、方案条、收件箱都照卡的位置摆：卡换位置时和卡用同一条过渡（同长、同曲线、同一帧起步），贴着卡走，不先跳到新位置（11-28 用户：「这些按钮应该死死绑定对应的节点」）。 */
+.bpc .bpc-stage>:is(.bpc-add,.bpc-plan-bar,.bpc-inbox-dock){transition:left .54s cubic-bezier(.22,1,.36,1),top .54s cubic-bezier(.22,1,.36,1),opacity .1s ease-out}
+/* 拖完松手，卡外的钮在新位置快速淡入（12-02 用户：「淡入淡出有，速度快一点就行」）。 */
+.bpc .bpc-stage>.bpc-add:hover{border-color:var(--ink,#171717);color:var(--ink,#171717)}
+.bpc .bpc-stage>.bpc-add:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:2px}
+.bpc .bpc-stage>.bpc-add.is-open{border-color:var(--ink,#171717);background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc .bpc-stage>.bpc-add.bpc-fold{min-width:18px;width:auto;padding:0 3px;box-sizing:border-box}
+.bpc .bpc-stage>.bpc-add.bpc-fold.is-folded{border-color:var(--ink,#171717);background:var(--ink,#171717);color:var(--surface,#fff);font-size:10px}
+.bpc-empty-add{position:absolute;z-index:4;top:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:10px;margin:0;padding:0;border:0;background:none;color:var(--ink-2,#626262);cursor:pointer}
+.bpc-empty-add>span{display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--line-strong,#cfcfcf);background:var(--surface,#fff);color:var(--ink,#171717);font:300 26px/1 var(--font-mono,ui-monospace,monospace)}
+.bpc-empty-add>small{display:grid;justify-items:center;gap:2px;font:12px/16px var(--font-ui,system-ui)}
+.bpc-empty-add>small>b{font-weight:500;color:var(--ink,#171717)}
+.bpc-empty-add>small>i{font-style:normal;color:var(--ink-3,#8a8a8a)}
+.bpc-empty-add:hover>span,.bpc-empty-add[aria-expanded=true]>span{border-color:var(--ink,#171717)}
+.bpc-empty-add[aria-expanded=true]>span{background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc-empty-add:focus-visible{outline:none}.bpc-empty-add:focus-visible>span{outline:1px solid var(--ink,#171717);outline-offset:2px}
+/* 拖动（拖节点.js，自由蓝图 11-22）：拿起来的那张和它后面的跟着手走、离纸；落到一张卡上，那张描一圈墨线；落到一排两张卡之间，缝里亮一道竖条。 */
+.bpc .bpc-stage>.bpc-lift,.bpc .bpc-stage>.bpc-shift{z-index:6;transition:none !important;will-change:transform}
+.bpc .bpc-stage>.nbrick.bpc-lift{cursor:grabbing;outline:1px solid var(--ink,#171717);box-shadow:0 2px 6px rgba(24,32,44,.08),0 14px 36px rgba(24,32,44,.16)}
+.bpc .bpc-stage>.nbrick.bpc-shift{opacity:.85}
+.bpc .bpc-stage>.bpc-settle{z-index:5;transition:transform .28s cubic-bezier(.22,1,.36,1),box-shadow .28s ease-out !important}
+.bpc .bpc-stage>.nbrick.bpc-drop-target{outline:2px solid var(--ink,#171717);outline-offset:3px}
+/* 虚座位（11-24）：松手以后它会坐在哪，一张同样大的虚线卡；落点变了滑过去。插进一排时后面的卡让开。 */
+.bpc .bpc-stage>.bpc-drop-seat{position:absolute;z-index:4;box-sizing:border-box;border:1.5px dashed color-mix(in srgb,var(--ink,#171717) 45%,transparent);background:color-mix(in srgb,var(--ink,#171717) 4%,transparent);pointer-events:none;opacity:0;transform:scale(.97);transition:left .18s cubic-bezier(.22,1,.36,1),top .18s cubic-bezier(.22,1,.36,1),opacity .14s ease-out,transform .14s ease-out}
+.bpc .bpc-stage>.bpc-drop-seat.is-on{opacity:1;transform:none}
+.bpc .bpc-stage:is(.bpc-dragging,.bpc-drag-settle)>.bpc-add{opacity:0;pointer-events:none;transition:opacity .12s}
+.bpc .bpc-stage>.nbrick.bpc-make-room{transition:transform .2s cubic-bezier(.22,1,.36,1) !important}
+@media (prefers-reduced-motion:reduce){.bpc .bpc-stage>.bpc-settle,.bpc .bpc-stage>.bpc-drop-seat,.bpc .bpc-stage>.nbrick.bpc-make-room{transition:none !important}}
+/* 卡上的钮（11-14 晚；11-22 自由蓝图）：顶层右边 ➕、扳手（插槽）、删除，名字那层开始／暂停。各是一个直角小方框。 */
+.bpc .bpc-stage>.ncompact.ntree .node-for{margin-left:4px;color:var(--ink-2);font:500 10px/12px var(--font-ui);text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpc .bpc-stage>.ncompact.ntree .node-tools{grid-column:2;grid-row:1;justify-self:end;align-self:center;display:flex;gap:3px;margin-right:6px}
+.bpc .bpc-stage>.ncompact.ntree .node-actions{align-self:center;align-items:center;gap:3px;margin-right:6px}
+.bpc .bpc-stage>.ncompact.ntree :is(.node-tools,.node-actions) button,
+.bpc .bpc-stage>.ncompact.ntree .node-actions .node-toggle{
+  display:grid;place-items:center;flex:none;width:20px;min-width:20px;max-width:20px;height:20px;min-height:0;max-height:none;aspect-ratio:auto;
+  margin:0;padding:0;border:1px solid var(--line-strong);border-radius:0;background:var(--surface);color:var(--ink-2);cursor:pointer
+}
+.bpc .bpc-stage>.ncompact.ntree .node-tools button{height:15px}
+.bpc .bpc-stage>.ncompact.ntree :is(.node-tools,.node-actions) .node-icon{width:11px;height:11px}
+.bpc .bpc-stage>.ncompact.ntree .node-tools .node-icon{width:10px;height:10px}
+.bpc .bpc-stage>.ncompact.ntree :is(.node-tools,.node-actions) button:hover:not(:disabled){border-color:var(--ink);color:var(--ink);background:var(--surface)}
+.bpc .bpc-stage>.ncompact.ntree :is(.node-tools,.node-actions) button:focus-visible{outline:1px solid var(--ink);outline-offset:1px}
+.bpc .bpc-stage>.ncompact.ntree :is(.node-tools,.node-actions) button:disabled{opacity:.35;cursor:default}
+
+/* 皮肤共用图纸的节点状态色。 */
+.bpc .bpc-stage>.ntree.o-run,.bpc .bpc-stage>.ntree>.band.s-run{--character-state-color:var(--st-run-rail)}
+.bpc .bpc-stage>.ntree.o-wait,.bpc .bpc-stage>.ntree>.band.s-wait{--character-state-color:var(--st-wait-rail)}
+.bpc .bpc-stage>.ntree.o-ask,.bpc .bpc-stage>.ntree>.band.s-ask{--character-state-color:var(--st-ask-rail)}
+.bpc .bpc-stage>.ntree.o-stop,.bpc .bpc-stage>.ntree>.band.s-stop{--character-state-color:var(--st-stop-rail)}
+.bpc .bpc-stage>.ntree.o-done,.bpc .bpc-stage>.ntree>.band.s-done{--character-state-color:var(--st-done-rail)}
+.bpc .bpc-stage>.ntree.o-idle,.bpc .bpc-stage>.ntree>.band.s-idle{--character-state-color:var(--st-idle-rail)}
+/* 分工方案（段二）：方案里的节点画成灰的——虚线框、浅灰底、字淡一档；下面一条写谁提的、几个，和「＋ 新增节点」「不要」「确认」。 */
+.bpc .bpc-stage>.ncompact.ntree.is-gray{border-style:dashed;border-color:var(--ink-3,#8a8a8a);background:var(--frame,#f3f3f3)}
+.bpc .bpc-stage>.ncompact.ntree.is-gray>.bhead,.bpc .bpc-stage>.ncompact.ntree.is-gray>.band:not(.s-dead,.s-gone){background:transparent}
+.bpc .bpc-stage>.ncompact.ntree.is-gray :is(.bname,.r1,.node-role-kind,.node-role-number){color:var(--ink-2,#626262)}
+.bpc .bpc-stage>.ncompact.ntree.is-gray .node-tree-status{color:var(--ink-3,#8a8a8a)}
+/* 方案里要改的已有节点（11-25）：和灰卡同一种虚线框，卡上写的是改完的样子；确认了照常、取消了恢复。 */
+.bpc .bpc-stage>.ncompact.ntree.is-pending-edit{border-style:dashed;border-color:var(--ink-3,#8a8a8a)}
+/* 方案里要删的那片（11-26）：黑色虚线框，名字划掉，正文淡下去，状态字写「确认后删除」；最上面那张卡顶一个「不删了」。和待改（灰虚线、字照常）分得开。 */
+.bpc .bpc-stage>.ncompact.ntree.is-pending-delete{border-style:dashed;border-color:var(--ink,#171717)}
+.bpc .bpc-stage>.ncompact.ntree.is-pending-delete .bname{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--ink-2,#626262)}
+.bpc .bpc-stage>.ncompact.ntree.is-pending-delete :is(.r1,.node-role-kind,.node-role-number){opacity:.55}
+.bpc .bpc-stage>.ncompact.ntree.is-pending-delete .node-tree-status{opacity:1;color:var(--ink,#171717);font-weight:600}
+.bpc .bpc-stage>.ncompact.ntree .node-tools button.node-undo-delete{width:auto;min-width:0;max-width:none;padding:0 6px;border-color:var(--ink);color:var(--ink);font:500 10px/1 var(--font-ui)}
+.bpc .bpc-stage>.ncompact.ntree .node-tools button.node-undo-delete:hover{background:var(--ink);color:var(--surface)}
+.bpc .bpc-stage>.bpc-plan-bar{position:absolute;z-index:4;display:flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border:1px solid var(--ink,#171717);background:var(--surface,#fff);color:var(--ink,#171717);font:12px/1 var(--font-ui,system-ui);white-space:nowrap}
+.bpc .bpc-stage>.bpc-plan-bar .bpc-plan-what{margin-right:6px;color:var(--ink-2,#626262)}
+.bpc .bpc-stage>.bpc-plan-bar button{height:20px;margin:0;padding:0 8px;border:1px solid var(--line-strong,#cfcfcf);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:500 11px/1 var(--font-ui,system-ui);cursor:pointer}
+.bpc .bpc-stage>.bpc-plan-bar button:hover{border-color:var(--ink,#171717)}
+.bpc .bpc-stage>.bpc-plan-bar button.is-primary{border-color:var(--ink,#171717);background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc .bpc-stage>.bpc-plan-bar button:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:1px}
+/* 收件箱（段二 2.6）：工具条正下方一块，不跟图纸走；三格答、定、看，格头一个小方块写类，后面名字和个数，能收起。
+   每条两行：谁、等了多久；它原话的开头（一行截断，全文在悬停里）。答、定点开就地回一句。样子照 11-18 收件箱样稿甲，只靠明度分三类。 */
+.bpc-inbox{margin-top:6px;width:min(340px,100cqw);max-height:min(46vh,420px);overflow:auto;border:1px solid var(--bpc-overlay-line,#d7dddb);background:var(--surface,#fff);box-shadow:0 1px 3px rgba(31,45,40,.06),0 4px 12px rgba(31,45,40,.06);pointer-events:auto;font:12px/1.45 var(--font-ui,system-ui)}
+/* 11-27 用户挑样稿甲：表头写件数，颜色照节点状态（有待回答＝橙黄 ask，只有待确认＝浅黄 wait 的纸色）；行左一个小方块分两类，编号单列。 */
+.bpc-inbox-head{display:flex;align-items:center;justify-content:space-between;gap:8px;height:24px;padding:0 10px;background:var(--st-ask-rail,#F2601C);color:#fff;font:500 11px/1 var(--font-mono,ui-monospace,monospace);letter-spacing:.04em;white-space:nowrap}
+.bpc-inbox[data-level=确认] .bpc-inbox-head{background:var(--st-wait-paper,#FFF7E2);color:var(--st-wait-ink,#3A2600);border-bottom:1px solid var(--st-wait-line,#EFC24E)}
+.bpc-inbox-head b{font-weight:600}
+.bpc-inbox-head span{overflow:hidden;text-overflow:ellipsis}
+.bpc-inbox-head i{font-style:normal}
+.bpc-inbox-pick{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:7px 10px;border:0;background:transparent;color:var(--ink,#171717);text-align:left;cursor:pointer}
+.bpc-inbox-pick+.bpc-inbox-pick{border-top:1px solid var(--hairline,#eeeeee)}
+.bpc-inbox-pick:hover{background:var(--chip,#f5f5f5)}
+.bpc-inbox-pick:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:-2px}
+.bpc-inbox-mark{flex:none;width:8px;height:8px;box-sizing:border-box;background:var(--st-ask-rail,#F2601C)}
+.bpc-inbox-pick[data-wait=确认] .bpc-inbox-mark{background:var(--st-wait-paper,#FFF7E2);border:1px solid var(--st-wait-line,#EFC24E)}
+.bpc-inbox-pick code{flex:none;min-width:30px;color:var(--ink-2,#626262);font:11px/1 var(--font-mono,ui-monospace,monospace)}
+.bpc-inbox-pick b{flex:1;min-width:0;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bpc-inbox-pick>span{flex:none;color:var(--ink-3,#9a9a9a);font-size:12px}
+.bpc-inbox-pick:hover>span{color:var(--ink,#171717)}
+/* 工具条上横排／竖排那个钮（11-22 晚）：和工具条上别的钮一样的平底小按钮。 */
+.bpc .bpc-direction{display:inline-flex;align-items:center;gap:5px;height:32px;margin:0;padding:0 8px;border:0;border-left:1px solid var(--bpc-overlay-divider,#e4e9e7);border-radius:0;background:transparent;color:var(--ink,#171717);font:500 11px/1 var(--font-ui,system-ui);cursor:pointer}
+.bpc .bpc-direction:hover{background:var(--chip,#f5f5f5)}
+.bpc .bpc-direction svg{display:block;width:15px;height:15px}
+.bpc .bpc-direction:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:-2px}
+/* 空白蓝图上的首页（11-22 晚，照原来首页的样子）：背后一张神经网络（整层 45%），中间从上到下：一行小字、两行英文大标题、一行中文，加号。
+   整片不接手，只有加号能点；第一个节点建好就没了。（11-22 最近项目挪进顶栏下拉。） */
+.bpc-home{position:absolute;inset:0;z-index:4;pointer-events:none;animation:bpc-home-in .5s ease-out both}
+@keyframes bpc-home-in{from{opacity:0}}
+/* 11-23 主页是一张特殊的蓝图：只有节点卡、按钮、字和分割线（神经网络不挂了）。正中一块：＋ 的方块正好在图纸正中，标题贴在它上面，两个按钮在它下面；
+   左边一列节点卡（星标、最近、模板），离左边两格、上下居中，装不下的组点「还有 N 个」就地展开、列自己滚；鼠标停在卡上，灰树从卡的右边长出来。
+   尺寸和 首页.js 的 首页尺寸 一致：卡 216×44、卡间 8、组头 16＋8、组间 24、「还有」20＋8。 */
+.bpc-home-body{position:absolute;top:0;bottom:0}
+.bpc-home-center{--home-w:max(400px,min(560px,calc(100% - 96px)));position:absolute;inset:0;pointer-events:none;transition:opacity .22s ease}
+/* 11-23 用户挑了布局甲（样稿 https://claude.ai/artifact/PQ484BL1ig3orMbZWj2qUh）：卡收成贴左边的一条（264 宽，右边一根竖线，像蓝图左边的图例栏），
+   正中一栏（标题、输入框）放在右边那块的正中，不再被左列挤偏；灰树从卡往右长进右边那块。 */
+.bpc-home-body:has(> .bpc-home-list) .bpc-home-center{left:264px}
+.bpc-home-body[data-ghost] .bpc-home-center{opacity:.12}
+.bpc-home-heading{position:absolute;left:50%;bottom:calc(50% + 112px);transform:translateX(-50%);width:var(--home-w);text-align:center}
+/* 11-28 用户挑了排版甲：英文是主句、放大，中文一行灰的副标，上面不再有小字。
+   字号按标题这一栏的宽算（cqi）：原来写的 var(--home-w) 里有百分数，放进 font 里百分数会按字号算、不按宽，一直落在 400px 那头。 */
+.bpc-home-heading{container-type:inline-size}
+.bpc-home-heading h1{margin:0;font:400 min(38px,6.8cqi)/1.15 BlueprintHomeInter,var(--font-ui,system-ui);letter-spacing:-.9px;color:var(--ink,#171717);text-wrap:balance}
+.bpc-home-heading h1>span{display:block}
+.bpc-home-chinese{margin:14px 0 0;font:400 16px/1.6 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:2px;color:var(--ink-3,#707070)}
+.bpc .bpc-home .bpc-empty-add{position:absolute;left:50%;top:50%;transform:translate(-50%,-24px);pointer-events:auto}
+/* 正中的输入框（11-23 用户：「样子照旧版搬」）：照 1.1.1 首页 layout 项目入口.css 的 .bp-home-form——白框、细边、浅阴影、直角，聚焦时墨色边；
+   16px/1.8 的大字框（102～220 高），框里底下一行：回形针方钮、模型、思考程度（只在模型给了档位时有）、「开始构建 →」墨色钮。正好压在图纸正中。 */
+.bpc-home-ask{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:var(--home-w);display:flex;flex-direction:column;margin:0;border:1px solid var(--line-strong,#c9d0d8);background:#fff;box-shadow:0 8px 30px rgba(29,35,42,.035);pointer-events:auto}
+.bpc-home-ask:focus-within,.bpc-home-ask[data-drag]{border-color:var(--ink,#1d232a)}
+.bpc .bpc-home .bpc-home-ask textarea:is(:focus,:focus-visible){outline:none!important;box-shadow:none!important;border:0!important}
+.bpc-home-ask[data-busy]{opacity:.72}
+.bpc-home-ask textarea{display:block;box-sizing:border-box;width:100%;min-height:88px;max-height:200px;margin:0;padding:16px 18px 6px;border:0;outline:none;resize:none;background:transparent;color:var(--ink,#1d232a);font:16px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+.bpc-home-ask textarea::placeholder{color:var(--ink-3,#8a929b);opacity:1}
+.bpc-home-ask-bar{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 12px 12px}
+.bpc-home-attach{flex:none;display:grid;place-items:center;width:30px;height:30px;margin:0;padding:0;border:1px solid var(--hairline,#dde2e7);border-radius:0;background:#fff;color:var(--ink,#1d232a);cursor:pointer}
+.bpc-home-attach:hover{background:var(--frame,#f1f3f5)}
+.bpc-home-attach:disabled{color:var(--ink-3,#9aa1a9);cursor:default}
+.bpc-home-attach[aria-pressed=true]{border-color:var(--ink,#1d232a)}
+.bpc-home-attach svg{display:block}
+.bpc-home-model{flex:0 1 auto;field-sizing:content;min-width:0;max-width:180px;height:30px;margin:0;padding:6px 20px 6px 4px;border:0;border-radius:4px;background:transparent;color:var(--ink-2,#59616b);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;text-overflow:ellipsis;cursor:pointer}
+.bpc-home-model:hover{background:var(--frame,#f1f3f5)}
+.bpc-home-effort{max-width:150px}
+.bpc-home-ask-bar{position:relative}
+.bpc-home-mode{flex:none;margin-left:auto}
+.bpc-home-mode-btn{display:flex;align-items:center;gap:6px;height:28px;margin:0;padding:0 8px 0 10px;border:1px solid var(--hairline,#dde2e7);border-radius:0;background:#fff;color:var(--ink,#1d232a);font:12px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;cursor:pointer}
+.bpc-home-mode-btn:hover,.bpc-home-mode-btn[aria-expanded=true]{border-color:var(--line-strong,#aeb6c0)}
+.bpc-home-mode-btn i{display:grid;color:var(--ink-3,#8a929c);transition:transform .15s}
+.bpc-home-mode-btn[aria-expanded=true] i{transform:rotate(180deg)}
+.bpc-home-modes{position:absolute;right:12px;top:calc(100% + 6px);z-index:6;box-sizing:border-box;width:320px;display:flex;flex-direction:column;padding:4px;background:#fff;border:1px solid var(--hairline,#dde2e7);box-shadow:0 6px 20px rgba(29,35,42,.08);animation:bpc-modes-in .14s ease-out}
+@keyframes bpc-modes-in{from{opacity:0;transform:translateY(-3px)}}
+.bpc-home-modes button{display:grid;grid-template-columns:1fr 12px;gap:1px 10px;align-items:center;margin:0;padding:7px 10px;border:0;border-radius:0;background:transparent;color:var(--ink,#1d232a);text-align:left;cursor:pointer}
+.bpc-home-modes button:hover,.bpc-home-modes button:focus-visible{background:var(--frame,#f4f6f8);outline:none}
+.bpc-home-modes b{display:flex;align-items:baseline;gap:6px;font:500 12.5px/18px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+.bpc-home-modes small{font:10px/14px var(--bp-font-mono,ui-monospace,Menlo,"Cascadia Mono",Consolas,monospace);color:var(--ink-3,#9aa1aa);font-weight:400}
+.bpc-home-modes span{grid-column:1;font:11.5px/16px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:var(--ink-3,#7d858f)}
+.bpc-home-modes p{grid-column:1;margin:3px 0 0;font:11px/16px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:var(--ink-3,#8a929c)}
+.bpc-home-modes i{grid-column:2;grid-row:1/4;font-style:normal;font-size:11px;color:var(--ink,#1d232a);text-align:center}
+.bpc-home-mode+.bpc-home-go{margin-left:0}
+.bpc-home-go{flex:none;display:grid;place-items:center;width:36px;height:36px;margin:0 0 0 auto;padding:0;border:1px solid var(--ink,#1d232a);border-radius:0;background:var(--ink,#1d232a);color:#fff;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;cursor:pointer}
+.bpc-home-go:disabled{opacity:.6;cursor:default}
+.bpc-home-go:hover:not(:disabled){background:#000}
+.bpc-home-go svg{display:block}
+.bpc-home-files{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 4px}
+.bpc-home-file{display:flex;align-items:center;gap:8px;max-width:220px;height:40px;padding:0 6px 0 8px;border:1px solid var(--hairline,#dde2e7);background:var(--frame,#f6f7f8)}
+.bpc-home-file[data-bad]{border-color:var(--st-stop-ink,#a33)}
+.bpc-home-file img{width:28px;height:28px;object-fit:cover}
+.bpc-home-file>span{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.bpc-home-file b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 12px var(--font-ui,system-ui)}
+.bpc-home-file small{color:var(--ink-3,#8a8a8a);font-size:10.5px}
+.bpc-home-file button{flex:none;width:20px;height:20px;margin:0;padding:0;border:0;background:none;color:var(--ink-3,#8a8a8a);font-size:14px;cursor:pointer}
+.bpc-home-file button:hover{color:var(--ink,#171717)}
+.bpc-home-ask-msg{margin:0;padding:0 16px 12px;font-size:12px;line-height:1.5;color:var(--st-stop-ink,#a33)}
+.bpc-home-where{position:absolute;left:50%;top:calc(50% + 92px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto}
+.bpc-home-list{position:absolute;left:0;top:0;bottom:0;box-sizing:border-box;width:264px;display:flex;flex-direction:column;gap:24px;padding:24px;border-right:1px solid var(--line-strong,#d6d6d6);background:rgba(255,255,255,.55);overflow-x:hidden;overflow-y:auto;pointer-events:auto;scrollbar-width:thin}
+.bpc-home-list[data-open]{overflow-y:hidden}
+/* 项目里左窗收成左上角的 B 方块（约 50×50，离边 16）：这一条从它下面开始排。 */
+.bpc-home-list[data-under-mark]{padding-top:88px}
+/* 展开组填满剩余高度，多的卡片在组内滚动。 */
+.bpc-home-cards{display:flex;flex:1;flex-direction:column;gap:8px;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.bpc-home-group{flex:none;display:flex;flex-direction:column;gap:8px;width:216px}
+.bpc-home-group[data-open]{flex:1;min-height:0}
+.bpc-home-group[data-animating]{position:relative;overflow:clip;min-height:0}
+.bpc-home-motion-ghost{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.bpc-home-group>.bpc-home-label,.bpc-home-group>.bpc-home-more{flex:none}
+.bpc-home-label{display:flex;align-items:center;gap:8px;height:16px;margin:0;padding:0;border:0;background:none;font:10.5px/16px var(--font-mono,ui-monospace,monospace);letter-spacing:1.2px;color:var(--ink-3,#8a8a8a);text-align:left}
+.bpc-home-label::after{content:"";flex:1;height:1px;background:var(--line-strong,#d6d6d6)}
+.bpc-home-label small{font:inherit;letter-spacing:0}
+button.bpc-home-label{cursor:pointer}
+button.bpc-home-label:hover{color:var(--ink,#171717)}
+.bpc-home-card{display:flex;flex:none;align-items:stretch;height:44px;box-sizing:border-box;border:1px solid var(--line-strong,#d6d6d6);background:var(--surface,#fff);color:var(--ink,#171717);cursor:pointer;transition:border-color .15s}
+.bpc-home-card:hover,.bpc-home-card:focus-visible{border-color:var(--ink,#171717);outline:none}
+.bpc .bpc-home .bpc-home-card:is(:focus,:focus-visible),.bpc .bpc-home :is(.bpc-home-attach,.bpc-home-go,.bpc-home-more,.bpc-home-label,.bpc-home-model):focus-visible{outline:none!important;box-shadow:none!important}
+.bpc .bpc-home .bpc-home-card:focus-visible{border-color:var(--ink,#171717)}
+.bpc .bpc-home :is(.bpc-home-attach,.bpc-home-go):focus-visible{border-color:var(--ink,#171717);box-shadow:0 0 0 1px var(--ink,#171717)!important}
+.bpc-home-card[data-busy]{opacity:.6;cursor:progress}
+.bpc-home-card>i{flex:none;width:12px;background:var(--st-idle-rail,#e3e5e8)}
+.bpc-home-card>i[data-state=run]{background:var(--st-run-rail,#3f9a6a)}
+.bpc-home-card>i[data-state=ask]{background:var(--st-ask-rail,#d8743c)}
+.bpc-home-card>i[data-state=tpl]{background:repeating-linear-gradient(135deg,var(--ink,#171717) 0 1px,transparent 1px 5px);border-right:1px solid var(--line-strong,#d6d6d6)}
+.bpc-home-card>span{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 10px}
+.bpc-home-card b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 12.5px/1.25 "PingFang SC","Microsoft YaHei",var(--font-ui,system-ui)}
+.bpc-home-card small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:10px/1.3 var(--font-mono,ui-monospace,monospace);color:var(--ink-3,#8a8a8a)}
+.bpc-home-card>button{flex:none;width:30px;margin:0;padding:0;border:0;border-left:1px solid var(--hairline,#e9e9e9);border-radius:0;background:none;color:var(--line-strong,#c4c4c4);font-size:12px;cursor:pointer}
+.bpc-home-card>button:hover,.bpc-home-card>button[aria-pressed=true]{color:var(--ink,#171717)}
+.bpc-home-more{height:20px;margin:0;padding:0;border:0;background:none;color:var(--ink-2,#5f5f5f);font:11px/20px var(--font-ui,system-ui);text-align:left;cursor:pointer}
+.bpc-home-more:hover{color:var(--ink,#171717);text-decoration:underline;text-underline-offset:3px}
+.bpc-home-error{flex:none;margin:0;font-size:11px;line-height:1.45;color:var(--st-stop-ink,#a33)}
+.bpc-home-ghost{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.bpc-home-ghost path{fill:none;stroke:var(--ink-3,#b9bdc2);stroke-width:1;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:bpc-ghost-draw .3s ease-out forwards;animation-delay:var(--d)}
+.bpc-home-ghost g{opacity:0;animation:bpc-ghost-pop .22s ease-out forwards;animation-delay:var(--d)}
+.bpc-home-ghost rect.box{fill:var(--surface,#fff);stroke:var(--ink-3,#b9bdc2);stroke-dasharray:4 3}
+.bpc-home-ghost rect.strip{fill:var(--hairline,#eceef0)}
+.bpc-home-ghost text{font:600 12px "PingFang SC","Microsoft YaHei",var(--font-ui,system-ui);fill:var(--ink-2,#8f949a)}
+.bpc-home-ghost text.k{font:400 10px var(--font-mono,ui-monospace,monospace);fill:var(--ink-3,#b3b7bc)}
+@keyframes bpc-ghost-draw{to{stroke-dashoffset:0}}
+@keyframes bpc-ghost-pop{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@media (max-width:760px){.bpc-home-chinese{font-size:15px}}
+@media (prefers-reduced-motion:reduce){.bpc-home-ghost path{animation:none;stroke-dashoffset:0}.bpc-home-ghost g{animation:none;opacity:1}.bpc-home-center{transition:none}}
+@media (prefers-reduced-motion:reduce){.bpc-home{animation:none}}
+/* 加节点面板（11-22 晚用户挑了样稿乙）：从点开它的那个加号长出来（画布按加号摆 left／top），约 640×440，不跟着图纸缩放。
+   顶上一行：在做什么＋放在哪；左边一列四行，不画框，选中那行浅底、左边一条墨线；右边直接是要填的；底下一条横贯两栏。 */
+.bpc-add-float{position:absolute;z-index:26;left:16px;top:16px;display:flex;align-items:center;gap:56px;pointer-events:none}
+.bpc-add-panel{position:relative;flex:none;width:440px;height:min(530px,calc(100vh - 150px));pointer-events:auto;display:flex;flex-direction:column;box-sizing:border-box;border:1px solid var(--ink,#171717);background:var(--surface,#fff);color:var(--ink,#171717);box-shadow:0 18px 40px rgba(0,0,0,.12);font:12px/1.45 var(--font-ui,system-ui);overflow:hidden;container-type:inline-size}
+.bpc-add-panel>header{flex:none;display:flex;align-items:center;gap:10px;height:40px;padding:0 6px 0 16px;border-bottom:1px solid var(--hairline,#e9e9e9)}
+.bpc-add-panel>header strong{flex:none;font:600 13px/1 var(--font-ui,system-ui)}
+.bpc-add-panel>header span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;color:var(--ink-3,#9a9a9a)}
+.bpc-add-panel>header button{margin-left:auto;width:28px;height:28px;padding:0;border:0;border-radius:0;background:none;color:var(--ink-3,#9a9a9a);font:16px/1 var(--font-ui,system-ui);cursor:pointer}
+.bpc-add-panel>header button:hover{color:var(--ink,#171717)}
+.bpc-add-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;margin:0}
+.bpc-add-kinds{flex:none;display:flex;flex-direction:column;gap:14px;width:200px}
+/* 左边四种画成图纸上的节点卡（11-23 用户）：左脊、顶上一层类型字、名字、一行介绍；选中的那张墨框、脊变黑、轻轻浮起来。 */
+.bpc-add-kind{position:relative;flex:none;display:grid;grid-template-columns:14px minmax(0,1fr);grid-template-rows:20px 30px minmax(0,1fr);width:100%;height:88px;margin:0;padding:0;border:1px solid var(--line-strong,#cfcfcf);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);text-align:left;font:12px/1.45 var(--font-ui,system-ui);cursor:pointer;pointer-events:auto;box-shadow:0 2px 4px rgba(8,10,14,.10),0 12px 28px rgba(8,10,14,.20);transition:box-shadow .2s ease,border-color .2s ease,outline-color .2s ease}
+.bpc-add-kind-spine{grid-row:1/4;grid-column:1;background:#e3e5e8;transition:background .2s ease}
+.bpc-add-kind-head{grid-column:2;display:flex;align-items:center;gap:6px;min-width:0;padding:0 7px;white-space:nowrap;overflow:hidden;background:var(--sys-head,#f0f0f0);font:500 10px/1 var(--font-mono,ui-monospace,monospace);letter-spacing:.04em;color:var(--ink-2,#5f5f5f)}
+.bpc-add-kind-head b{font-weight:700;color:var(--ink,#171717)}
+.bpc-add-kind-head em{margin-left:auto;font-style:normal;font-size:9.5px;color:var(--ink-3,#9a9a9a)}
+.bpc-add-kind-name{grid-column:2;display:flex;align-items:center;padding:0 8px;border-bottom:1px solid var(--hairline,#e9e9e9);font:600 12.5px/1 var(--font-ui,system-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpc-add-kind-say{grid-column:2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;padding:5px 8px 0;font-size:10.5px;line-height:1.4;color:var(--ink-2,#5f5f5f);overflow:hidden}
+.bpc-add-kind:hover:not(:disabled){border-color:var(--ink-3,#9a9a9a)}
+.bpc-add-kind[aria-pressed=true]{border-color:var(--ink,#171717);outline:1px solid var(--ink,#171717);box-shadow:0 2px 4px rgba(8,10,14,.12),0 16px 36px rgba(8,10,14,.28),0 40px 90px rgba(8,10,14,.22)}
+.bpc-add-kind[aria-pressed=true] .bpc-add-kind-spine{background:var(--ink,#171717)}
+.bpc-add-kind:disabled{cursor:default}.bpc-add-kind:disabled>*{opacity:.5}
+.bpc-add-kind:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:2px}
+.bpc-add-side{min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.bpc-add-step{flex:1;min-height:0;display:flex;flex-direction:column;padding:16px 18px 14px}
+.bpc-add-lead{display:flex;align-items:baseline;gap:8px;margin:0 0 10px;font-size:11px;color:var(--ink-2,#5f5f5f)}
+.bpc-add-lead b{font:600 12.5px/1.3 var(--font-ui,system-ui);color:var(--ink,#171717)}
+.bpc-add-back{margin:0 0 0 auto;padding:0;border:0;background:none;color:var(--ink-2,#5f5f5f);font:inherit;cursor:pointer}
+.bpc-add-back:hover{color:var(--ink,#171717);text-decoration:underline}
+.bpc-add-panel label{display:block;margin:0 0 12px}
+.bpc-add-panel label>span{display:flex;align-items:baseline;gap:6px;margin-bottom:5px;font-size:11px;color:var(--ink-2,#5f5f5f)}
+.bpc-add-panel label small{font-size:10.5px;color:var(--ink-3,#9a9a9a)}
+.bpc-add-panel input,.bpc-add-panel textarea{display:block;box-sizing:border-box;width:100%;margin:0;padding:7px 9px;border:1px solid var(--line-strong,#d6d6d6);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:12.5px/1.45 var(--font-ui,system-ui);outline:0}
+.bpc-add-panel input{height:32px}
+.bpc-add-panel textarea{resize:none}
+.bpc-add-panel input:focus,.bpc-add-panel textarea:focus{border-color:var(--ink,#171717)}
+.bpc-add-panel input::placeholder,.bpc-add-panel textarea::placeholder{color:var(--ink-3,#9a9a9a);opacity:1}
+.bpc-add-panel .bpc-add-grow{flex:1;min-height:84px;display:flex;flex-direction:column;margin-bottom:0}
+.bpc-add-panel .bpc-add-grow textarea{flex:1;min-height:60px}
+.bpc-add-panel .bpc-add-note{margin:0;font-size:11px;line-height:1.5;color:var(--ink-3,#9a9a9a)}
+.bpc-add-panel .bpc-add-error{margin:0;font-size:11px;line-height:1.4;color:var(--st-stop-ink,#a33)}
+.bpc-add-panel .bpc-add-masters{border:1px solid var(--line-strong,#d6d6d6)}
+.bpc-add-panel .bpc-add-master{display:flex;align-items:stretch;border-bottom:1px solid var(--hairline,#e9e9e9)}
+.bpc-add-panel .bpc-add-masters .bpc-add-master-pick,.bpc-add-panel .bpc-add-masters [data-new-master]{position:relative;display:block;flex:1;min-width:0;width:100%;margin:0;padding:8px 12px;border:0;border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);text-align:left;font:12px/1.35 var(--font-ui,system-ui);cursor:pointer}
+.bpc-add-panel .bpc-add-masters .bpc-add-master-pick:hover,.bpc-add-panel .bpc-add-masters [data-new-master]:hover{background:var(--workspace,#f7f7f7)}
+.bpc-add-panel .bpc-add-masters .bpc-add-master-pick:hover::before,.bpc-add-panel .bpc-add-masters [data-new-master]:hover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ink,#171717)}
+.bpc-add-panel .bpc-add-masters button:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:-2px}
+/* 星标：每行右边一格，空心＝没星、实心＝带星（带星的排最上面）；直角、黑白。 */
+.bpc-add-panel .bpc-add-star{flex:none;width:40px;margin:0;padding:0;border:0;border-left:1px solid var(--hairline,#e9e9e9);border-radius:0;background:var(--surface,#fff);color:var(--ink-3,#9a9a9a);font:15px/1 var(--font-ui,system-ui);cursor:pointer}
+.bpc-add-panel .bpc-add-star:hover{color:var(--ink,#171717);background:var(--workspace,#f7f7f7)}
+.bpc-add-panel .bpc-add-star[aria-pressed=true]{color:var(--ink,#171717)}
+.bpc-add-panel .bpc-add-masters b{display:flex;align-items:baseline;gap:6px;font-weight:600}
+.bpc-add-panel .bpc-add-masters .bpc-add-system{padding:0 4px;border:1px solid var(--line-strong,#d6d6d6);color:var(--ink-2,#5f5f5f);font:500 9.5px/14px var(--font-ui,system-ui)}
+.bpc-add-panel .bpc-add-masters span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;color:var(--ink-2,#5f5f5f)}
+.bpc-add-panel .bpc-add-masters [data-new-master]{color:var(--ink-2,#5f5f5f)}
+.bpc-add-panel .bpc-add-masters [data-new-master] span{display:inline;float:right;font:10px/1.6 var(--font-mono,ui-monospace,monospace)}
+.bpc-add-masters+.bpc-add-note{margin-top:10px}
+.bpc-add-foot{grid-column:1;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-height:52px;padding:0 16px;border-top:1px solid var(--hairline,#e9e9e9)}
+.bpc-add-foot>p{flex:1;min-width:0}
+.bpc-add-foot button{height:30px;padding:0 14px;border:1px solid var(--line-strong,#d6d6d6);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:500 12px/1 var(--font-ui,system-ui);cursor:pointer}
+.bpc-add-foot button:hover:not(:disabled){border-color:var(--ink,#171717)}
+.bpc-add-foot button.is-primary{border-color:var(--ink,#171717);background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc-add-foot button:disabled{opacity:.45;cursor:default}
+.bpc-add-foot button:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:1px}
+/* Codex、Claude Code 的就绪（原来左窗「Agent 选择」的两张卡，并进来了）：一行三盏方灯，右边检测／去登录；下面模型和思考程度。 */
+.bpc-add-agent{margin:0 0 14px}
+.bpc-add-agent .bpc-add-note{margin:6px 0 0}
+.bpc-add-panel .bpc-add-off{color:var(--ink-2,#5f5f5f)}
+.bpc-add-goto{margin-left:8px;height:22px;padding:0 10px;border:1px solid var(--ink,#171717);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:500 11px/1 var(--font-ui,system-ui);cursor:pointer;vertical-align:middle}
+.bpc-add-goto:hover{background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc-add-pick{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;margin-top:12px}
+.bpc-add-pick label{margin:0}
+.bpc-add-pick select{display:block;box-sizing:border-box;width:100%;height:32px;margin:0;padding:0 8px;border:1px solid var(--line-strong,#d6d6d6);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:12.5px var(--font-ui,system-ui)}
+.bpc-add-pick select:disabled{color:var(--ink-3,#9a9a9a)}
+/* dsh 节点的模型（12-04）：「模型」一行小字，下面一排几家（跟项目、DeepSeek、GLM、MiniMax、Kimi），按下的那家墨底白字，还没接上的灰字虚框；再下面型号和思考程度。 */
+.bpc-add-model{margin:0 0 14px}
+.bpc-add-model-title{display:block;margin:0 0 6px;color:var(--ink-2,#5f5f5f);font-size:12px}
+.bpc-add-model-fams{display:flex;flex-wrap:wrap;gap:4px}
+.bpc-add-model-fams button{height:28px;padding:0 12px;border:1px solid var(--line-strong,#d6d6d6);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:500 12px/1 var(--font-ui,system-ui);cursor:pointer}
+.bpc-add-model-fams button:hover{border-color:var(--ink,#171717)}
+.bpc-add-model-fams button[data-off]{border-style:dashed;color:var(--ink-3,#9a9a9a)}
+.bpc-add-model-fams button[aria-checked=true]{border-style:solid;border-color:var(--ink,#171717);background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc-add-model-fams button:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:1px}
+.bpc-add-model .bpc-add-pick{margin-top:8px}
+.bpc-add-model .bpc-add-note{margin:6px 0 0}
+/* 面板开着时首页那几行字淡下去（样稿乙），只留加号和面板。 */
+.bpc-home[data-adding] .bpc-home-heading,.bpc-home[data-adding] .bpc-home-where,.bpc-home[data-adding] .bpc-home-list,.bpc-home[data-adding] .bpc-home-ask{opacity:.18}
+.bpc-home[data-adding] .bpc-empty-add>small{visibility:hidden}
+/* 点开加号那一下（11-22 晚用户：「点击这个 + 后有某种居中和页面调整」）：镜头滑过去、首页钉在图纸上一起走（画布.js 的 `摆`）；面板淡入、从加号那边轻轻推出来。 */
+/* 点开那一刻（data-ready）连线从加号长出来（.3s），面板晚 .1s 起从左往右展开（.55s）——和镜头挪动同时进行、差不多一起停；都是起步干脆、落位慢停。 */
+.bpc-add-float:not([data-ready]){visibility:hidden}
+.bpc-add-float[data-ready]>.bpc-add-panel{animation:bpc-add-in .55s cubic-bezier(.16,1,.3,1) .16s both}
+.bpc-add-float[data-ready] .bpc-add-kind{animation:bpc-kind-in .3s ease-out calc(.06s + var(--i,0) * 45ms) both}
+@keyframes bpc-kind-in{from{opacity:0}to{opacity:1}}
+.bpc-add-wire:not([data-ready]){visibility:hidden}
+.bpc-add-wire[data-ready] path.is-on{stroke-dasharray:1;animation:bpc-wire-in .3s cubic-bezier(.16,1,.3,1) both}
+.bpc-add-wire[data-ready] path.is-link{stroke-dasharray:1;animation:bpc-wire-in .25s cubic-bezier(.16,1,.3,1) .22s both}
+.bpc-add-wire[data-ready] path.is-rest{animation:bpc-kind-in .3s ease-out .12s both}
+.bpc-add-wire[data-ready] circle{animation:bpc-dot-in .1s linear .28s both}
+@keyframes bpc-wire-in{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes bpc-dot-in{from{opacity:0}}
+/* 从加号那条边水平往右展开：左边先出来，一路揭到右边；不上下动。 */
+@keyframes bpc-add-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion:reduce){.bpc-add-float[data-ready]>.bpc-add-panel,.bpc-add-float[data-ready] .bpc-add-kind,.bpc-add-wire[data-ready] path,.bpc-add-wire[data-ready] circle{animation:none}}
+/* 加节点面板开着时（11-23 用户：「像是这个节点从地图上浮起来的感觉，类似主界面浮在 blueprint 上的感觉，然后背景暗了」）：
+   图纸里一张均匀的暗幕盖住所有卡和线；起始节点、点开的加号抬到暗幕上面，带和浮窗同一种分层阴影、轻轻抬起；面板和连线在图纸上面一层。 */
+.bpc .bpc-stage>.bpc-add-veil{position:absolute;left:-60000px;top:-60000px;width:120000px;height:120000px;z-index:40;background:rgba(16,19,24,.36);pointer-events:none;animation:bpc-veil-in .3s ease-out both}
+@keyframes bpc-veil-in{from{opacity:0}}
+/* 不往上抬（11-23 用户：连线先错位、到位才变直——动画层的线照卡的实际位置描，抬了 4px 就和虚线卡错开）；浮起只靠阴影和墨线框。 */
+.bpc .bpc-stage>.nbrick.is-add-origin{z-index:41;outline:1px solid var(--ink,#171717);box-shadow:0 2px 4px rgba(8,10,14,.12),0 16px 36px rgba(8,10,14,.30),0 44px 100px rgba(8,10,14,.28);transition:box-shadow .25s ease}
+.bpc .bpc-stage>.bpc-add.is-open{z-index:41}
+.bpc-add-panel{box-shadow:0 2px 4px rgba(8,10,14,.10),0 14px 34px rgba(8,10,14,.22),0 44px 100px rgba(8,10,14,.26)}
+.bpc-add-wire{position:absolute;inset:0;width:100%;height:100%;z-index:25;pointer-events:none;overflow:visible}
+.bpc-add-wire path{fill:none;stroke:var(--ink,#171717);stroke-width:1.6}
+.bpc-add-wire path.is-rest{stroke:rgba(255,255,255,.9);stroke-width:1.2;stroke-dasharray:4 4}
+.bpc-add-wire circle{fill:var(--ink,#171717)}
+@media (prefers-reduced-motion:reduce){.bpc .bpc-stage>.bpc-add-veil{animation:none}}
+/* 右上角「继承上下文」开关（11-23 用户）：直角小拨片，开着是墨底。 */
+.bpc-add-panel>header .bpc-add-inherit{display:inline-flex;align-items:center;gap:7px;width:auto;height:26px;margin:0 2px 0 auto;padding:0 8px;border:1px solid var(--line-strong,#d6d6d6);border-radius:0;background:var(--surface,#fff);color:var(--ink-2,#5f5f5f);font:500 11.5px/1 var(--font-ui,system-ui);cursor:pointer;white-space:nowrap}
+.bpc-add-panel>header .bpc-add-inherit i{position:relative;width:24px;height:12px;border:1px solid var(--ink-3,#9a9a9a);background:var(--surface,#fff)}
+.bpc-add-panel>header .bpc-add-inherit i::after{content:"";position:absolute;top:1px;left:1px;width:8px;height:8px;background:var(--ink-3,#9a9a9a);transition:left .15s ease}
+.bpc-add-panel>header .bpc-add-inherit[aria-checked=true]{border-color:var(--ink,#171717);color:var(--ink,#171717)}
+.bpc-add-panel>header .bpc-add-inherit[aria-checked=true] i{border-color:var(--ink,#171717);background:var(--ink,#171717)}
+.bpc-add-panel>header .bpc-add-inherit[aria-checked=true] i::after{left:13px;background:#fff}
+.bpc-add-panel>header .bpc-add-inherit+button{margin-left:0}
+.bpc-add-panel>header .bpc-add-inherit:disabled{opacity:.45;cursor:default}
+/* 画布底部一行轻提示（几秒后消失）。 */
+.bpc-soft-note{position:absolute;left:50%;bottom:24px;z-index:30;transform:translateX(-50%);margin:0;padding:8px 14px;border:1px solid var(--ink,#171717);background:var(--surface,#fff);color:var(--ink,#171717);font:12px/1.4 var(--font-ui,system-ui);box-shadow:0 8px 24px rgba(16,19,24,.14);pointer-events:none;animation:bpc-soft-note 4.2s ease both}
+@keyframes bpc-soft-note{0%{opacity:0;translate:0 6px}8%,85%{opacity:1;translate:0 0}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.bpc-soft-note{animation:none}}
+/* 竖排加节点时的虚线卡（11-23 用户挑了竖排样稿乙）：新节点会落的位置，浮在暗幕上面、虚线框、不能点；这时加号本身藏起来，线从虚线卡出。 */
+.bpc .bpc-stage>.nbrick.is-add-ghost{z-index:41;opacity:1;pointer-events:none;border:1px dashed var(--ink,#171717) !important;background:var(--surface,#fff);box-shadow:0 10px 28px rgba(8,10,14,.20);animation:bpc-ghost-in .3s ease-out both}
+.bpc .bpc-stage>.nbrick.is-add-ghost button{visibility:hidden}
+.bpc .bpc-stage>.ncompact.ntree.is-add-ghost :is(.bname,.r1){color:var(--ink,#171717)}
+@keyframes bpc-ghost-in{from{opacity:0}}
+.bpc.has-add-ghost .bpc-stage>.bpc-add.is-open{visibility:hidden}
+@media (prefers-reduced-motion:reduce){.bpc .bpc-stage>.nbrick.is-add-ghost{animation:none}}
+/* 外置节点：右边先挑交给哪一个（Codex／Claude Code），两格直角棱线，选中墨底。 */
+.bpc-add-pickext{display:grid;grid-template-columns:1fr 1fr;margin:0 0 12px;border:1px solid var(--line-strong,#d6d6d6)}
+/* run 里挑哪一种（11-24）：通用、专家、外置三格，和下面 Codex／Claude Code 那一行同一个样子。 */
+.bpc-add-pickext.bpc-add-runs{grid-template-columns:1fr 1fr 1fr}
+.bpc-add-pickext button{height:32px;margin:0;padding:0 10px;border:0;border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:500 12.5px/1 var(--font-ui,system-ui);cursor:pointer}
+.bpc-add-pickext button+button{border-left:1px solid var(--line-strong,#d6d6d6)}
+.bpc-add-pickext button[aria-checked=true]{background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc-add-pickext button:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:-3px}
+/* 收件箱挂在第一个节点（后台 `树.总管`）的卡左边（11-27 用户：「放在侧面，向上展开，不要影响节点图的结构」）：图纸里的一块，跟着平移缩放，和卡一样宽；
+   坞的 top 是卡底，往上平移自己那么高，件多了往上长；排布不给它留地方。 */
+.bpc .bpc-stage>.bpc-inbox-dock{position:absolute;z-index:5;transform:translateY(-100%)}
+.bpc .bpc-stage>.bpc-inbox-dock>.bpc-inbox{margin-top:0;width:100%;max-height:none;overflow:visible;box-shadow:none}
+/* 主页模板那一组（11-24）：第一行「新建模板」，每张模板卡右边修改、删除、星标三个钮。 */
+.bpc-home-card[data-kind=new]>i{display:grid;place-items:center;width:12px;background:none;border-right:1px dashed var(--line-strong,#d6d6d6);color:var(--ink-2,#5f5f5f);font:300 13px/1 var(--font-mono,ui-monospace,monospace);font-style:normal}
+.bpc-home-card[data-kind=new]{border-style:dashed}
+.bpc-home-card[data-kind=new]:hover,.bpc-home-card[data-kind=new]:focus-visible{border-style:solid}
+.bpc-home-card>button.bpc-home-tool{display:grid;place-items:center;width:26px}
+.bpc-home-card>button.bpc-home-tool+button{width:26px}
+.bpc-home-card>button[aria-disabled=true]{opacity:.35;cursor:not-allowed}
+.bpc-home-card>button[aria-disabled=true]:hover{color:var(--line-strong,#c4c4c4)}
+.bpc-home-card>button[data-confirm]{background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc-home-card>button[data-confirm]:hover{color:var(--surface,#fff)}
+.bpc .bpc-home .bpc-home-card>button:focus-visible{outline:none!important;box-shadow:inset 0 0 0 1px var(--ink,#171717)!important}
+
+/* 节点的版本（段三 2.4；11-24 用户挑了样稿乙「原地上下翻」）：卡顶的 v 钮；点开这张卡原地变成一摞，上下翻，最底下是重置。直角、棱线、黑白。 */
+/* 11-26：版本钮挪到第二排开始钮左边，和它一样是 20px 的方框；只有一版时画重置图标（is-reset，样子和开始钮一样），两版起写 v2、v3（黑框）。 */
+.bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:not(.is-reset){border-color:var(--ink);color:var(--ink);font:600 9px/1 var(--font-mono,ui-monospace,monospace);letter-spacing:0}
+.bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:not(.is-reset):hover:not(:disabled){background:var(--ink);color:var(--surface)}
+/* 换类型钮在开工过的卡上灰着（aria-disabled，停上去照样有提示说为什么）。 */
+.bpc .bpc-stage>.ncompact.ntree .node-tools button[aria-disabled=true]{opacity:.35;cursor:default}
+.bpc .bpc-stage>.ncompact.ntree .node-tools button[aria-disabled=true]:hover{border-color:var(--line-strong);color:var(--ink-2)}
+.bpc-vs{position:absolute;left:0;top:0;z-index:30;pointer-events:none}
+/* 背后那片淡下去：画在 scene 里，跟着图纸走，所以给一大片。 */
+.bpc-vs-dim{position:absolute;left:-50000px;top:-50000px;width:100000px;height:100000px;background:var(--workspace,#F6F6F6);opacity:0;pointer-events:auto;transition:opacity .28s ease}
+.bpc-vs[data-open] .bpc-vs-dim{opacity:.72}
+.bpc-vs[data-closing] .bpc-vs-dim{opacity:0}
+.bpc-vs-stack{position:absolute;pointer-events:auto;outline:none}
+.bpc-vs-card{position:absolute;left:0;right:0;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;background:var(--surface,#fff);border:1px solid var(--line-strong,#cfcfcf);color:var(--ink,#171717);transform-origin:50% 50%;cursor:pointer;
+  transition:top .34s cubic-bezier(.2,.85,.25,1),height .34s cubic-bezier(.2,.85,.25,1),width .34s cubic-bezier(.2,.85,.25,1),transform .34s cubic-bezier(.2,.85,.25,1),opacity .26s ease,box-shadow .2s ease,border-color .2s ease}
+.bpc-vs-card[data-at=up]{transform-origin:50% 100%;box-shadow:0 -1px 0 rgba(0,0,0,.02),0 -6px 14px rgba(20,24,28,.05)}
+.bpc-vs-card[data-at=down]{transform-origin:50% 0;justify-content:flex-end;box-shadow:0 6px 14px rgba(20,24,28,.05)}
+.bpc-vs-card[data-at=mid]{cursor:default;border-color:var(--ink,#171717);box-shadow:0 0 0 1px var(--ink,#171717),0 14px 34px rgba(20,24,28,.14)}
+.bpc-vs-card:not([data-at=mid]):hover{border-color:var(--ink,#171717)}
+.bpc-vs-head{display:flex;align-items:center;gap:8px;flex:none;height:24px;padding:0 8px;border-bottom:1px solid var(--hairline,#e6e6e6);background:var(--chip,#f5f5f5);font:10px/1 var(--font-mono,ui-monospace,monospace);color:var(--ink-3,#8a8a8a);white-space:nowrap}
+.bpc-vs-head>i{font-style:normal;font-weight:700;color:var(--ink,#171717);letter-spacing:.02em}
+.bpc-vs-head>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bpc-vs-head>em{font-style:normal;font-weight:600;letter-spacing:.08em;color:var(--ink,#171717)}
+.bpc-vs-head>em.is-run{color:var(--st-run-rail,#3f9a6a);font-weight:500;letter-spacing:0}
+.bpc-vs-head>em.is-run::before{content:"● "}
+.bpc-vs-card.is-current .bpc-vs-head>i{padding:2px 4px;background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc-vs-title{display:block;flex:none;padding:6px 8px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 12.5px/1.35 "PingFang SC","Microsoft YaHei",var(--font-ui,system-ui)}
+.bpc-vs-card[data-at=down] .bpc-vs-title{padding-bottom:6px}
+.bpc-vs-meta{margin:0;padding:4px 8px 8px;font:10.5px/1.5 "PingFang SC",var(--font-ui,system-ui);color:var(--ink-2,#626262);animation:bpc-vs-fade .3s ease both .12s}
+.bpc-vs-card.is-fresh .bpc-vs-head>i{background:none;color:var(--ink,#171717);border:1px dashed var(--ink,#171717)}
+/* 重置那张：斜纹灰、虚线边；点一下直接重置 */
+.bpc-vs-card.is-reset{background:repeating-linear-gradient(135deg,#f1f2f3 0 6px,#e9ebed 6px 7px);border-style:dashed;border-color:#a9aeb4}
+.bpc-vs-card.is-reset .bpc-vs-head{background:transparent;border-bottom-style:dashed;color:var(--ink,#171717)}
+.bpc-vs-card.is-reset .bpc-vs-head>i{font-size:13px;font-weight:400}
+.bpc-vs-card.is-reset .bpc-vs-head>b{font:600 11.5px/1 "PingFang SC",var(--font-ui,system-ui)}
+.bpc-vs-card.is-reset[data-at=mid]{border-color:var(--ink,#171717);cursor:pointer}
+.bpc-vs-card.is-reset[data-at=mid]:hover{background:repeating-linear-gradient(135deg,#e9ebed 0 6px,#dfe2e5 6px 7px)}
+.bpc-vs-card.is-reset[data-busy]{cursor:progress;opacity:.7}
+/* 右边一列：↑ 第几张 ↓、小方块（灰虚线那格是重置）、一行提示 */
+.bpc-vs-rail{position:absolute;top:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;opacity:0;transform:translateX(-6px);transition:opacity .25s ease .1s,transform .3s cubic-bezier(.2,.85,.25,1) .1s,left .34s cubic-bezier(.2,.85,.25,1)}
+.bpc-vs[data-open] .bpc-vs-rail{opacity:1;transform:none}
+.bpc-vs[data-closing] .bpc-vs-rail{opacity:0;transition-delay:0s}
+.bpc .bpc-vs-rail>button{width:24px;height:24px;display:grid;place-items:center;margin:0;padding:0;border:1px solid var(--line-strong,#cfcfcf);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:12px/1 var(--font-mono,ui-monospace,monospace);cursor:pointer}
+.bpc .bpc-vs-rail>button:hover:not(:disabled){border-color:var(--ink,#171717)}
+.bpc .bpc-vs-rail>button:disabled{opacity:.35;cursor:default}
+.bpc-vs-rail>b{min-width:24px;white-space:nowrap;text-align:center;font:600 10.5px/16px var(--font-mono,ui-monospace,monospace)}
+.bpc-vs-dots{display:flex;flex-direction:column;gap:4px;margin:4px 0 0 9px}
+.bpc-vs-dots>i{width:6px;height:6px;border:1px solid var(--ink-3,#9a9a9a);cursor:pointer;transition:background .2s ease,border-color .2s ease}
+.bpc-vs-dots>i[data-on]{background:var(--ink,#171717);border-color:var(--ink,#171717)}
+.bpc-vs-dots>i[data-reset]{border-style:dashed}
+.bpc-vs-rail>small{display:flex;flex-direction:column;margin-top:6px;white-space:nowrap;font:10px/1.4 var(--font-mono,ui-monospace,monospace);color:var(--ink-3,#8a8a8a)}
+.bpc-vs-msg{position:absolute;left:0;right:0;margin:0;padding:6px 8px;background:var(--surface,#fff);border:1px solid var(--st-stop-line,#d9a3a0);font:11px/1.45 "PingFang SC",var(--font-ui,system-ui);color:var(--st-stop-ink,#9b4037)}
+@keyframes bpc-vs-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.bpc-vs-card,.bpc-vs-dim,.bpc-vs-rail{transition:none!important}.bpc-vs-meta{animation:none}}
+
+/* 标记：无→黄→红→无；显眼的彩色边框，小旗同色。
+   卡本身、状态条、状态字都照原样，只在卡外面套一圈彩色框（深色描边夹着亮色，浅色、深色界面都看得清）。用 box-shadow，不改卡的大小、不挤别的东西；
+   选中的那圈墨线往外让到黄框外面，两圈都看得到。钮按下去保持按下的样子（实心、略往里压）。选择器比各皮肤的卡、钮都多一层。 */
+.bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked{--mark-rail:#FFC61A;--mark-edge:#B98A00;--mark-ink:#2B1F00;--mark-ring:0 0 0 1px var(--mark-edge),0 0 0 4px var(--mark-rail),0 0 0 5px var(--mark-edge)}
+.bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked.is-marked-red{--mark-rail:#F2524B;--mark-edge:#B32620;--mark-ink:#310704}
+.bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked:not(.sel){box-shadow:var(--mark-ring)}
+.bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked.sel{box-shadow:var(--mark-ring),0 6px 16px #0000001f;outline-offset:7px}
+.bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked .node-actions button.node-mark.is-on,
+.bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked .node-actions button.node-mark.is-on:hover{border-color:var(--mark-edge);background:var(--mark-rail);color:var(--mark-ink);box-shadow:inset 0 1px 2px #0000002e}
+/* 首页蓝图卡的「修改」（11-28）：卡就地换成一张小表，直角黑白，和卡同宽。 */
+.bpc-home-edit{display:grid;gap:7px;padding:9px 10px 10px;border:1px solid var(--ink,#171717);background:var(--surface,#fff);color:var(--ink,#171717)}
+.bpc-home-edit label{display:grid;gap:3px}
+.bpc-home-edit label span{font-size:10.5px;color:var(--ink-2,#626262)}
+.bpc-home-edit input{box-sizing:border-box;width:100%;height:28px;margin:0;padding:0 7px;border:1px solid var(--line-strong,#d6d6d6);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:12.5px/1 "PingFang SC","Microsoft YaHei",var(--font-ui,system-ui)}
+.bpc-home-edit input:focus{outline:0;border-color:var(--ink,#171717)}
+.bpc-home-edit-path{display:grid;gap:3px;margin:0;font-size:10.5px;color:var(--ink-2,#626262)}
+.bpc-home-edit-path code{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:10px/1.3 var(--font-mono,ui-monospace,monospace);color:var(--ink-3,#8a8a8a)}
+.bpc-home-edit-err{margin:0;font-size:11px;color:var(--st-stop-ink,#a33)}
+.bpc-home-edit-acts{display:flex;justify-content:flex-end;gap:6px}
+.bpc-home-edit-acts button{height:24px;padding:0 11px;border:1px solid var(--line-strong,#d6d6d6);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);font:12px/22px var(--font-ui,system-ui);cursor:pointer}
+.bpc-home-edit-acts button.is-primary{border-color:var(--ink,#171717);background:var(--ink,#171717);color:var(--surface,#fff)}
+.bpc-home-edit-acts button:disabled{opacity:.5;cursor:default}

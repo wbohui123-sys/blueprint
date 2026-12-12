@@ -170,3 +170,11 @@ test('到期时处于选择或隐藏状态则不移动，恢复可见后才居�
   f.update({ bounds: root }); f.advance(15_000); assert.equal(f.moves.length, 3);
   f.api.manual(); f.api.dispose(); f.advance(15_000); assert.equal(f.jobs.size, 0); assert.equal(f.moves.length, 3);
 });
+
+test('图纸横排还是竖排记在这台电脑上；读不出就按竖排', async () => {
+  const { 读图纸方向, 记图纸方向 } = await import('./图纸自动取景.js');
+  const 存 = new Map(), storage = { getItem: k => 存.get(k) ?? null, setItem: (k, v) => 存.set(k, v) };
+  assert.equal(读图纸方向(storage), '竖');
+  记图纸方向('横', storage); assert.equal(读图纸方向(storage), '横');
+  assert.equal(读图纸方向({ getItem() { throw new Error('不让读'); } }), '竖');
+});

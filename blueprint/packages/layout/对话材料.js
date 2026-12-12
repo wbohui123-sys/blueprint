@@ -7,17 +7,27 @@ function 材料调用(tool, visit, seen = new Set()) {
     for (const child of tool.subCalls || []) 材料调用(child, visit, seen);
 }
 // 每片流式输出都会算一遍：只数调用落定、失败与历史窗口，不为整段历史拼字符串。
+// 原生存储按对象认节点有没有变（变了就换新对象），每个节点的那几个数按对象记住，没变的节点不再递归它的调用树（11-09）。
+const 节点材料数 = new WeakMap();
+function 材料数Of(node) {
+    let 数 = 节点材料数.get(node);
+    if (数) return 数;
+    数 = { seq: node.data?.finalNode?.seq ?? node.data?.seq, settled: 0, failed: 0, running: 0 };
+    if (node.kind === 'tool-call') 材料调用(node.data.root, tool => {
+        if (tool.kind !== 'tool-result') 数.running++;
+        else if (tool.isError) 数.failed++;
+        else 数.settled++;
+    });
+    节点材料数.set(node, 数);
+    return 数;
+}
 function 材料变更签(snapshot) {
     let count = 0, settled = 0, failed = 0, running = 0, last = -1, first = '';
     for (const node of snapshot.nodes.values()) {
         if (!count++) first = node.key;
-        const seq = node.data?.finalNode?.seq ?? node.data?.seq;
-        if (typeof seq === 'number' && seq > last) last = seq;
-        if (node.kind === 'tool-call') 材料调用(node.data.root, tool => {
-            if (tool.kind !== 'tool-result') running++;
-            else if (tool.isError) failed++;
-            else settled++;
-        });
+        const 数 = 材料数Of(node);
+        if (typeof 数.seq === 'number' && 数.seq > last) last = 数.seq;
+        settled += 数.settled; failed += 数.failed; running += 数.running;
     }
     return [count, first, last, settled, failed, running].join(':');
 }
@@ -92,28 +102,81 @@ function 对话材料文件地址(session, path) {
     const segment = value => encodeURIComponent(value).replace(/%3A/gi, ':');
     return 'dsh-resource://file/session/' + segment(session) + '/' + path.replace(/\\/g, '/').split('/').map(segment).join('/');
 }
-async function 打开对话材料(ctx, item) {
+/** 交给电脑上的应用打开；没有应用能开时后台退一步在 Finder 里选中它（revealed）。 */
+async function 系统打开材料(item, reveal = false) {
+    const response = await fetch('/studio/api/artifact-' + (reveal ? 'reveal' : 'open'), {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session: item.session, path: item.path })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.message || 译('文件暂不可打开'));
+    return { revealed: result.revealed === true };
+}
+// 每个文件要么在 Blueprint 里看，要么交给电脑上的应用（11-22 用户：「不应该出现打不开的情况」）：
+// 应用、文件夹、办公文件、音视频、认不出的类型交给系统；网页文件在 dsh 桌面版里拼不出预览地址（dsh-app://），也交给系统浏览器；预览栏没加载好也交给系统。
+// 预览：给了就用它进文件页（外部节点没有 dsh 会话，拼不出 dsh-resource 地址，11-26），别的规则一模一样。
+async function 打开对话材料(ctx, item, 预览 = null) {
     if (!item.available) return;
-    if (['system', 'reveal'].includes(item.opening) || (!item.opening && ['playable', 'slides', 'office'].includes(item.kind))) {
-        const response = await fetch('/studio/api/artifact-' + (item.opening === 'reveal' ? 'reveal' : 'open'), {
-            method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ session: item.session, path: item.path })
-        });
-        const result = await response.json();
-        if (!response.ok || !result.ok) throw new Error(result.message || 译('文件暂不可打开'));
-        return;
-    }
-    const sidebar = ctx.get('sidebarRight');
-    if (item.url || item.opening === 'browser' || ['audio', 'video'].includes(item.kind)) {
-        const url = item.url || 对话材料预览(item.session, item.path);
-        const parsed = new URL(url, location.href);
-        if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error(译('网页地址暂不可打开'));
+    if (['system', 'reveal'].includes(item.opening) || (item.opening !== 'browser' && ['audio', 'video'].includes(item.kind))
+        || (!item.opening && ['playable', 'slides', 'office'].includes(item.kind)))
+        return 系统打开材料(item, item.opening === 'reveal');
+    const sidebar = ctx?.get?.('sidebarRight');
+    if (item.url || item.opening === 'browser') {
+        let parsed = null;
+        try { parsed = new URL(item.url || 对话材料预览(item.session, item.path), location.href); } catch { parsed = null; }
+        if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) {
+            if (item.url) throw new Error(译('网页地址暂不可打开'));
+            return 系统打开材料(item);
+        }
         if (sidebar) sidebar.openTab('browser', { params: { url: parsed.href }, revealIfOpened: false });
         else window.open(parsed.href, '_blank', 'noopener,noreferrer');
         return;
     }
-    if (!sidebar) throw new Error(译('文件预览尚未加载，请稍后再试'));
+    if (预览) return 预览(item);
+    if (!sidebar) return 系统打开材料(item);
     sidebar.openResource(对话材料文件地址(item.session, item.path));
+}
+// 对话里点名写过的文件，后来可能被删了（节点重排、删节点时连带删掉），点开只弹「文件不存在」，用户以为读不了（11-26 截图）。
+// 每段对话打开时建一份查询（新开、刷新才会再查），按路径记住结果：问 dsh 的 api/file（HEAD），只有回 404 才算删了，查不了的照旧当在。
+// 相对路径照会话的文件夹找；项目根下没有、记忆夹里有的，点开会去记忆夹那一份（工具栏.js 记忆夹地址），也算在。
+function 文件查询(根, 发 = fetch) {
+    const 记 = new Map();
+    const 问 = 绝对 => {
+        if (!记.has(绝对)) 记.set(绝对, (async () => {
+            try {
+                const url = new URL('api/file?path=' + encodeURIComponent(绝对), location.href).href;
+                let r = await 发(url, { method: 'HEAD', credentials: 'same-origin' });
+                if (r.status === 405) r = await 发(url, { credentials: 'same-origin', headers: { Range: 'bytes=0-0' } });
+                return r.status === 404 ? false : r.ok ? true : null;
+            } catch { return null; }
+        })());
+        return 记.get(绝对);
+    };
+    return async 路 => {
+        const p = String(路 || '').replace(/^\.\//, '');
+        if (!p) return null;
+        if (/^(\/|[A-Za-z]:[\\/])/.test(p)) return 问(p);
+        if (!根 || p.split(/[\\/]/).includes('..')) return null;
+        const 底 = String(根).replace(/\/+$/, ''), 在 = await 问(底 + '/' + p);
+        if (在 !== false || p.startsWith('.blueprint/')) return 在;
+        return 问(底 + '/.blueprint/memory/' + p);
+    };
+}
+/** 这几条路径里已经删掉的（Set）。路径没变不重查，查过的路径记在 查 里。 */
+function use已删文件(路们, 查) {
+    const [删了, set删了] = react.useState(() => new Set());
+    const 键 = 路们.join('\n');
+    react.useEffect(() => {
+        if (!查 || !路们.length) return;
+        let valid = true;
+        Promise.all(路们.map(路 => 查(路).then(在 => 在 === false ? 路 : null, () => null))).then(结果 => {
+            if (!valid) return;
+            const 新 = 结果.filter(Boolean);
+            set删了(was => 新.length === was.size && 新.every(路 => was.has(路)) ? was : new Set(新));
+        });
+        return () => { valid = false; };
+    }, [键, 查]);
+    return 删了;
 }
 function BlueprintChatMaterialCard({ entry, ctx }) {
     const host = react.useRef(null), [error, setError] = react.useState('');
@@ -121,7 +184,7 @@ function BlueprintChatMaterialCard({ entry, ctx }) {
     const itemKey = JSON.stringify(entry.item);
     react.useLayoutEffect(() => mountBlueprintArtifactCard(host.current, entry.item, {
         compact: true, previewURL: 对话材料预览,
-        openFile: item => { setError(''); Promise.resolve().then(() => 打开对话材料(ctx, item)).catch(error => setError(error.message)); }
+        openFile: item => { setError(''); Promise.resolve().then(() => 打开对话材料(ctx, item)).then(done => { if (done?.revealed) setError(译('电脑上没有能打开它的应用，已在文件夹里选中它')); }, error => setError(error.message)); }
     }), [itemKey, ctx]);
     return h('div', { className: 'bp-chat-material' },
         h('div', { className: 'bp-chat-material-source' }, entry.source, entry.item.url ? '' : ' · ' + 译('当前文件')),
@@ -165,7 +228,9 @@ function BlueprintChatMaterials({ sessionId, useChat, ctx, children }) {
     }, [sessionId]);
     react.useEffect(() => { refreshRef.current?.(); }, [signature]);
     const index = react.useMemo(() => 对话材料索引(state.session === sessionId ? state.items : [], sessionId), [state, sessionId]);
-    const value = react.useMemo(() => ({ index, ctx }), [index, ctx]);
+    const cwd = ctx?.get?.('sessions')?.list?.getSnapshot?.()?.byId?.[sessionId]?.cwd || '';
+    const 查文件 = react.useMemo(() => 文件查询(cwd), [sessionId, cwd]);
+    const value = react.useMemo(() => ({ index, ctx, 查文件 }), [index, ctx, 查文件]);
     return h(BlueprintMaterialContext.Provider, { value }, children,
         state.session === sessionId && state.error ? h('div', { className: 'bp-chat-material-warning', role: 'status' },
             译('部分材料暂未更新：{error}', { error: state.error }),

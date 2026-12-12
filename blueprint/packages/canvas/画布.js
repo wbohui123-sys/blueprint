@@ -2,12 +2,28 @@ window.__ModuleLoader__.load({
   id: "@blueprint/canvas",
   factory: (require) => {
     const React = require("react");
+    const 传送门 = (() => { try { return require("react-dom")?.createPortal || null; } catch { return null; } })();
     const h = React.createElement;
-    const COLUMNS = () => [
-      ["idle", 译("未启动")], ["run", 译("正在运行")], ["wait", 译("等待中")],
-      ["ask", 译("待回答")], ["stop", 译境("状态", "停止")], ["done", 译("已完成")], ["dead", 译("废掉")]
-    ];
-    const STATE_LABEL = () => Object.fromEntries([...COLUMNS(), ["gone", 译("去掉")]]);
+    // 模型先用 flex 缩到可读的最小宽度，实际仍放不下时才逐项隐藏。
+    function 适配项目工具栏(chrome) {
+      const strip = chrome.querySelector('.bpc-command-strip');
+      if (!strip) return;
+      // 「全部启动」放在「全部停止」左边（11-23 用户：「开始放左边」）；渲染器是先停后启，这里挪一下。
+      const 停 = strip.querySelector('.nkill')?.closest('.nkz'), 启 = strip.querySelector('.nstart')?.closest('.nkz');
+      if (停 && 启 && 停.parentNode === 启.parentNode && 停.compareDocumentPosition(启) & Node.DOCUMENT_POSITION_FOLLOWING) 停.before(启);
+      if (!chrome.clientWidth) return;
+      for (let level = 0; level <= 4; level++) {
+        strip.dataset.fit = String(level);
+        const style = getComputedStyle(strip);
+        const controls = [...strip.querySelectorAll('.nkz,.nmodel,.bpc-command-tail')]
+          .filter(control => control.getClientRects().length);
+        const width = controls.reduce((sum, control) => {
+          const css = getComputedStyle(control);
+          return sum + control.getBoundingClientRect().width + parseFloat(css.marginLeft) + parseFloat(css.marginRight);
+        }, 0) + Math.max(0, controls.length - 1) * parseFloat(style.columnGap);
+        if (width <= strip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + .5) break;
+      }
+    }
     async function rpc(method, payload, signal) {
       const response = await fetch('/studio/api/rpc', { method: 'POST', credentials: 'same-origin', signal,
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method, payload }) });
@@ -16,149 +32,80 @@ window.__ModuleLoader__.load({
       if (!result.ok) throw new Error(result.message || 译('节点操作失败'));
       return result.value;
     }
-    const 号序 = (a, b) => String(a).split(".").map(Number).reduce((d, x, i) => d || x - (String(b).split(".").map(Number)[i] ?? -1), 0) || String(a).length - String(b).length;
-    const 砖态Of = node => (node?.带们 || []).map(band => band.状态).find(Boolean) || "idle";
-    // 与 mirror-render.js 的 GLYPH 同一套字形（座位脊上的 helm 状态用）。
-    const 脊字形 = { wait: "⏸\uFE0E", ask: "?", stop: "■", done: "✓", dead: "×", gone: "×" };
-    const 会话Of = node => node?.带们?.find(band => band.有对话 !== false)?.会话 || null;
-    /* 总 seat 的工作线按接班关系归组；本机分别记住当前工作和每条线查看的轮次。 */
-    const 工作键 = project => "blueprint.work|" + (project || "");
-    const 读工作 = project => { try { return localStorage.getItem(工作键(project)) || ""; } catch { return ""; } };
-    const 记工作 = (project, value) => { try { localStorage.setItem(工作键(project), value); } catch { /* 无痕窗口不记 */ } };
-    const 读工作轮次 = project => { try { const value = JSON.parse(localStorage.getItem("blueprint.work-rounds|" + project)); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-    const 记工作轮次 = (project, value) => { try { localStorage.setItem("blueprint.work-rounds|" + project, JSON.stringify(value)); } catch { /* 无痕窗口不记 */ } };
-    /* 轮（固定线轮次.js）：本机记每个 dock 名下看第几轮。 */
-    const 读看轮 = project => { try { const value = JSON.parse(localStorage.getItem("blueprint.rounds|" + project)); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-    const 记看轮 = (project, value) => { try { localStorage.setItem("blueprint.rounds|" + project, JSON.stringify(value)); } catch { /* 无痕窗口不记 */ } };
     const history = (id, signal, fresh = false) => 共用图纸读取(id, { signal, fresh });
-    const inside = (path, root) => path === root || path.startsWith(root.replace(/\/+$/, "") + "/");
-    const projects = new Map(), directories = new Map(), loads = new Map(), listeners = new Set();
+    /* 项目（自由蓝图 11-22）：一张蓝图就是一个文件夹，新项目一个节点都没有、也没有会话，所以项目拿文件夹路径认（layout 传 `projectPath`）。
+       `projects` 按路径存：{ tree（`台树` 折好的）, treeVersion, running（会话 → 此刻在不在跑）, cwd, loading, error }。 */
+    const projects = new Map(), loads = new Map(), listeners = new Set();
     const refreshTimers = new Map();
-    const runningLoads = new Map(), runningVersions = new Map();
-    let runningClock = 0;
+    const runningVersions = new Map();
+    let runningClock = 0, treeClock = 0;
     let stream;
-    const runningOverview = 创建运行概览({ read: async (project, signal) => {
-      // session.list 已在服务端按项目目录与父链认领节点，包括冷会话与辅助会话。
-      const [value, members] = await Promise.all([
-        fetch('/studio/api/running', { credentials: 'same-origin', signal }).then(response => {
-          if (!response.ok) throw new Error(译('读取运行列表失败（HTTP {status}）', { status: response.status }));
-          return response.json();
-        }),
-        rpc('session.list', { projectSessionId: project }, signal),
-      ]);
-      return 归组运行(value, members, project);
-    } });
-    async function 停运行(body) {
-      const response = await fetch('/studio/api/kill', { method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      if (!response.ok) throw new Error(译('停止失败（HTTP {status}）', { status: response.status }));
-      const result = await response.json();
-      if (!result.ok) throw new Error(result.message || 译('停止失败'));
-      return result;
-    }
-    const 停一项 = row => 停运行项(row, { rpc, kill: 停运行 });
+    const 树Of = data => data?.lineage?.tree || data?.tree || (data?.节点们 || data?.根们 ? data : null);
     const questionProjection = 创建问题投影();
     const questionSource = { getSnapshot: questionProjection.getSnapshot,
       subscribe(listener) { const off = questionProjection.subscribe(listener); connect(); return off; } };
     const publish = () => { for (const listener of listeners) listener(); };
-    function ownerOf(cwd) {
-      return cwd && [...directories].filter(([root]) => inside(cwd, root))
-        .sort(([a], [b]) => b.length - a.length)[0]?.[1];
-    }
-    function remember(data, id, cwd, version) {
-      const selected = data.sessions?.find(row => row.id === id);
-      if (selected?.名册错误) throw new Error(selected.名册错误);
-      for (const row of data.sessions || []) {
-        if (row.cwd && row.projectRootSession) directories.set(row.cwd, row.projectRootSession);
-      }
-      const root = selected?.projectRootSession || ownerOf(cwd || selected?.cwd);
-      if (!root) return null;
-      // history 已按项目根归属返回整棵树，不再请求第二次根会话。
-      if (data.lineage?.root !== root) throw new Error(译("项目图纸形状不合：项目归属与 lineage.root 不一致"));
-      const tree = data.lineage.tree;
-      if (!tree || !Array.isArray(tree.nodes) || !Array.isArray(tree.roots)) {
-        throw new Error(译("项目图纸形状不合：缺少 nodes 或 roots"));
-      }
-      const previous = projects.get(root)?.running || {};
-      const running = Object.fromEntries((data.sessions || []).map(row => [row.id,
-        (runningVersions.get(row.id) || 0) > version ? previous[row.id] : row.running]));
-      projects.set(root, { tree, running, cwd: data.sessions?.find(row => row.id === root)?.cwd || cwd || selected?.cwd, clock: data.工作时间 || null, loading: false, error: "" });
+    /** SSE 帧、旧的会话号认回到哪个项目：路径对得上，或者树上有这个会话。 */
+    const 项目Of = 键 => 键 && (projects.has(键) ? 键 : [...projects].find(([, p]) => p.tree?.nodes?.some(n => n.会话 === 键))?.[0]);
+    function remember(data, key, version) {
+      const receivedTree = 树Of(data);
+      if (!receivedTree) throw new Error(译("项目图纸形状不合：缺少 根们 或 节点们"));
+      const previous = projects.get(key);
+      // 读取期间收到过更新的实时树，就保留那份，避免旧 HTTP 响应把状态倒退。
+      const keepTree = (previous?.treeVersion || 0) > version.tree;
+      const tree = keepTree ? previous.tree : 台树({ ...receivedTree, project: key });
+      projects.set(key, { tree, treeVersion: Math.max(previous?.treeVersion || 0, version.tree), running: previous?.running || {},
+        cwd: key, loading: false, error: "" });
       while (projects.size > 16) projects.delete(projects.keys().next().value);
       publish();
-      return projects.get(root);
+      return projects.get(key);
     }
-    async function loadProject(id, cwd, force = false) {
-      const root = ownerOf(cwd), key = root || cwd || id;
-      if (!force && root && projects.has(root)) return projects.get(root);
-      const existing = loads.get(key) || loads.get(id);
-      if (existing) {
-        // 会话元数据稍后补出 cwd 时，仍复用最初那一趟读取。
-        loads.set(key, existing);
-        return existing;
-      }
-      const version = runningClock;
-      const pending = history(root || id, undefined, force).then(data => remember(data, root || id, cwd, version))
-        .finally(() => { for (const [key, value] of loads) if (value === pending) loads.delete(key); });
-      loads.set(key, pending); loads.set(id, pending);
+    async function loadProject(key, force = false) {
+      if (!key) return null;
+      if (!force && projects.has(key)) return projects.get(key);
+      if (loads.has(key)) return loads.get(key);
+      const version = { tree: ++treeClock };
+      const pending = history(key, undefined, force).then(data => remember(data, key, version))
+        .finally(() => { if (loads.get(key) === pending) loads.delete(key); });
+      loads.set(key, pending);
       return pending;
-    }
-    function saveRunning(root, items, version = runningClock) {
-      const previous = projects.get(root);
-      if (!previous) return;
-      const running = { ...previous.running };
-      for (const row of items) if ((runningVersions.get(row.sessionId) || 0) <= version) running[row.sessionId] = row.running;
-      projects.set(root, { ...previous, running }); publish();
-    }
-    function refreshRunning(root) {
-      if (runningLoads.has(root)) return runningLoads.get(root);
-      const version = runningClock;
-      const pending = 读取节点会话(rpc, root).then(items => saveRunning(root, items, version))
-        .catch(error => {
-          if (projects.has(root)) projects.set(root, { ...projects.get(root), error: error.message });
-          publish();
-        }).finally(() => runningLoads.delete(root));
-      runningLoads.set(root, pending); return pending;
     }
     function connect() {
       if (stream) return;
       // 全项目广播；不因看图提升冷会话为活会话。
       stream = new EventSource("/studio/api/stream", { withCredentials: true });
-      stream.onopen = () => { for (const root of projects.keys()) void refreshRunning(root); };
+      // 重连以后每个看着的项目重读一次树（断线期间的变化不丢）。
+      stream.onopen = () => { for (const key of projects.keys()) void loadProject(key, true).catch(() => {}); };
       stream.onmessage = event => {
         try {
           const frame = JSON.parse(event.data);
           questionProjection.accept(frame);
-          runningOverview.accept(frame);
-          if (frame.type === "blueprint.tree" && projects.has(frame.root)) {
-            if (!Array.isArray(frame.tree?.nodes) || !Array.isArray(frame.tree?.roots)) {
-              throw new Error(译("项目实时图纸形状不合"));
-            }
-            projects.set(frame.root, { ...projects.get(frame.root), tree: frame.tree, loading: false, error: "" });
-            publish();
-            if (frame.tree.nodes.some(node => node.带们?.some(band => (band.主会话 || band.会话) && typeof projects.get(frame.root)?.running?.[band.主会话 || band.会话] !== 'boolean'))) void refreshRunning(frame.root);
-          } else if (frame.type === 'blueprint.work-time') {
-            for (const [root, previous] of projects) if (previous.cwd === frame.project) {
-              if (!previous.clock || frame.asOf > previous.clock.asOf || (frame.asOf === previous.clock.asOf && frame.sequence >= previous.clock.sequence)) projects.set(root, { ...previous, clock: frame });
-            }
+          const key = 项目Of(frame.项目) || 项目Of(frame.root);
+          if (frame.type === "blueprint.tree" && key) {
+            const tree = 树Of(frame);
+            if (!tree) throw new Error(译("项目实时图纸形状不合"));
+            projects.set(key, { ...projects.get(key), tree: 台树({ ...tree, project: key }), treeVersion: ++treeClock, loading: false, error: "" });
             publish();
           } else if (frame.type === 'blueprint.busy' && typeof frame.busy === 'boolean') {
             runningVersions.set(frame.session, ++runningClock);
             for (const [root, previous] of projects) {
-              if (Object.hasOwn(previous.running || {}, frame.session) || previous.tree.nodes.some(node => node.带们?.some(band => (band.主会话 || band.会话) === frame.session))) {
+              if (previous.tree?.nodes?.some(node => node.会话 === frame.session)) {
                 projects.set(root, { ...previous, running: { ...previous.running, [frame.session]: frame.busy } });
               }
             }
             publish();
-          } else if (frame.type === "blueprint.roster_changed" && projects.has(frame.root)) {
-            clearTimeout(refreshTimers.get(frame.root));
-            refreshTimers.set(frame.root, setTimeout(() => {
-              refreshTimers.delete(frame.root);
-              void loadProject(frame.root, undefined, true).catch(error => {
-                projects.set(frame.root, { ...projects.get(frame.root), error: error.message }); publish();
+          } else if (frame.type === "blueprint.roster_changed" && key) {
+            clearTimeout(refreshTimers.get(key));
+            refreshTimers.set(key, setTimeout(() => {
+              refreshTimers.delete(key);
+              void loadProject(key, true).catch(error => {
+                projects.set(key, { ...projects.get(key), error: error.message }); publish();
               });
             }, 250));
-          } else if (frame.type === "blueprint.tree_error" && projects.has(frame.root)) {
-            projects.set(frame.root, { ...projects.get(frame.root), error: frame.message }); publish();
+          } else if (frame.type === "blueprint.tree_error" && key) {
+            projects.set(key, { ...projects.get(key), error: frame.message }); publish();
+            // 后台重载那一刻算树失败（inactive context）：一秒后再读一次，读到就把错撤了。
+            if (/inactive context/.test(String(frame.message || ''))) setTimeout(() => { void loadProject(key, true).catch(() => {}); }, 1000);
           }
         } catch (error) {
           for (const [root, previous] of projects) projects.set(root, { ...previous, error: error.message });
@@ -166,332 +113,462 @@ window.__ModuleLoader__.load({
         }
       };
       stream.onerror = () => {
-        runningOverview.disconnected();
         for (const [root, previous] of projects) projects.set(root, { ...previous, error: 译("图纸实时连接中断，正在重连") });
         publish();
       };
     }
 
-    /* ── 座位图纸（2026-10-14，照用户给的座位示意图排）─────────────────────────
-       左一列是总 seat：卡里是当前这件工作的 helm 砖，卡顶卡底露出前后几件工作的边。
-       第二列每个座位一张卡：卡里是这个座位在这件工作上的分身砖；没有节点时收成标题横条。
-       helm 自己派、不坐座位的旧块排在座位下面同一列。每个分身／旧块的整棵子树往右长。
-       砖由原渲染器的可选「顶栏右签」画；这里定位置、画座位卡和选分身那一圈。 */
-    // 座位保留独立的身份与操作区；当前任务在浅底工作区内，节点保持原宽。
-    const 卡边 = 16, 卡脊 = 24, 卡头 = 80, 卡脚 = 卡边, 卡宽 = 256, 列距 = 280, 行缝 = 20, 座距 = 48, 顶 = 80, 左 = 40;
-    const X1 = 左 + 卡宽 + 56 + 卡脊 + 卡边, 空砖高 = 74, 空座高 = 54, 选项高 = 47, 选项距 = 53;
-    /* 轮次栏属于节点本体；seat 为完整节点加宽，右侧保留卡边。 */
-    const 轨宽 = 24;
-    const 两位 = i => String(i).padStart(2, "0");
+    /* ── 图纸（自由蓝图 11-22）：最上面一排是各个第一个节点，每个节点后面接的排在它下面。
+       排法在 台树.js（台树、排台树）。砖照旧由原渲染器的可选「顶栏右签」画；这里定位置、接动画、镜头、加号、拖动和删除。 */
     /* 位置变化 540ms、入场 450ms、退场 160ms；入场单独使用舒展的曲线。 */
-    const 动长 = 540, 缓 = "cubic-bezier(.22,1,.36,1)", 缓出 = t => 图纸缓出(t);
+    const 动长 = 540, 缓出 = t => 图纸缓出(t);
+    // 竖排加节点时的虚线卡：借分工方案灰卡，号 '新' 的假方案（不会和后台的方案号撞：后台的方案号是数字）。
+    const 虚案 = '新', 虚卡号 = `方案:${虚案}:新`;
+    /* 11-23 晚用户在磁块版上圈掉虚线卡：「就不要这个部分了」——几种节点已经是一列真的节点卡，新节点的位置不再先画一张虚线卡；
+       线直接从点开的那个加号出来、分进每一张卡。虚线卡那一套先关着（改回 true 就回来）。 */
+    const 用虚卡 = false;
+    /** 一排末尾那个「同一层再加一个」的加号（11-24）的选择器：面板认它当锚。 */
+    const 层加锚 = 上一层 => `.bpc-sib-add[data-parent="${CSS.escape(String(上一层))}"]`;
     const 能动 = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
     const 线样 = el => el.classList.contains("o-gone") ? ["#A8ADAE", 1, ""] : el.classList.contains("o-idle") ? ["var(--edge-plan)", 1.25, "4 4"]
       : el.classList.contains("o-dead") ? ["var(--edge-dead)", 1, ""] : ["var(--edge-live)", 1.5, ""];
-    /* 第三版（10-24）：总座位卡里是这一阶段的总 dock（helm 派出的 dock，一个阶段一个），卡上面单独摆 helm（问题解决机）那块砖；
-       卡上的「阶段」在几个总 dock 之间切。还没派出总 dock 时，卡是空的，helm 照样摆在上面。 */
-    function 座位局(tree, work, 独立, 轮选择 = {}, 看阶段 = null) {
-      const nodes = (tree?.nodes || []).filter(node => 砖态Of(node) !== "gone"), 座位们 = tree?.座位们 || [];
-      const 工作组 = 工作轮组(tree?.nodes || [], 轮选择), works = 工作组.map(group => group.current);
-      const 本组 = 工作组.find(group => group.key === String(work) || group.rounds.some(node => String(node.工作 || node.号) === String(work)));
-      const 根 = 本组?.current || works[0] || null;
-      const 有座 = new Set(座位们.map(seat => seat.name));
-      // 总 dock＝helm 派出的阶段 dock（座位上的分身不算）。helm 一直单独一块摆在卡上面；
-      // 卡里只放当前阶段的总 dock，还没派出时卡空着。
-      const 总dock们 = 根 ? (根.children || []).map(id => nodes.find(node => node.node_id === id))
-        .filter(node => node?.类型 === "dock" && !有座.has(node.座位名)).sort((a, b) => 号序(a.号, b.号)) : [];
-      // 用户新建了阶段、这一阶段的总 dock 还没派出（studio 给的「等新阶段」）：卡里也画空砖，以前的阶段只留在阶段切换里。
-      const 阶段 = 总dock们.find(node => node.node_id === 看阶段)
-        || (根?.等新阶段 ? null : [...总dock们].reverse().find(node => !node.交了 && 砖态Of(node) !== "done") || 总dock们.at(-1)) || null;
-      // 座位就是 helm（十 54）：卡里放这一阶段的总 dock。点座位切到 helm 节点，保留当前页签。
-      // 还没派出过，helm 仍当这棵树的根（孩子和连线照旧挂它），只是卡里画成空砖（座位树）。
-      const helm = 阶段 || 根, helm节点 = 根;
-      const 这件 = 根 ? String(根.工作 || 根.号) : "";
-      const 座位 = 座位们.map((seat, i) => {
-        const 分身们 = nodes.filter(node => node.类型 === "dock" && node.座位名 === seat.name).sort((a, b) => 号序(a.号, b.号));
-        // 这件工作在一个座位上可能有几个分身（原来的交回后开了新的）：默认显示在干活的，没有就显示最新的；旧的留在选分身名单里。
-        const 本件们 = 分身们.filter(node => String(node.工作) === 这件).reverse();
-        // 交回了的不算在干活，哪怕它最后一轮被切断、亮着停止（10-22：3 号交给第二轮 5 号后，默认还落在 3 号）。
-        const 本工作 = 本件们.find(node => !node.交了 && 砖态Of(node) !== "done") || 本件们[0] || null;
-        const 选 = 分身们.find(node => node.node_id === 独立[seat.name]) || 本工作;
-        return { key: "seat:" + seat.name, seat, 号: "S." + 两位(i + 1), 分身们, 本工作, 选, 独立: !!选 && 选 !== 本工作 };
-      });
-      // 以前阶段的总 dock 不当直属块画（helm 当根、卡里是空砖时，它们只在阶段切换里）。
-      const 直属 = helm ? (helm.children || []).map(id => nodes.find(node => node.node_id === id))
-        .filter(node => node && !总dock们.includes(node) && !(node.类型 === "dock" && 有座.has(node.座位名))) : [];
-      return { works, 工作组, helm, helm节点, 总dock们, 这件, 座位, 直属 };
-    }
-    /* 交给渲染器的那棵树：helm 底下只挂跟着这件工作的分身和它直属的旧块；独立查看的分身单独成一棵。 */
-    /* 轮局（固定线轮次.js）：轮属于派活的 dock。每个 dock 名下只挂它看的那一轮派出（或叫回）的孩子，
-       看旧轮时这些孩子照那一轮的快照画；孙辈跟它们自己的上级走，不吃上面的轮号。 */
-    function 座位树(tree, 局, 轮局 = {}, 全轮 = false) {
-      const byId = new Map(tree.nodes.map(node => [node.node_id, node])), 收 = new Map();
-      // 这个节点名下这一批：[孩子, 画成第几轮的快照（0＝照实时）]
-      const 这批 = (id, 孩子们) => {
-        const r = 全轮 ? null : 轮局?.[id], 旧 = r && r.看 < r.最新 ? r.看 : 0;
-        return 孩子们.filter(child => !r || 在第几轮(byId.get(child), r.看)).map(child => [child, 旧]);
-      };
-      const walk = (id, 旧 = 0) => {
-        const node = byId.get(id);
-        if (!node || 砖态Of(node) === "gone" || 收.has(id)) return;
-        收.set(id, 旧 ? 旧轮样子(node, 旧, 译) : node);
-        这批(id, node.children || []).forEach(([child, n]) => walk(child, n));
-      };
-      // 全轮只沿当前阶段的真实下属展开，不带入独立查看的其他阶段分身；原选轮记录保持不动。
-      const 跟座 = 全轮 ? [] : 局.座位.filter(s => s.选 && !s.独立).map(s => s.选.node_id);
-      const 直属 = 局.helm ? 这批(局.helm.node_id, 全轮 ? (局.helm.children || []).filter(id => !局.总dock们?.some(node => node.node_id === id))
-        : 局.直属.map(node => node.node_id)) : [];
-      const 跟 = [...跟座, ...直属.map(([id]) => id)];
-      const 独 = 全轮 ? [] : 局.座位.filter(s => s.独立).map(s => s.选.node_id);
-      // 卡里的这一阶段的根（总 dock，或还没派出时的 helm）：不折（折了座位卡就空了）；之后的节点都向右展开。
-      // 还没派出总 dock：helm 就是座位本身，不画进卡里；同一个位置画一块总 dock 大小的空灰砖（渲染器的「空位」）。
-      const 空位 = 局.helm && 局.helm === 局.helm节点 ? { node_id: 局.helm.node_id, 号: 局.helm.号, 工作: 局.helm.工作,
-        parent: 局.helm.parent, previous: 局.helm.previous, 类型: "dock", 带们: [], 空位: true } : null;
-      if (局.helm) 收.set(局.helm.node_id, { ...(空位 || 局.helm), 是Blueprint: true, children: 跟 });
-      跟座.forEach(id => walk(id)); 直属.forEach(([id, n]) => walk(id, n)); 独.forEach(id => walk(id));
-      return { ...tree, roots: [...(局.helm ? [局.helm.node_id] : []), ...独], nodes: [...收.values()] };
-    }
-    /* dock 的轮次在铭牌内，不加宽卡片；旧节点的轮次侧栏仍保留原占位。 */
-    const 卡轨Of = (局, 轮局) => [局.helm, ...局.座位.map(s => s.选)]
-      .some(node => node && node.类型 !== 'dock' && (轮局?.[node.node_id]?.轮次.length || 0) >= 2) ? 轨宽 : 0;
-    /* 渲染器回调：给每块砖定位置（y 是这一行的顶），顺手算出座位卡的框和每块砖归哪一排。 */
-    /* 轨：有轮次竖条时每张卡加宽的宽度（轨宽），座位那一列跟着右移；没有就是 0，排法和原来一样。 */
-    function 排座位(vis, 尺, 局, 锚 = null, 轨 = 0) {
-      const pos = {}, 框 = [], 属 = {}, 排框 = {}, X1 = 左 + 卡宽 + 轨 + 56 + 卡脊 + 卡边, 卡宽轨 = 卡宽 + 轨;
-      const 在 = new Set(vis.map(node => node.node_id));
-      const 排树 = (root, x, 有卡) => {
-        // 按实际接线中心排树：座位取外框中线，普通节点取砖中线；单子不做网格取整。
-        const 中线 = node => 尺.高(node) / 2 + (有卡 && node.node_id === root.node_id ? (卡脚 - 卡头) / 2 : 0);
-        const p = {}; let cur = 0;
-        const place = (node, x) => {
-          const 起 = cur, kids = 尺.孩子(node);
-          if (!kids.length) { p[node.node_id] = { x, y: cur }; cur += 尺.高(node) + 行缝; return p[node.node_id]; }
-          const ps = kids.map(k => place(k, x + 列距)), 末 = kids[kids.length - 1];
-          let y = kids.length === 1 ? ps[0].y + 中线(kids[0]) - 中线(node)
-            : Math.round(((ps[0].y + ps[ps.length - 1].y + 尺.高(末)) / 2 - 中线(node)) / 10) * 10;
-          if (y < 起) { const d = 起 - y, 下移 = k => { p[k.node_id].y += d; 尺.孩子(k).forEach(下移); }; kids.forEach(下移); y = 起; cur += d; }
-          p[node.node_id] = { x, y }; cur = Math.max(cur, y + 尺.高(node) + 行缝);
-          return p[node.node_id];
-        };
-        place(root, x);
-        return { p, 底: cur - 行缝 };
-      };
-      let cur = 顶;
-      const 中们 = [], 占位 = [], byId = new Map(vis.map(node => [node.node_id, node]));
-      // 座位外框按基础间距排；只比较横向相交的实际卡片，不占用整棵子树的矩形留白。
-      // 保留此前所有树的下轮廓，隔着一个叶子座位也能避开更早的深层子节点。
-      const 放组 = (key, 轮廓) => {
-        let y = Math.max(cur, 顶 - Math.min(...轮廓.map(rect => rect.y)));
-        for (const rect of 轮廓) for (const prev of 占位) {
-          if (rect.x < prev.x + prev.w && prev.x < rect.x + rect.w)
-            y = Math.max(y, prev.y + prev.h + 行缝 - rect.y);
-        }
-        const placed = 轮廓.map(rect => ({ ...rect, y: rect.y + y }));
-        占位.push(...placed);
-        排框[key] = {
-          x0: Math.min(...placed.map(rect => rect.x)), y0: Math.min(...placed.map(rect => rect.y)),
-          x1: Math.max(...placed.map(rect => rect.x + rect.w)), y1: Math.max(...placed.map(rect => rect.y + rect.h)),
-        };
-        return y;
-      };
-      const 放行 = (root, key, 有卡) => {
-        const 座宽 = Math.max(有卡 ? 卡宽轨 : 0, 尺.宽(root) + 卡脊 + 卡边 * 2);
-        const 砖x = X1;
-        const t = 排树(root, 砖x, 有卡), r = t.p[root.node_id], h = 尺.高(root);
-        const 基 = r.y - (有卡 ? 卡头 : 0), 卡高 = h + 卡头 + 卡脚;
-        const 轮廓 = Object.entries(t.p).filter(([id]) => !有卡 || id !== root.node_id).map(([id, q]) => ({
-          x: q.x, y: q.y - 基, w: 尺.宽(byId.get(id)), h: 尺.高(byId.get(id)),
-        }));
-        if (有卡) 轮廓.push({ x: X1 - 卡脊 - 卡边, y: 0, w: 座宽, h: 卡高 });
-        const y = 放组(key, 轮廓), dy = y - 基;
-        for (const [id, q] of Object.entries(t.p)) {
-          pos[id] = { x: q.x, y: q.y + dy }; 属[id] = key;
-        }
-        if (有卡) 框.push({ key, 节点: root.node_id, x: X1 - 卡脊 - 卡边, y, w: 座宽, h: 卡高, 砖: { x: 砖x, y: r.y + dy, w: 尺.宽(root), h } });
-        中们.push(有卡 ? y + 卡高 / 2 : r.y + dy + h / 2);
-        cur = y + (有卡 ? 卡高 + 座距 : h + 行缝);
-      };
-      for (const s of 局.座位) {
-        if (s.选 && 在.has(s.选.node_id)) 放行(s.选, s.key, true);
-        else {
-          const h = 空座高;
-          const y = 放组(s.key, [{ x: X1 - 卡脊 - 卡边, y: 0, w: 卡宽轨, h }]);
-          框.push({ key: s.key, x: X1 - 卡脊 - 卡边, y, w: 卡宽轨, h, 空: true, 砖: { x: X1, y: y + h, w: 200, h: 0 } });
-          中们.push(y + h / 2); cur = y + h + 座距;
-        }
-      }
-      const 座上 = new Set(局.座位.map(s => s.选?.node_id));
-      const 直属 = [...new Map([...局.直属, ...(byId.get(局.helm?.node_id)?.children || []).map(id => byId.get(id))]
-        .filter(node => node && 在.has(node.node_id) && !座上.has(node.node_id)).map(node => [node.node_id, node])).values()];
-      for (const node of 直属) 放行(node, "直属:" + node.node_id, false);
-      cur = Math.max(cur, ...占位.map(rect => rect.y + rect.h + 行缝));
-      // 按卡里实际画的那块量（还没派出总 dock 时是空砖，不是 helm）。
-      const H = 局.helm && (byId.get(局.helm.node_id) || 局.helm);
-      if (H && 在.has(H.node_id)) {
-        const hh = 尺.高(H), 孩子 = 尺.孩子(H);
-        const 出线中 = 孩子.map(node => {
-          const card = 框.find(card => card.节点 === node.node_id);
-          return card ? card.y + card.h / 2 : pos[node.node_id]?.y + 尺.高(node) / 2;
-        }).filter(Number.isFinite);
-        const 对齐 = 出线中.length ? 出线中 : 中们, 中线 = hh / 2 + (卡脚 - 卡头) / 2;
-        const 居中 = 对齐.length ? (对齐[0] + 对齐[对齐.length - 1]) / 2 - 中线 : 顶 + 卡头;
-        // 总节点对齐整组 seat 的中心；首个开工的分身不会把它拉向一端。
-        const 座位中 = 框.length ? (Math.min(...框.map(card => card.y)) + Math.max(...框.map(card => card.y + card.h))) / 2 : null;
-        const y = 座位中 !== null ? 座位中 - 中线
-          : 出线中.length === 1 ? 居中 : Math.max(顶 + 卡头, Math.round(居中 / 10) * 10);
-        const 座宽 = Math.max(卡宽轨, 尺.宽(H) + 卡脊 + 卡边 * 2);
-        const 砖x = 左 + 卡脊 + 卡边;
-        pos[H.node_id] = { x: 砖x, y }; 属[H.node_id] = "helm";
-        框.unshift({ key: "helm", 节点: H.node_id, x: 左, y: y - 卡头, w: 座宽, h: hh + 卡头 + 卡脚, 砖: { x: 砖x, y, w: 尺.宽(H), h: hh } });
-        排框.helm = { x0: 左, y0: y - 卡头, x1: 左 + 座宽, y1: y + hh + 卡脚 };
-        cur = Math.max(cur, y + hh + 卡脚 + 行缝);
-      }
-      if (!H) {
-        const y = 顶, h = 空座高;
-        框.unshift({ key: "helm", x: 左, y, w: 卡宽轨, h, 空: true, 砖: { x: 左 + 卡脊 + 卡边, y: y + h, w: 200, h: 0 } });
-        排框.helm = { x0: 左, y0: y, x1: 左 + 卡宽轨, y1: y + h };
-        cur = Math.max(cur, y + h + 行缝);
-      }
-      // 兜底：没排到的砖（不该有）排在最底下，不许丢。
-      for (const node of vis) if (!pos[node.node_id]) { pos[node.node_id] = { x: X1, y: cur }; cur += 尺.高(node) + 行缝; }
-      const 右 = Math.max(左 + 卡宽轨, ...框.map(card => card.x + card.w), ...vis.map(node => pos[node.node_id].x + 尺.宽(node)));
-      // 压缩／展开围绕整列 seat 的中心腾空间；没有座位时沿用总 seat 的中心。
-      const 座位框 = 框.filter(card => card.key !== 'helm'), 中框 = 座位框.length ? 座位框 : 框;
-      const 中心 = (Math.min(...中框.map(card => card.y)) + Math.max(...中框.map(card => card.y + card.h))) / 2;
-      const layout = 锚定座位({ pos, w: 右 + 400, h: cur + 300, 框, 属, 排框, 中心, 界: { x0: 左 - 20, y0: 顶 - 30, x1: 右 + 20, y1: cur } }, 锚);
-      layout.接点 = 座位连线锚点(layout.框);
-      const 总卡 = layout.框.find(card => card.key === 'helm');
-      if (总卡) {
-        // 总览只取座位外框和直属任务本身，右方的深层工作树不拉宽聚焦镜头。
-        layout.总览 = { x0: 总卡.x, x1: Math.max(...layout.框.map(card => card.x + card.w),
-          ...直属.filter(node => layout.pos[node.node_id]).map(node => layout.pos[node.node_id].x + 尺.宽(node))) };
-        const 名单 = 局.总dock们 || [], i = 名单.indexOf(局.helm), 展 = 锚?.key === "helm";
-        // 项目总闸摆在卡下面：全部停止、全部启动、协作设置（原 solo 开关的位置），最下面是全局模型；一行 42（32 高加 10 缝）。
-        const y = 分身下界(总卡, 名单, i, 展) + 20;
-        layout.总控 = { x: 总卡.x, y, w: 总卡.w, 停y: y, 启y: y + 42, 审y: y + 84, 模y: y + 126 };
-        layout.界.y1 = Math.max(layout.界.y1, y + 126 + 32 + 20);
-      }
-      return layout;
-    }
 
-    /* 协作设置（协 7，10-29 用户：「solo 开关我想换到一个全新的控制界面」，选了样稿 B）：先选一种做法，细调收起来。
-       四个预设一点填满整张表；建项目、新建阶段选的 solo、build 各对上一个。细调是 谁（总制作人、各部分）× 在哪儿参与（开头、计划、验收）。
-       数据是 studio 给的 tree.collab（node/src/协作设置.js 读名册），改一处发一次 /studio/api/collab，回来整张表换新的。 */
-    const 协作预设们 = () => [
-      { id: "solo", mode: "solo", name: 译("全交给你们"), say: 译("我都说清楚了，做完再说"), next: 译("不来问你，做完直接交；遇到选择自己判断") },
-      { id: "accept", name: 译("只验收结果"), say: 译("计划不用给我看，做出来我要亲自看过"), next: 译("过程中不来问你，整体做完请你验收，你说行才算完") },
-      { id: "build", mode: "build", name: 译("一起做"), say: 译("我大概知道要什么，计划和结果都要过目"), next: 译("开头和你对清楚，计划给你看，要拿主意时问你，做完请你验收") },
-      { id: "deep", name: 译("深度参与"), say: 译("每一部分我都想看"), next: 译("每个部分的计划给你审、做完都请你验收；会多停下来等你") }];
-    const 协作列们 = () => ({ talk: 译("开头"), plan: 译("计划"), accept: 译("验收") });
-    const 协作列说明 = () => ({ talk: 译("开头先和你对清楚要做的"), plan: 译("计划给你审，你通过了才做"), accept: 译("做完请你亲自验收，你回了话才交") });
-    const 协作预设名 = id => id === "custom" ? 译("自定") : 协作预设们().find(p => p.id === id)?.name || "—";
-    function BlueprintCollabPanel({ collab, busy, onSet, onClose }) {
-      const [细, set细] = React.useState(collab.preset === "custom");
-      const [展开, set展开] = React.useState(false);
-      const 列 = collab.columns || ["talk", "plan", "accept"], 列名 = 协作列们(), 列说 = 协作列说明();
-      const 格 = (who, points, point, { 跟着 = false } = {}) => {
-        const on = points.includes(point) || point === "talk" && points.includes("spark");
-        return h("td", { key: point }, h("button", { type: "button", role: "checkbox", "aria-checked": on, disabled: busy,
-          className: "bpc-collab-cell" + (跟着 ? " is-follow" : ""), title: 列说[point] + (跟着 ? " · " + 译("跟着「各部分」那一行") : ""),
-          onClick: () => onSet({ who, point, on: !on }) }, point === "talk" && points.includes("spark") ? 译("想") : null));
-      };
-      const 部分们 = collab.blocks || [];
-      return h("section", { className: "bpc-collab-panel", "aria-label": 译("协作设置"), onKeyDown: e => { if (e.key === "Escape") onClose(); } },
-        h("div", { className: "bpc-collab-over" }, h("span", null, "COLLAB"), h("span", null, 译("这一阶段你想参与多少")),
-          h("button", { type: "button", className: "bpc-collab-close", onClick: onClose, "aria-label": 译("收起") }, "×")),
-        h("div", { className: "bpc-collab-modes", role: "radiogroup", "aria-label": 译("这一阶段你想参与多少") }, 协作预设们().map((p, i) =>
-          h("button", { key: p.id, type: "button", role: "radio", "aria-checked": collab.preset === p.id, disabled: busy, className: "bpc-collab-mode",
-            onClick: () => collab.preset !== p.id && onSet({ preset: p.id }) },
-            h("span", { className: "bpc-collab-mode-head" }, h("span", null, h("i", null, String(i + 1).padStart(2, "0")), p.name),
-              h("span", { className: "bpc-collab-tag" }, p.mode ? 译("建项目时的 {mode}", { mode: p.mode }) : ""),
-              h("span", { className: "bpc-collab-check", "aria-hidden": true }, collab.preset === p.id ? "✓" : "")),
-            h("span", { className: "bpc-collab-say" }, p.say), h("span", { className: "bpc-collab-next" }, p.next)))),
-        h("div", { className: "bpc-collab-fine" + (细 ? " is-open" : "") },
-          h("button", { type: "button", className: "bpc-collab-fine-head", "aria-expanded": 细, onClick: () => set细(v => !v) },
-            h("span", { className: "k" }, 译("细调")),
-            h("span", { className: "v" }, collab.preset === "custom" ? 译("自定：和上面四种都不一样") : 译("想单独调某一层、某一部分，在这里点")),
-            h("span", { className: "tw", "aria-hidden": true }, 细 ? "▾" : "▸")),
-          细 ? h(React.Fragment, null,
-            h("table", { className: "bpc-collab-table" },
-              h("thead", null, h("tr", null, h("th", null, 译("谁")), 列.map(点 => h("th", { key: 点, title: 列说[点] }, 列名[点])))),
-              h("tbody", null,
-                h("tr", null, h("td", null, h("b", null, 译("总制作人"))), 列.map(点 => 格("helm", collab.helm || [], 点))),
-                h("tr", null, h("td", null, h("b", null, 译("各部分")), 部分们.length ? h("button", { type: "button", className: "bpc-collab-caret", "aria-expanded": 展开,
-                  onClick: () => set展开(v => !v) }, (展开 ? "▾ " : "▸ ") + 部分们.length) : h("span", { className: "bpc-collab-caret is-none" }, 译("还没分出来"))),
-                  列.map(点 => 格("parts", collab.parts || [], 点))),
-                展开 ? 部分们.map(b => h("tr", { key: b.id, className: "is-part" },
-                  h("td", null, h("span", { className: "code" }, b.id), h("span", { className: "nm", title: b.name }, b.name)),
-                  列.map(点 => 格(b.id, b.points || [], 点, { 跟着: !b.byUser })))) : null)),
-            h("div", { className: "bpc-collab-ask", role: "radiogroup", "aria-label": 译("过程中要拿主意时") },
-              h("span", { className: "k" }, 译("过程中要拿主意时")),
-              [["ask", 译("问我")], ["self", 译("自己判断")]].map(([id, label]) => h("button", { key: id, type: "button", role: "radio",
-                "aria-checked": collab.ask === id, disabled: busy, onClick: () => collab.ask !== id && onSet({ ask: id }) }, label)))) : null),
-        h("p", { className: "bpc-collab-foot" }, 译("改了从下一步起生效；正在等你的那一处关掉，就不再等你。")));
-    }
+    const 取柔和皮肤 = () => document.documentElement.hasAttribute('data-blueprint-editorial-paper') ? 'paper'
+      : document.documentElement.hasAttribute('data-blueprint-soft-workbench') ? 'soft' : '';
+    const 订柔和皮肤 = listener => {
+      window.addEventListener('blueprint-soft-workbench', listener);
+      return () => window.removeEventListener('blueprint-soft-workbench', listener);
+    };
+    const 取工程皮肤 = () => document.documentElement.hasAttribute('data-blueprint-engineering-skin');
+    const 订工程皮肤 = listener => {
+      window.addEventListener('blueprint-engineering-skin', listener);
+      return () => window.removeEventListener('blueprint-engineering-skin', listener);
+    };
+    const 工程状态标签 = () => [["ask", 译("待回答")], ["stop", 译("已停止")], ["run", 译("正在运行")],
+      ["wait", 译("等待中")], ["done", 译("已完成")], ["idle", 译("未启动")], ["dead", 译("废掉")]];
 
-    function Canvas({ view, leftOpen = true, leftWidth = 520, leftSide = "l", useSessions, navigate, onSelectNode, onNodeDocument, onSelectSeat, onProjectChange, selectedSeat }) {
+    function 工程节点索引({ panelRef, items, states, query, onQuery, onLocate, onClose }) {
+      return h("aside", { className: "bpc-engineering-index", ref: panelRef, "aria-label": 译("节点索引"), onKeyDown: event => { if (event.key === "Escape") onClose(); } },
+        h("header", null, h("strong", null, 译("节点索引")), h("button", { type: "button", onClick: onClose, "aria-label": 译("关闭节点索引") }, "×")),
+        h("div", { className: "bpc-engineering-search" },
+          h("input", { autoFocus: true, type: "search", value: query, onChange: event => onQuery(event.target.value),
+            placeholder: 译("搜索节点编号或名称"), "aria-label": 译("搜索节点编号或名称") })),
+        h("div", { className: "bpc-engineering-results", role: "region", "aria-label": 译("节点索引") },
+          items.length ? h("ul", null, items.map(({ node, state }) => h("li", { key: node.node_id },
+            h("button", { type: "button", onClick: () => onLocate(node.node_id),
+                style: { "--engineering-state": `var(--st-${state}-rail)` } },
+              h("code", null, node.号), h("span", { className: "bpc-engineering-result-name", title: node.名字 }, node.名字),
+              h("small", null, states[state]), h("span", { "aria-hidden": true }, "↗")))))
+            : h("p", { role: "status" }, 译("没有匹配的节点"))));
+    }
+    const 取放映皮肤 = () => document.documentElement.hasAttribute('data-blueprint-cinema');
+    const 订放映皮肤 = listener => {
+      window.addEventListener('blueprint-cinema-skin', listener);
+      return () => window.removeEventListener('blueprint-cinema-skin', listener);
+    };
+    /* `projectPath`：layout 当前打开的项目文件夹（自由蓝图 11-22：新项目没有节点、没有会话，拿路径认）。 */
+    /* 段二（11-22 晚）：看板撤了，只有图纸；`onNeedProject()`：还没有项目（主页那张空白蓝图）时第一次建节点，请 layout 先建项目、回它的路径。 */
+    function Canvas({ leftOpen = true, leftWidth = 520, leftSide = "l", leftAtTop = true, useSessions, navigate, onSelectNode, onNodeDocument, onOpenNodeTab, onProjectChange, hideWorkbenchToolbar, projectName, projectPath, onNeedProject, homeProjects, onOpenProject, onToggleStar, onTrashProject, onEditProject, onNewProject, onOpenFolder, templateDraft, onTemplateDraft, blankPage, onBlankPage }) {
+      const view = 'canvas';
       const sessionId = useSessions(state => Object.values(state.byId).find(row => (row.retainedBy?.mainView || 0) > 0)?.id);
-      const cwd = useSessions(state => sessionId === undefined ? undefined : state.byId[sessionId]?.cwd);
       const [data, setData] = React.useState({ tree: null, loading: false, error: "" });
       const [notice, setNotice] = React.useState('');
-      const [nodeCounts, setNodeCounts] = React.useState(null);
       const 语言 = use界面语言(React);
       const [operationVersion, redrawOperations] = React.useReducer(value => value + 1, 0);
-      const pendingOperations = React.useRef(new Set()), restartRequests = React.useRef(new Map()), projectOperations = React.useRef(new Map());
-      const [modelCatalog, setModelCatalog] = React.useState(null);
+      const pendingOperations = React.useRef(new Set());
+      // 加节点面板（右边）：{ 上一层, 名字, 次 }；null＝关着。
+      const [加在, set加在] = React.useState(null);
+      // 版本叠（段三 2.4，11-24 样稿乙）：开着的那一摞 { id, 号, 名字, 描述, 卡: { x, y, w, h } }。
+      const [版本开, set版本开] = React.useState(null);
+      const 版本收起Ref = React.useRef(null);
+      // 画布底部一行轻提示，几秒后自己消失（11-23：继承上下文没接上时用）。
+      const [轻话, set轻话] = React.useState(null), 轻话时 = React.useRef(0);
+      const 轻提示 = 字 => { clearTimeout(轻话时.current); set轻话(前 => ({ 字, 次: (前?.次 || 0) + 1 })); 轻话时.current = setTimeout(() => set轻话(null), 4200); };
       const viewportRef = React.useRef(null);
       const sceneRef = React.useRef(null), panRef = React.useRef(null);
       const zoomRef = React.useRef(null);
-      const scrollRef = React.useRef(null);
       const stageRef = React.useRef(null);
+      const chromeRef = React.useRef(null), projectToolbarRef = React.useRef(null), projectModelRef = React.useRef(null);
       const wiresRef = React.useRef(null);
-      const motionRef = React.useRef(null), ghostRef = React.useRef(null), overRef = React.useRef(null);
-      const 镜动 = React.useRef(0), 线动 = React.useRef(0), 换位 = React.useRef(null), 见过 = React.useRef(new Set());
-      const 分身动效 = React.useRef(null);
+      const motionRef = React.useRef(null), ghostRef = React.useRef(null);
+      const 镜动 = React.useRef(0), 线动 = React.useRef(0);
       const 入场动效 = React.useRef(null);
       const 自动取景Ref = React.useRef(null);
-      const [取景开, set取景开] = React.useState(读自动取景);
+      // 横排还是竖排（用户 11-22 晚：「增加一个排列顺序的按钮，可以切换横向排列还是纵向排列」）：工具条上一个钮切，记在这台电脑上。
+      const [方向, set方向] = React.useState(读图纸方向);
+      // 项目的模型（用户 11-22 晚要加回来）：模型清单照旧读 RPC llm.models；项目现在用哪个是树上的 `模型`，改走 platform 的 设模型。
+      const [modelCatalog, setModelCatalog] = React.useState(null);
       const 生长动效 = () => 入场动效.current ||= 创建图纸入场动效({ enabled: 能动 });
-      const 切换动效 = () => 分身动效.current ||= 创建分身切换动效({ scene: () => sceneRef.current, ghosts: () => ghostRef.current, duration: 动长, easing: 缓 });
       React.useEffect(() => () => {
-        分身动效.current?.cancel();
         入场动效.current?.finish();
         自动取景Ref.current?.dispose();
         cancelAnimationFrame(镜动.current); cancelAnimationFrame(线动.current);
       }, []);
-      const boardRef = React.useRef(null);
-      const boardScroll = React.useRef(new Map());
-      React.useLayoutEffect(() => {
-        const frame = scrollRef.current, board = boardRef.current;
-        const fit = () => {
-          const { width, height } = frame.getBoundingClientRect();
-          board.style.setProperty("--bpc-board-scale", 看板适配(width, height).scale);
-        };
-        const observer = new ResizeObserver(fit);
-        observer.observe(frame); fit();
-        return () => observer.disconnect();
-      }, [view]);
-      const mirrorRef = React.useRef(null);
+      const 放映皮肤 = React.useSyncExternalStore(订放映皮肤, 取放映皮肤);
+      const [放映专注, set放映专注] = React.useState(true);
+      const 柔和皮肤 = React.useSyncExternalStore(订柔和皮肤, 取柔和皮肤);
+      const 工程皮肤 = React.useSyncExternalStore(订工程皮肤, 取工程皮肤);
+      const 工程索引Ref = React.useRef(null), 工程索引钮Ref = React.useRef(null);
+      const [工程筛选, set工程筛选] = React.useState(null);
+      const [工程索引开, set工程索引开] = React.useState(false);
+      const [工程搜索, set工程搜索] = React.useState('');
+      // 状态只照后台给的那个字（段二 2.7），不拿 dsh 的在跑不在跑去猜。
+      // 主页点模板先只画预览（12-02，模板预览.js）：只在空白页、没有项目时画；回首页、进项目就没了。
+      const [模板预览, set模板预览] = React.useState(null);
+      React.useEffect(() => { if (!blankPage || projectPath) set模板预览(null); }, [blankPage, projectPath]);
+      const 显示树 = React.useMemo(() => 模板预览 ? 台树(预览树Of(模板预览)) : data.tree ? 台树(data.tree) : null, [模板预览, data.tree]);
+      /* 加节点先摆一张虚线卡（11-23 用户挑了竖排样稿乙，又说「横排也一样，统一」）：新节点会落在哪，图上就先在那里多画一张——借分工方案灰卡那一套
+         （号 '新' 的一份假方案，只进画图用的树，不进收件箱、不出方案条），名字、类型跟着面板里填的变。 */
+      const [新卡字, set新卡字] = React.useState({ 类型: '普通', 大师: '', 名字: '' });
+      /* 收件箱贴在第一个节点的卡下面（11-23 用户：「贴在总管卡下面，没有总管时先不显示」；同晚撤了 superagent，「第一个节点本身就可以成为 superagent」）：
+         哪一张认后台的 `树.总管`（最上面一排第一个节点）。图纸里在它旁边放一个坞，收件箱用传送门画进去，跟着图纸平移缩放。图上没有节点就不显示。
+         11-27 用户：「我希望放在侧面，向上展开，不要影响节点图的结构」——坞挂在这张卡左边、底边和卡底对齐，件多了往上长；
+         排布不再给它留地方。它是最上面一排（横排是最左一列）的第一张，左边和上面都没有别的卡，碰不上。 */
+      const 总管号 = 显示树?.总管?.编号 != null ? String(显示树.总管.编号) : null;
+      const [收件坞, set收件坞] = React.useState(null);
+      // 收件箱长高了，看全的范围跟着变（不重排）。
+      React.useEffect(() => {
+        if (!收件坞 || typeof ResizeObserver !== 'function') return;
+        const o = new ResizeObserver(() => latest.current.更新取景?.()); o.observe(收件坞);
+        return () => o.disconnect();
+      }, [收件坞]);
+      const 画虚卡 = 用虚卡 && !!(加在 && !加在.方案);
+      // 收起（11-28 用户：「在所有节点的这个位置，变成一个压缩和展开的按钮，点一下可以隐藏所有子节点，包括子节点的子节点」）：
+      // 收起的卡后面整棵不画；记在这台电脑上，按项目分开。
+      const 收起项目 = data.tree?.project || '';
+      const [收起们, set收起们] = React.useState(() => 读收起(收起项目));
+      React.useEffect(() => { set收起们(读收起(收起项目)); }, [收起项目]);
+      const 切收起 = 号 => set收起们(前 => { const 新 = new Set(前); if (新.has(号)) 新.delete(号); else 新.add(号); 记收起(收起项目, 新); return 新; });
+      const 画树 = React.useMemo(() => {
+        if (!显示树) return 显示树;
+        let 树 = 显示树;
+        if (画虚卡) {
+          const 案 = { 号: 虚案, 提的: 加在.上一层, 节点们: [{ 键: '新', 类型: 新卡字.类型 || '普通', 大师: 新卡字.大师 || '', 名字: 新卡字.名字 || 译('新节点'), 描述: '' }] };
+          树 = 台树({ ...显示树, 方案们: [...(显示树.方案们 || []), 案] });
+        }
+        return 收起树(树, 收起们);
+      }, [显示树, 画虚卡, 加在?.上一层, 新卡字, 收起们]);
+      // 每张卡后面一共有几个（连后面的后面），收起钮照它画；照整棵算，收起了也知道藏着几个。
+      const 后面几个 = React.useMemo(() => 后面几个Of(显示树?.nodes || []), [显示树]);
+      const 工程图 = 工程皮肤 && view === 'canvas' ? 显示树 : null;
+      const 工程项 = React.useMemo(() => (工程图?.nodes || []).map(node => ({
+        node, state:节点砖态(node.带们.filter(band => band.种类 !== 'sub')),
+      })), [工程图]);
+      const 工程状态 = React.useMemo(() => {
+        const groups = new Map();
+        for (const { node, state } of 工程项) {
+          if (!groups.has(state)) groups.set(state, []);
+          groups.get(state).push(node.node_id);
+        }
+        return groups;
+      }, [工程项]);
+      const mirrorRef = React.useRef(null), 拖节点Ref = React.useRef(null), 加面板Ref = React.useRef(null), 线Ref = React.useRef(null);
       const latest = React.useRef({ navigate, onSelectNode, onNodeDocument, view, tree: data.tree });
-      latest.current = { ...latest.current, navigate, onSelectNode, onNodeDocument, view, tree: data.tree, running: data.running };
-      const [work, setWork] = React.useState("");
-      const [初选项目, set初选项目] = React.useState(null);
-      const [轮选择, set轮选择] = React.useState({});
-      const 轮选择Ref = React.useRef(轮选择);
-      const [看轮, set看轮] = React.useState({});
-      const 看轮Ref = React.useRef(看轮);
-      const [独立, set独立] = React.useState({});
-      /* 总座位卡上看的是哪个阶段的总 dock：本机按项目记，没选过就看最新的那个。 */
-      const [看阶段, set看阶段] = React.useState({});
-      const [全轮, set全轮] = React.useState(false);
-      const [focused, setFocused] = React.useState(null);
-      const [布局, set布局] = React.useState(null);
+      Object.assign(latest.current, { 切收起, 后面几个, 收起们 });
+      latest.current = { ...latest.current, sessionId, navigate, onSelectNode, onNodeDocument, onOpenNodeTab, view, tree: 显示树, running: data.running, 项目名: projectName || '', 加在, 方向, 总管号,
+        模板预览, set模板预览, onBlankPage };
+      // 加节点面板要的：哪几家外部 agent 开着、有哪些大师（GET platform?加节点=1）。
+      latest.current.加节点选项 ||= async () => {
+        // 画布的树可能还没加载，或暂时仍是上一张。用界面已选定的蓝图路径查开关。
+        const query = new URLSearchParams({ 项目: latest.current.projectPath || '', 加节点: "1" });
+        const response = await fetch("/studio/api/platform?" + query, { credentials: "same-origin", cache: "no-store" });
+        const data = await response.json().catch(() => null);
+        return data?.ok ? data.value : null;
+      };
+      // 主页（11-23）：左边的模板卡要模板们（和加节点要的同一个接口）；空白蓝图露出来的时候读一次。
+      const [首页模板们, set首页模板们] = React.useState([]), [模板们版, set模板们版] = React.useState(0);
+      /** 主页模板卡上的删除（11-24）：模板所有项目共用，不带项目发；删完重读一次模板们。 */
+      latest.current.首页删模板 ||= async 名 => {
+        const response = await fetch("/studio/api/platform", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ 动作: '删模板', 名 }) });
+        const data = await response.json().catch(() => null);
+        if (!data?.ok) throw new Error(data?.message || 译("没办成"));
+        set模板们版(v => v + 1);
+      };
+      latest.current.首页模板们 = 首页模板们;
+      const 是空图 = !data.loading && !data.error && !(显示树?.nodes?.length);
+      React.useEffect(() => {
+        if (!是空图) return;
+        let 活 = true;
+        latest.current.加节点选项().then(值 => { if (活) set首页模板们(值?.模板们 || []); }).catch(() => {});
+        return () => { 活 = false; };
+      }, [是空图, projectPath, 模板们版]);
+      /** 主页输入框（11-23，样子照旧版、提交走新流程）：建项目、设成选的模型，开第一个节点（通用节点，名字取话的第一行），
+          把话（和附件，存进 素材/Brief/）当用户的第一句送进它的会话，打开它的对话。 */
+      // `刚建`：主页上一口气要连发两下（建节点、送话）时，第一下建出来的项目文件夹；props 还没跟上之前第二下照它发。换项目就清掉。
+      React.useEffect(() => { latest.current.刚建 = null; }, [projectPath]);
+      // 11-23 真跑：建节点会顺带建项目、切进去，`刚建` 被清、树在重读，紧跟的「设模型」「对节点说」找不到项目、没发出去，
+      // 首页又已经被图换掉、报错没处显示。所以这里先把项目文件夹拿稳，三下都带着它发；出错报在图上。
+      latest.current.首页开工 ||= async (话, { 模式 = '标准', 模型 = null, 附件们 = [] } = {}) => {
+        latest.current.刚建 = null;
+        const 名 = 首个名字(话);
+        let 根 = latest.current.tree?.project || latest.current.projectPath || null;
+        try {
+          if (!根) 根 = latest.current.刚建 = await latest.current.要项目?.();
+          if (!根) throw new Error(译('还没有项目'));
+          // 11-24 用户：「第一句话开通用节点」（11-23 那版开的是 plan）；同天又加了模式：标准开通用节点，plan、spark 开那张自带的专家卡。
+          const 建 = await latest.current.平台({ 项目: 根, 动作: '加节点', 上一层: null, ...模式的节点(模式), 名字: 名 || 'agent' });
+          const 编号 = String(建?.编号 ?? 建 ?? '');
+          if (模型?.provider && 模型?.model) await latest.current.平台({ 项目: 根, 动作: '设模型', ...模型 }).catch(() => {});
+          const 送 = await latest.current.平台({ 项目: 根, 动作: '对节点说', 编号, 话, ...(附件们.length ? { 附件们 } : {}) });
+          const current = latest.current, root = 根;
+          if (送?.会话 && current.onOpenNodeTab) {
+            current.onOpenNodeTab({ root, path: null, title: `${编号} ${名}`.trim(), id: 编号, session: 送.会话, nodeSession: 送.会话 }, "chat");
+            current.navigate?.(送.会话);
+          }
+        } catch (error) {
+          latest.current.setNotice?.(error?.message || String(error));
+          throw error;
+        }
+      };
+      // 首页开工是只建一次的闭包，用到的这几样每次渲染放进 latest，免得拿到第一次渲染时的旧值。
+      latest.current.projectPath = projectPath;
+      latest.current.要项目 = onNeedProject;
+      latest.current.setNotice = setNotice;
+      /** 主页点模板（11-23 用户：「默认新建一个项目，然后把对应的结构都放上去，都不开启」）：不管眼下停在哪张空白蓝图上，都先新建一个项目、进去，
+          再照模板整棵开出来（后台 用模板 建的节点本来就都不开工）；请求带着新项目的文件夹发，不靠图纸那边的 props 跟上。出错报在图上。 */
+      // 12-02 用户：「点开模板，一个对话都没启动，那么就不默认新建项目」——改成只进空白页、画预览（模板预览.js）；第一次开始、说话时才建项目（下面 预览成真）。
+      latest.current.首页用模板 = async 名 => {
+        const 模 = (latest.current.首页模板们 || []).find(x => x.名 === 名);
+        if (!模) throw new Error(译('没有这个模板'));
+        latest.current.onBlankPage?.();
+        latest.current.set模板预览(开预览(模));
+      };
+      /** 预览上要真干活了：请 layout 建项目，照预览（改过的）整棵建出来，补上预览里选的项目模型、外部模型；回 { 根, 键们: 键 → 编号 }。 */
+      // 「全部开始」会同时开好几个：只建一次，同时来的等同一次（latest.current.预览成真中）。
+      latest.current.预览成真 ||= () => latest.current.预览成真中 ||= (async () => {
+        const 预 = latest.current.模板预览;
+        latest.current.刚建 = null;
+        const 根 = latest.current.刚建 = await latest.current.要项目?.();
+        if (!根) throw new Error(译('还没有项目'));
+        const 值 = await latest.current.平台({ 项目: 根, 动作: '用模板', 名: 预.名, 节点们: 预览交出(预) });
+        const 键们 = 值?.键们 || {};
+        for (const x of 预.节点们) if (x.外部模型 && 键们[x.键]) await latest.current.平台({ 项目: 根, 动作: '设外部模型', 编号: 键们[x.键], 外部模型: x.外部模型 }).catch(() => {});
+        if (预.模型?.provider && 预.模型?.model) await latest.current.平台({ 项目: 根, 动作: '设模型', ...预.模型 }).catch(() => {});
+        latest.current.模板预览 = null; latest.current.set模板预览(null);
+        return { 根, 键们 };
+      })().finally(() => { latest.current.预览成真中 = null; });
+      /** 主页卡上长灰树：读那张蓝图的树，折成 [{ 键, 名字, 类型, 大师, 接在 }]（灰的方案节点不算）。 */
+      latest.current.首页读树 ||= async path => {
+        const 树 = 树Of(await history(path));
+        // 方案里待改的卡照现在的样子（改前）长，不长改完的。
+        return (树 ? 台树(树).nodes : []).filter(node => !node.灰).map(node => ({ ...node, ...node.改前 })).map(node => ({ 键: node.node_id, 名字: node.名字, 类型: node.类型, 大师: node.大师, 接在: node.上一层 || null }));
+      };
       const cam = React.useRef({ x: 0, y: 0, z: 1 }), 镜头目标 = React.useRef(null);
-      const 前镜头 = React.useRef(null), 待摆 = React.useRef(null), 属Ref = React.useRef({});
-      const 焦锚 = React.useRef(null);
       const project = data.tree?.project || "";
+      React.useEffect(() => {
+        set工程筛选(null);
+        set工程索引开(false);
+        set工程搜索('');
+      }, [project, 工程皮肤, view]);
+      const 工程焦态 = 工程状态.has(工程筛选) ? 工程筛选 : null;
+      const 工程结果 = React.useMemo(() => {
+        if (!工程索引开) return [];
+        const query = 工程搜索.trim().toLocaleLowerCase();
+        return 工程项.filter(({ node, state }) => (!工程焦态 || 工程焦态 === state) &&
+          (!query || [node.号, node.名字].some(value => String(value ?? '').toLocaleLowerCase().includes(query))));
+      }, [工程索引开, 工程搜索, 工程项, 工程焦态]);
+      latest.current.图纸规格 = { ...(工程皮肤 ? 工程台树规格 : 柔和皮肤 ? 柔和台树规格 : 台树规格), 方向 };
+      latest.current.modelCatalog = modelCatalog;
+      latest.current.折线圆角 = 柔和皮肤 ? 7 : 0;
+      /** 一个节点在左窗里是哪一份：编号、名字、它的会话（还没开始过的没有会话）。 */
+      // 队员（11-27，节点自己开的子 agent）带上 `队员`：左窗认它（节点信息照图上的拼、对话最前面不放信息卡）。
+      // Codex、Claude Code（节点和它们自己开的队员，11-27）没有 dsh 会话：带上 `外部`，左窗换成它的对话页；队员的「会话」是 Codex 的 thread／Claude 的 task，不是 dsh 的。
+      const 节点文档 = node => { const 名 = 外部名Of(node);
+        return { root: latest.current.tree?.project, path: null, title: `${node.号} ${node.名字 || ''}`.trim(), id: node.号,
+          session: 名 ? null : node.会话 || null, nodeSession: 名 ? null : node.会话 || null, ...(node.队员 ? { 队员: true } : {}),
+          ...(名 ? { 外部: { 执行者: 名, 短名: 名, model: '', effort: '' } } : {}) }; };
+      const 外部名Of = node => node.类型 === 'codex' ? 'Codex' : node.类型 === 'claude-code' ? 'Claude Code' : '';
+      /** 打开某一块的某个左窗页签（插槽、对话）。 */
+      latest.current.openNodeTab = (id, tab) => {
+        const current = latest.current, node = current.tree?.nodes.find(node => node.node_id === id || node.号 === id);
+        if (!node || !current.onOpenNodeTab) return;
+        current.onOpenNodeTab(节点文档(node), tab);
+        if (tab === "chat" && node.会话 && !外部名Of(node)) current.navigate(node.会话);
+      };
+      /** 加、改、挪、删、开始、暂停都发给平台入口（接口 2.5），带着项目文件夹。 */
+      latest.current.平台 = async 要 => {
+        // 模板预览上（12-02）：加、改、挪、删只改预览；开始、说话这些先建项目、照预览建好，再把编号换成真的接着做。
+        if (!要.项目 && latest.current.模板预览) {
+          const 果 = 预览做(latest.current.模板预览, 要);
+          if (果) { latest.current.模板预览 = 果.预览; latest.current.set模板预览(果.预览); return 果.值; }
+          const 成 = await latest.current.预览成真();
+          要 = { ...要, 项目: 成.根, ...(要.编号 != null ? { 编号: 成.键们[String(要.编号)] ?? 要.编号 } : {}) };
+        }
+        let root = 要.项目 || latest.current.tree?.project || projectPath || latest.current.刚建;
+        // 主页那张空白蓝图还没有项目（段二 2.5）：第一次建节点时请 layout 先建项目（POST /project），再在里面加节点。
+        if (!root && (要.动作 === '加节点' || 要.动作 === '用模板') && onNeedProject) root = latest.current.刚建 = await onNeedProject();
+        if (!root) throw new Error(译('还没有项目'));
+        const response = await fetch("/studio/api/platform", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...要, 项目: root }) });
+        const data = await response.json().catch(() => null);
+        if (!data?.ok) throw new Error(data?.message || 译("没办成"));
+        // 改了结构：马上重读一次图，不等后台那一路推送（11-21 用户：「我希望点击确定的那一刻……就已经在画布上」）。
+        if (root && ["加节点", "用模板", "对节点说", "改节点", "挪节点", "删节点", "开始", "暂停", "标记", "改方案", "确认方案", "撤方案", "回收件", "设模型"].includes(要.动作)) await loadProject(root, true).catch(() => {});
+        return data.value;
+      };
+      /** 卡上的开始／暂停（一个钮）：节点没开过会话也能开始，宿主会开一个干净的会话。 */
+      latest.current.operate = async (number, action) => {
+        const root = latest.current.tree?.project, key = root + '|' + number;
+        if ((!root && !latest.current.模板预览) || pendingOperations.current.has(key)) return;
+        pendingOperations.current.add(key); redrawOperations(); setNotice('');
+        try { await latest.current.平台({ 动作: action === 'stop' ? '暂停' : '开始', 编号: number }); }
+        catch (error) { if (latest.current.tree?.project === root) setNotice(error.message || String(error)); }
+        finally { pendingOperations.current.delete(key); redrawOperations(); }
+      };
+      /** 工具栏上的「全部暂停」：在跑的节点一个个暂停。 */
+      latest.current.全部暂停 = async () => {
+        const nodes = (latest.current.tree?.nodes || []).filter(node => node.状态 === '在做');
+        if (!nodes.length) { setNotice(译('没有在跑的节点')); return; }
+        await Promise.all(nodes.map(node => latest.current.operate(node.号, 'stop')));
+      };
+      /** 工具栏上的「全部启动」（11-23 用户：「全部开始的按钮怎么没了，给我加回来」）：没开始的、停了的节点一个个开始；
+          在做的、等你的、等节点的、交了的、方案里还灰着的不动。 */
+      latest.current.全部开始 = async () => {
+        const nodes = (latest.current.tree?.nodes || []).filter(node => !node.灰 && (node.状态 === '没开始' || node.状态 === '停了'));
+        if (!nodes.length) { setNotice(译('没有停着的节点')); return; }
+        await Promise.all(nodes.map(node => latest.current.operate(node.号, 'start')));
+      };
+      /** 删除：先问后台会一起删掉哪些，弹框列出来，确认才删。 */
+      latest.current.删节点 = async 编号 => {
+        try {
+          const 预览 = await latest.current.平台({ 动作: '删节点预览', 编号 });
+          if (!(await 确认删节点(预览))) return;
+          await latest.current.平台({ 动作: '删节点', 编号 });
+        } catch (error) { setNotice(error?.message || String(error)); }
+      };
+      /** 卡顶的 v 钮（段三 2.4）：量出那张卡在图纸上的位置，原地开一摞；同一张再点就收起。加节点面板开着就先关。 */
+      latest.current.开版本 = (id, 砖) => {
+        const node = latest.current.tree?.nodes.find(n => n.node_id === id);
+        if (!node || node.灰) return;
+        if (版本开?.id === id && 版本收起Ref.current) { 版本收起Ref.current(); return; }
+        set加在(null);
+        set版本开(前 => 前?.id === id ? null : { id, 号: node.号, 名字: node.名字 || '',
+          卡: { x: parseFloat(砖?.style.left) || 0, y: parseFloat(砖?.style.top) || 0, w: 砖?.offsetWidth || 200, h: 砖?.offsetHeight || 96 } });
+      };
+      const 平台读 = async 参 => {
+        const query = new URLSearchParams({ 项目: latest.current.tree?.project || '', ...参 });
+        const response = await fetch("/studio/api/platform?" + query, { credentials: "same-origin", cache: "no-store" });
+        const data = await response.json().catch(() => null);
+        if (!data?.ok) throw new Error(data?.message || 译("读取失败"));
+        return data.value;
+      };
+      latest.current.读版本 = async 号 => (await 平台读({ 版本: 号 }))?.版本们 || [];
+      /* 切版本、重置时左边正开着这个位置（哪一版都算）的对话，就跟着换过去（11-25 用户：「我切回 v1，v1 怎么空了」——
+         原来只换了图上这个位置用哪一版，左边还停在刚才那版：重置后点开的那个空会话，标题和 v1 一样，看着像 v1 空了）。 */
+      const 看着这里 = 会话们 => !!latest.current.sessionId && (会话们 || []).includes(latest.current.sessionId);
+      /* Codex、Claude Code 节点（11-28 用户：外置节点的重置「和 DeepSeek 节点完全一样」）：版本是它自己的 thread／会话，不是 dsh 会话，左边不跳；
+         它的对话页（外部run页.js）听这一声马上重读——重置后是空的，切过去是那一版的记录（宿主把那一版的记录换回 对话.jsonl）。 */
+      const 外部重读 = id => {
+        const node = latest.current.tree?.nodes.find(n => n.node_id === id);
+        if (node && 外部名Of(node)) window.dispatchEvent(new CustomEvent('blueprint:external-reload', { detail: { root: latest.current.tree?.project, id: node.号 } }));
+      };
+      latest.current.切版本 = async (id, 号, 第几版, 会话, 会话们) => {
+        await latest.current.平台({ 动作: '切版本', 编号: 号, 第几版 });
+        外部重读(id);
+        if (!会话 || !看着这里(会话们) || latest.current.sessionId === 会话) return;
+        const node = latest.current.tree?.nodes.find(n => n.node_id === id);
+        if (node) latest.current.onSelectNode?.({ ...节点文档(node), session: 会话, nodeSession: 会话 });
+        latest.current.navigate?.(会话);
+      };
+      // 重置：看着它的话，照点卡的路子打开新的这一版（会开一个干净的会话）。
+      latest.current.重置版本 = async (id, 号, 会话们) => {
+        const 看着 = 看着这里(会话们);
+        await latest.current.平台({ 动作: '重置', 编号: 号 });
+        外部重读(id);
+        if (看着) latest.current.选节点?.(id);
+      };
+      /** 点加号：面板从这个加号延伸出来（11-22 晚用户：「点开默认是从➕延伸出来的一个界面，二者是连着的」），`锚` 记的是那个加号。
+          上一层 null＝最上面一排新开一个；灰的（方案里的）卡下面的加号＝往方案里接一个在它后面。 */
+      latest.current.开加号 = (上一层, { 同层 = false } = {}) => {
+        const node = 上一层 == null ? null : latest.current.tree?.nodes.find(node => node.node_id === 上一层);
+        if (node?.灰) { latest.current.开方案加(node.方案, node.键, node.名字); return; }
+        // 同层＝从那一排末尾的加号点开的：一样接在 node 后面，面板从那个加号延伸出来、往同一排的方向走（和根那一排旁边的加号一样）。
+        const 锚 = node ? (同层 ? 层加锚(node.node_id) : `.bpc-card-add[data-node="${CSS.escape(String(node.node_id))}"]`)
+          : stageRef.current?.querySelector(':scope > .bpc-root-add') ? '.bpc-root-add' : '.bpc-empty-add > span';
+        set加在(previous => ({ 上一层: node ? node.node_id : null, 名字: node?.名字 || '', 上一层类型: node?.类型 || '', 次: (previous?.次 || 0) + 1, 锚 }));
+      };
+      /* ── 分工方案（段二）：树上的 方案们 画成灰节点；改、加、拿掉都整份发 改方案；方案旁边「确认」「不要」。 ── */
+      const 方案Of = 号 => (latest.current.tree?.方案们 || []).find(案 => String(案.号) === String(号));
+      /** 点一个灰节点：右边同一个面板改它。 */
+      latest.current.开方案项 = id => {
+        const node = latest.current.tree?.nodes.find(node => node.node_id === id);
+        if (!node?.灰) return;
+        set加在(previous => ({ 上一层: node.上一层, 名字: node.名字, 次: (previous?.次 || 0) + 1, 锚: `.nbrick[data-brick="${CSS.escape(String(node.node_id))}"]`,
+          方案: { 号: node.方案, 键: node.键, 名字: node.名字, 初: { 类型: node.类型, 大师: node.大师 || null, 名字: node.名字, 描述: node.描述, 编号: node.号 || '' } } }));
+      };
+      /** 卡顶的「换类型」（11-26 用户：「我希望没启动的节点，用户可以点击节点上的按钮，来切换节点类型」）：右边同一块面板，钉在这张卡旁边，只换类型。 */
+      latest.current.开换类型 = async id => {
+        const node = latest.current.tree?.nodes.find(node => node.node_id === id);
+        if (!node || node.灰 || !能换类型(node)) return;
+        if (latest.current.加在?.换类型?.编号 === node.号) { set加在(null); return; }
+        set版本开(null);
+        // 和新建节点同一块面板，名字、关键信息填好它现在的（11-26 用户：「文字设定已经写好了」）：先读它的文件再打开。
+        let 关键信息 = '';
+        try { 关键信息 = String((await 平台读({ 节点文件: node.号 }))?.文字 || ''); } catch (error) { setNotice(error?.message || String(error)); }
+        set加在(previous => ({ 上一层: node.上一层, 名字: node.名字, 次: (previous?.次 || 0) + 1, 锚: `.nbrick[data-brick="${CSS.escape(String(node.node_id))}"]`,
+          换类型: { 编号: node.号, 初: { 类型: node.类型 || '普通', 大师: node.大师 || null, 名字: node.名字, 关键信息, 模型: node.模型 || null } } }));
+      };
+      /** 往方案里加一个：接在方案里那一项（键）后面，不给就接在提方案的那个节点后面。 */
+      latest.current.开方案加 = (号, 接在 = null, 名字 = '') => {
+        const 锚 = 接在 ? `.bpc-card-add[data-node="${CSS.escape(方案节点号(号, 接在))}"]` : `.bpc-plan-bar[data-plan="${CSS.escape(String(号))}"]`;
+        set加在(previous => ({ 上一层: null, 名字, 次: (previous?.次 || 0) + 1, 方案: { 号 }, 接在, 锚 }));
+      };
+      latest.current.改方案 = (号, 节点们) => latest.current.平台({ 动作: '改方案', 号, 节点们 });
+      /** 待删那片最上面那张卡上的「不删了」（11-26）：从方案里拿掉删它的那一项，别的项原样。 */
+      latest.current.不删了 = async id => {
+        const node = latest.current.tree?.nodes.find(node => node.node_id === id), 案 = node?.待删 && 方案Of(node.待删);
+        const 项 = 案?.节点们?.find(x => String(x.删 ?? '') === String(node.号));
+        if (!项) return;
+        try { await latest.current.改方案(案.号, 方案拿掉(案.节点们, 项.键)); } catch (error) { setNotice(error?.message || String(error)); }
+      };
+      latest.current.拿掉方案项 = async id => {
+        const node = latest.current.tree?.nodes.find(node => node.node_id === id), 案 = node && 方案Of(node.方案);
+        if (!案) return;
+        try { await latest.current.改方案(案.号, 方案拿掉(案.节点们, node.键)); } catch (error) { setNotice(error?.message || String(error)); }
+      };
+      latest.current.定方案 = async (号, 确认) => {
+        try {
+          const 说明 = 确认 ? 方案说明(方案Of(号) || {}, latest.current.tree?.nodes || []) : {};
+          const 果 = await latest.current.平台({ 动作: 确认 ? '确认方案' : '撤方案', 号 });
+          set加在(previous => previous?.方案 && String(previous.方案.号) === String(号) ? null : previous);
+          // 新建、改、删分开说（11-25、11-26）：只说有的那几样；建了新的才提一句开工。
+          const 建了 = (果?.新节点们 || []).length;
+          if (确认) setNotice(译('方案确认了：{what}。', { what: 方案几样({ 几个: 建了, 改几个: 说明.改几个, 删几个: 说明.删几个 }) || 译('没有要动的') })
+            + (建了 ? 译('开工由你在图上点。') : ''));
+        } catch (error) { setNotice(error?.message || String(error)); }
+      };
+      /* ── 收件箱（段二 2.6）：点一条——进那个节点并把镜头挪过去；分工方案就挪到那份方案、打开第一项；答就地回一句。 ── */
+      latest.current.收件开节点 = 编号 => {
+        const node = latest.current.tree?.nodes.find(node => node.node_id === String(编号));
+        if (!node) return;
+        latest.current.选节点?.(node.会话 || '节点:' + node.node_id);
+        latest.current.locateStatus([node.node_id]);
+      };
+      latest.current.收件开方案 = 号 => {
+        const 灰们 = (latest.current.tree?.nodes || []).filter(node => node.灰 && node.方案 === String(号));
+        // 只有修改、删除的方案：镜头挪到被改、要删的那几张（11-25、11-26）。
+        const 改们 = (latest.current.tree?.nodes || []).filter(node => node.待改 === String(号) || node.待删 === String(号));
+        if (!灰们.length) { if (改们.length) latest.current.locateStatus(改们.map(node => node.node_id)); return; }
+        latest.current.locateStatus([...灰们, ...改们].map(node => node.node_id));
+        latest.current.开方案项(灰们[0].node_id);
+      };
+      /** 面板交上来：方案里的就改方案，不然就加节点。 */
+      latest.current.交面板 = async (要, 目标) => {
+        // 换类型（11-26）：先改类型；换成 Codex、Claude Code 时面板里选了模型的，接着存成它的模型。
+        if (目标?.换类型) {
+          const { 外部模型, ...改 } = 要;
+          const 果 = await latest.current.平台(改);
+          if (外部模型) await latest.current.平台({ 动作: '设外部模型', 编号: 改.编号, 外部模型 });
+          return 果;
+        }
+        if (!目标?.方案) return latest.current.平台(要);
+        const 案 = 方案Of(目标.方案.号);
+        if (!案) throw new Error(译('这份方案已经没有了'));
+        const 值 = { 类型: 要.类型, 大师: 要.大师, 名字: 要.名字, 描述: 要.描述 };
+        await latest.current.改方案(案.号, 目标.方案.键 != null ? 方案换一个(案.节点们, 目标.方案.键, 值) : 方案加一个(案.节点们, 值, 目标.接在));
+        return null;
+      };
       React.useLayoutEffect(() => {
-        runningOverview.setProject(project);
         自动取景Ref.current?.update({ project, active: false });
       }, [project]);
       // 砖上第二行、运行列表说明是服务端按界面语言拼的：切语言后等服务端知道了，再重读一遍。
@@ -500,153 +577,59 @@ window.__ModuleLoader__.load({
         if (初语言.current === 语言) return;
         初语言.current = 语言;
         if (!project) return;
-        void 服务端语言就绪().then(() => Promise.all([loadProject(project, undefined, true), runningOverview.refresh()])).catch(() => {});
+        void 服务端语言就绪().then(() => loadProject(project, true)).catch(() => {});
       }, [语言, project]);
-      React.useEffect(() => { setNotice(''); setFocused(null); 焦锚.current = null; 前镜头.current = null; }, [project]);
+      React.useEffect(() => { setNotice(''); }, [project]);
       React.useEffect(() => {
-        if (!project) return;
+        // 主页那张空白蓝图（还没项目）也要：输入框里选模型（11-23）。
+        if (!project && !是空图) return;
         let active = true;
         rpc('llm.models', {}).then(value => { if (active) setModelCatalog(value); })
           .catch(error => { if (active) setNotice(译('模型目录读取失败：{error}', { error: error.message })); });
         return () => { active = false; };
-      }, [project]);
-      const projectControls = root => {
-        if (projectOperations.current.has(root)) return projectOperations.current.get(root);
-        const record = { labels: {} };
-        const feedback = message => { if (latest.current.tree?.project === root) setNotice(message); };
-        record.progress = (action, value) => { record.labels[action] = value; redrawOperations(); };
-        record.api = createBlueprintProjectOperations({
-          project: root, request: rpc,
-          readTree: async id => {
-            const version = runningClock, fresh = await history(id, undefined, true);
-            remember(fresh, id, undefined, version); return fresh;
-          },
-          reload: async id => { await loadProject(id, undefined, true); await refreshRunning(id); },
-          progress: record.progress, notice: feedback,
-        });
-        projectOperations.current.set(root, record);
-        return record;
-      };
-      latest.current.modelCatalog = modelCatalog;
-      latest.current.projectLabels = projectOperations.current.get(project)?.labels || {};
-      latest.current.projectAction = async (action, choice, modelSession) => {
-        const root = latest.current.tree?.project;
-        if (!root) return;
-        const record = projectControls(root);
-        if (record.labels[action]) return;
-        if (latest.current.tree?.project === root) setNotice('');
+      }, [project, 是空图]);
+      /** 工具条上换模型：这个项目的默认模型，已经开着会话的节点下一轮也换成它（后台 设模型）。 */
+      latest.current.设模型 = async choice => {
         try {
-          if (action === 'model') {
-            if (modelSession !== root) throw new Error(译('模型设置的项目归属已变化，请重新打开菜单'));
-            record.progress('model', '…');
-            await record.api.model(choice, modelSession);
-          } else await record.api[action]();
-        } catch (error) {
-          if (latest.current.tree?.project === root) setNotice(error.message || String(error));
-        } finally {
-          if (action === 'model') record.progress('model', null);
-        }
+          await latest.current.平台({ 动作: '设模型', provider: choice.provider, model: choice.model, ...(choice.reasoningEffort ? { reasoningEffort: choice.reasoningEffort } : {}) });
+          setNotice(译('项目的模型换好了，下一轮起生效'));
+        } catch (error) { setNotice(error?.message || String(error)); }
       };
-
-      latest.current.operate = async (session, number, action) => {
-        const root = latest.current.tree?.project, key = root + '|' + session;
-        if (!root || !session || pendingOperations.current.has(key)) return;
-        pendingOperations.current.add(key); redrawOperations(); setNotice('');
-        try {
-          if (action === 'restart') {
-            const 答 = await 确认节点重启(number);
-            if (!答) return;
-            if (!restartRequests.current.has(key)) restartRequests.current.set(key, crypto.randomUUID());
-            const value = await rpc('node.restart', { sessionId: session, nodeId: number, projectSessionId: root, requestId: restartRequests.current.get(key), 清除: 答.清除 });
-            restartRequests.current.delete(key);
-            if (latest.current.tree?.project === root) {
-              setNotice(译('节点 {n} 已从头开始', { n: number }));
-              if (value?.targetSessionId) latest.current.navigate(value.targetSessionId);
-            }
-            await loadProject(root, undefined, true);
-          } else {
-            const version = runningClock;
-            const value = await 切换节点(rpc, root, session, action, items => saveRunning(root, items, version));
-            if (latest.current.tree?.project === root) setNotice(value?.completed ? 译('节点 {n} 已交回，未再次启动', { n: number }) : action === 'stop' ? 译('已发送停止请求：节点 {n}', { n: number }) : 译('已发送启动请求：节点 {n}', { n: number }));
-          }
-          await refreshRunning(root);
-        } catch (error) {
-          if (latest.current.tree?.project === root) setNotice(error.message);
-        } finally { pendingOperations.current.delete(key); redrawOperations(); }
-      };
-      /* 协作设置（协 7）：取代 solo 开关。一次改一处，回来整张表换新的；正在等你的那一处关掉了，后台当场放行，提示里说放行了几处。 */
-      const [协作开, set协作开] = React.useState(false);
-      const 改协作 = async want => {
-        const tree = latest.current.tree, root = tree?.project, key = root + '|collab';
-        if (!root || !tree.collab || pendingOperations.current.has(key)) return;
-        pendingOperations.current.add(key); redrawOperations(); setNotice('');
-        try {
-          const response = await fetch('/studio/api/collab', { method: 'POST', credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: root, ...want }) });
-          if (!response.ok) throw new Error(译('协作设置没存上（HTTP {status}）', { status: response.status }));
-          const result = await response.json();
-          if (!result.ok || !result.value?.preset) throw new Error(result.message || 译('协作设置没存上'));
-          const { approved, warnings, ...collab } = result.value;
-          const previous = projects.get(root);
-          if (previous) { projects.set(root, { ...previous, tree: { ...previous.tree, collab } }); publish(); }
-          if (latest.current.tree?.project === root) setNotice([译('协作设置已改：{name}，下一步起生效。', { name: 协作预设名(collab.preset) }),
-            approved ? 译('刚才等着你的 {n} 处已放行。', { n: approved }) : '', ...(warnings || [])].filter(Boolean).join(' '));
-        } catch (error) {
-          if (latest.current.tree?.project === root) setNotice(error.message || String(error));
-          await loadProject(root, undefined, true).catch(() => {});
-        } finally { pendingOperations.current.delete(key); redrawOperations(); }
-      };
+      const 切方向 = () => { const 新 = 方向 === '横' ? '竖' : '横'; 记图纸方向(新); set方向(新); 自动取景Ref.current?.manual(); requestAnimationFrame(() => 看全(latest.current.图纸范围)); };
       const nodes = data.tree?.nodes || [];
-      const 局 = React.useMemo(() => 座位局(data.tree, work, 独立, 轮选择[project] || 读工作轮次(project), 看阶段[project]), [data.tree, work, 独立, 轮选择, project, 看阶段]);
-      const 轮局 = React.useMemo(() => 轮局Of(data.tree?.nodes || [], 看轮[project] || 读看轮(project)), [data.tree, 看轮, project]);
-      const 记轮次 = (key, value) => {
-        const old = 轮选择Ref.current;
-        const previous = old[project] || 读工作轮次(project);
-        if (previous[key] === String(value)) return;
-        const values = { ...previous, [key]: String(value) };
-        const next = { ...old, [project]: values };
-        轮选择Ref.current = next;
-        记工作轮次(project, values);
-        set轮选择(next);
-      };
-      React.useEffect(() => { onProjectChange?.({ ...data, currentWork: 局.这件 }); }, [data, 局.这件, onProjectChange]);
+      const 工具栏 = !hideWorkbenchToolbar && nodes.length > 0;
+      latest.current.showProjectToolbar = 工具栏;
+      React.useEffect(() => { onProjectChange?.(data); }, [data, onProjectChange]);
       const 留白 = 视图留白({ leftOpen, leftWidth, leftSide });
       const 左让 = 留白.canvasLeft;
-      // 跟着当前会话切到它所在的那件工作；没有会话时用本机记住的那件。
-      const 当前砖 = nodes.find(node => node.带们?.some(band => band.会话 === sessionId));
-      React.useLayoutEffect(() => {
-        if (!project) return;
-        const 自开 = 当前砖?.类型 === 'dock' && 当前砖.是根;
-        const 选 = (自开 ? '' : 当前砖?.工作) || 读工作(project) || 局.works[0]?.工作 || 局.works[0]?.号 || "";
-        if (选) setWork(选);
-        const 组 = 局.工作组?.find(group => group.rounds.some(node => String(node.工作 || node.号) === String(选)));
-        if (!自开 && 当前砖?.工作 && 组) 记轮次(组.key, 选);
-        // 点到分身底下的节点，座位停在它所属的分身上（10-22：点 5.2，座位跳回了 3 号）。
-        let 分身 = 当前砖;
-        while (分身 && 分身.类型 !== 'dock') 分身 = nodes.find(node => node.node_id === 分身.parent);
-        set独立(old => 分身
-          ? Object.keys(old).length === 1 && old[分身.座位名] === 分身.node_id ? old : { [分身.座位名]: 分身.node_id }
-          : Object.keys(old).length ? {} : old);
-        set初选项目(project);
-      }, [project, 当前砖?.工作, 当前砖?.node_id]);
-      const 选工作 = value => { set独立(old => Object.keys(old).length ? {} : old); setWork(value); 记工作(project, value); };
 
+      // 打开的是哪个项目：layout 给的文件夹路径。读一次树，之后跟着全项目广播更新。
       React.useEffect(() => {
         let active = true;
-        const update = () => {
-          const project = projects.get(ownerOf(cwd));
-          if (active && project) setData(project);
-        };
+        const key = projectPath || '';
+        const update = () => { const project = projects.get(key); if (active && project) setData(project); };
         listeners.add(update); connect();
-        const cached = projects.get(ownerOf(cwd));
-        setData(cached || { tree: null, loading: Boolean(sessionId), error: "" });
-        if (sessionId) void loadProject(sessionId, cwd).then(project => {
+        setData(projects.get(key) || { tree: null, loading: Boolean(key), error: "" });
+        if (key) void loadProject(key).then(project => {
           if (active) setData(project || { tree: null, loading: false, error: "" });
         }).catch(error => {
           if (active) setData({ tree: null, loading: false, error: error.message });
         });
         return () => { active = false; listeners.delete(update); };
-      }, [sessionId, cwd]);
+      }, [projectPath]);
+      // 加节点面板换项目就收起；开着的时候，点开它的那个加号（根那一排旁边的）画成按下去的样子。
+      React.useEffect(() => { set加在(null); set版本开(null); }, [project]);
+      // 那个位置不在图上了（删了、换了项目）就收起版本叠。
+      React.useEffect(() => { if (版本开 && !显示树?.nodes?.some(n => n.node_id === 版本开.id)) set版本开(null); }, [显示树, 版本开?.id]);
+      React.useLayoutEffect(() => {
+        stageRef.current?.querySelector(':scope > .bpc-root-add')?.classList.toggle('is-open', !!加在 && 加在.上一层 == null && !加在.方案 && !加在.换类型);
+        for (const 钮 of stageRef.current?.querySelectorAll(':scope > .bpc-card-add') || []) {
+          const node = latest.current.tree?.nodes.find(node => node.node_id === 钮.dataset.node);
+          钮.classList.toggle('is-open', !!加在 && !加在.换类型 && !!node && (加在.方案 ? node.灰 && 加在.接在 === node.键 : 加在.上一层 === node.node_id && !String(加在.锚 || '').startsWith('.bpc-sib-add')));
+        }
+        for (const 钮 of stageRef.current?.querySelectorAll(':scope > .bpc-sib-add') || [])
+          钮.classList.toggle('is-open', !!加在 && !加在.方案 && 加在.锚 === 层加锚(钮.dataset.parent));
+      }, [加在]);
 
       /* ── 镜头：图纸整张平移缩放（示意图的做法），网格跟着走 ── */
       const 摆 = () => {
@@ -662,47 +645,302 @@ window.__ModuleLoader__.load({
         const 大 = 120 * z, 小 = 24 * z;
         viewport.style.backgroundSize = `${大}px ${大}px,${大}px ${大}px,${小}px ${小}px,${小}px ${小}px`;
         viewport.style.backgroundPosition = `${px}px ${py}px`;
+        // 柔和皮肤的点阵按比例淡出细点（柔和工作台.css）。
+        const 比 = z.toFixed(3);
+        if (viewport.dataset.z !== 比) { viewport.dataset.z = 比; viewport.style.setProperty('--bpc-z', 比); }
         if (zoomRef.current) zoomRef.current.textContent = Math.round(z * 100) + "%";
+        // 首页钉在图纸上（11-22 晚用户：「是蓝图上的东西和蓝图一起划走，让用户觉得蓝图上的东西是稳定的」）：
+        // 点开加号时记下那一刻的镜头当原点，之后首页整层（字、加号、最近项目、背后的网）跟着镜头和格子一起挪；关了面板镜头回原点，首页也就回原处。
+        const 基 = latest.current.首页基, 首页层 = viewport.closest('.bpc')?.querySelector('.bpc-home');
+        if (首页层) {
+          const 移首页 = 基 ? `translate(${px - 基.x}px,${py - 基.y}px)` : '';
+          if (首页层.style.transform !== 移首页) 首页层.style.transform = 移首页;
+        }
+        if (基 && !latest.current.加在 && Math.abs(x - 基.x) < 0.5 && Math.abs(y - 基.y) < 0.5) latest.current.首页基 = null;
+        摆面板();
       };
-      const 可用 = () => {
+      /* 加节点面板和点开它的加号之间用一根折线连起来（11-23 用户挑了连线样稿乙：「不是两个部分直连的形式，而是线连的形式」）：
+         往下一层接一个（子节点）——线从加号顺着图纸往"下一层"的方向先走一段再拐进面板；同一排再加一个（平级）——线往"同一排"的方向直走进面板。
+         竖排时子节点往下、平级往右；横排反过来。面板离开加号一段，线进面板左边、标题那一行的高度。大小不跟着图纸缩放。
+         点开的那一下，起始节点＋加号＋面板当一整块挪到图纸空着那片的正中（镜头滑过去，格子跟着走），之后拖图纸、缩放，面板跟着加号走。 */
+      const 线距 = 64;
+      /** 主干离卡那一列的距离：从新节点出来先到主干，主干竖着走、再横着分进每一张卡（11-23 用户：「连接点都换成直角线吧」）。 */
+      const 分距 = 24;
+      const 牵法 = (钉, 加在) => {
+        const 竖 = (latest.current.方向 || '竖') === '竖';
+        if (钉?.classList?.contains('bpc-card-add')) return 竖 ? '下' : '右';
+        if (钉?.classList?.contains('bpc-root-add') || 钉?.classList?.contains('bpc-sib-add')) return 竖 ? '右' : '下';
+        return '右';
+      };
+      /** 照加号的位置（相对 .bpc）算面板左上角，线都进面板左边的正中（11-23 用户在截图上圈的位置）：
+          右＝加号右边隔一段、上下对着加号，线平着进；下＝面板放在起始节点右边（不盖住它）、上下对着加号下面一点，线从加号往下走一小段再往右进。 */
+      const 面板位 = (q, 法, c, hh) => 法 === '虚右' ? { 左: q.r + 48, 上: q.t + q.h / 2 - hh / 2 }
+        : 法 === '虚下' ? { 左: q.l + q.w / 2 + 分距, 上: q.b + 28 }
+        : 法 === '下'
+        ? { 左: Math.max(q.l + q.w / 2 + 线距, c ? c.r + 72 : -Infinity), 上: q.b + 30 - hh / 2 }
+        : { 左: q.r + 线距, 上: q.t + q.h / 2 - hh / 2 };
+      const 摆面板 = () => {
+        const 板 = 加面板Ref.current, 底 = viewportRef.current?.closest('.bpc'), 加在 = latest.current.加在, 锚 = 加在?.锚;
+        if (!板 || !底) return;
+        const 钉 = 锚 && 底.querySelector(锚);
+        const 框 = 底.getBoundingClientRect(), w = 板.offsetWidth, hh = 板.offsetHeight;
+        const 起 = 起始卡(底, 加在, 钉);
+        // 有虚线卡：面板挂在虚线卡旁边。
+        const 虚 = 用虚卡 && 加在 && !加在.方案 ? 底.querySelector(`.bpc-stage > .nbrick[data-brick="${CSS.escape(虚卡号)}"]`) : null;
+        if (用虚卡 && 加在 && !加在.方案 && !虚) return; // 虚线卡还没画出来，等这一轮画完再摆
+        // 11-23 用户：「横着图纸的横向创建节点的新建节点界面也要横在右边，没必要放在下面」——只有竖排往同一排加（虚线卡在那一排右边）时面板放下面，其余都在虚线卡右边、线平着进。
+        const 放下面 = (latest.current.方向 || '竖') === '竖' && 加在?.上一层 == null;
+        const 法 = 虚 ? (放下面 ? '虚下' : '虚右') : 牵法(钉, 加在);
+        const 相对 = el => { const c = el?.getBoundingClientRect(); return c?.width ? { l: c.left - 框.left, t: c.top - 框.top, r: c.right - 框.left, b: c.bottom - 框.top, w: c.width, h: c.height } : null; };
+        let 左, 上, q = null;
+        if (钉 || 虚) {
+          q = 相对(虚 || 钉);
+          if (q && !加在.居中过) {
+            加在.居中过 = true;
+            // 11-23 用户：「母节点和在蓝图上的位置是雷打不变的，用户应该感觉是视角移开到来母节点右方的空位，然后这里展开了一个新建节点界面」，
+            // 又说「移动与展开是同时的，不是到位了再展开」——视角一边挪，连线一边从加号长出来、面板一边往右展开；面板钉在加号旁边、跟着图纸一起走（不贴屏幕边）。
+            delete 板.dataset.ready; if (线Ref.current) delete 线Ref.current.dataset.ready;
+            void 板.offsetWidth;
+            板.dataset.ready = ''; if (线Ref.current) 线Ref.current.dataset.ready = '';
+            const 次 = 加在;
+            setTimeout(() => { if (latest.current.加在 === 次) 板.querySelector('.bpc-add-side input, .bpc-add-side textarea')?.focus({ preventScroll: true }); }, 700);
+            // 一整块：起始节点、加号、面板（照上面的位置）；在空着的那片（左窗、右边面板、顶上工具条让出来）里横竖都居中，放不下就只管加号＋面板、再放不下靠左上。
+            const 区 = 可用(latest.current.按收左算 ? 视图留白({ leftOpen: false, leftWidth, leftSide }) : 留白), 视 = viewportRef.current.getBoundingClientRect(), 偏x = 视.left - 框.left, 偏y = 视.top - 框.top;
+            const c = 相对(起), p = 面板位(q, 法, c, hh);
+            const 合 = 们 => ({ l: Math.min(...们.map(x => x.l)), t: Math.min(...们.map(x => x.t)), r: Math.max(...们.map(x => x.r)), b: Math.max(...们.map(x => x.b)) });
+            const 小 = 合([q, { l: p.左, t: p.上, r: p.左 + w, b: p.上 + hh }]), 大 = c ? 合([小, c]) : 小;
+            const 用 = 大.r - 大.l <= 区.W && 大.b - 大.t <= 区.H ? 大 : 小;
+            const dx = 偏x + 区.L + Math.max(0, (区.W - (用.r - 用.l)) / 2) - 用.l, dy = 偏y + 区.T + Math.max(0, (区.H - (用.b - 用.t)) / 2) - 用.t;
+            if (钉.closest('.bpc-home') && !latest.current.首页基) latest.current.首页基 = { ...cam.current };
+            latest.current.按收左算 = false;
+            // 面板开着时镜头归这里管：自动取景先停下，不然虚线卡一画、图纸范围一变，它又把整张图拉回去。
+            自动取景Ref.current?.manual();
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+              移镜({ ...cam.current, x: cam.current.x + dx, y: cam.current.y + dy }, true, false, true);
+            }
+          }
+          if (q) { const p = 面板位(q, 法, 相对(起), hh); 左 = p.左; 上 = p.上; }
+        }
+        if (左 == null) { 左 = 框.width - w - 16; 上 = 16; 板.dataset.ready = ''; }
+        const 线层 = 线Ref.current;
+        // 有加号的：面板钉在加号旁边、跟着图纸走，不夹在屏幕里（夹住了看起来就是面板不动、母节点飞过去）；没有加号的才靠右上角放。
+        if (!q) { 左 = Math.max(8, Math.min(左, 框.width - w - 8)); 上 = Math.max(8, Math.min(上, 框.height - hh - 8)); }
+        板.style.left = Math.round(左) + 'px'; 板.style.top = Math.round(上) + 'px';
+        // 连线，全是直角（11-23 磁块样稿甲）：从新节点（没有虚线卡时是加号）出来先到主干，主干竖着走过卡那一列，再横着分进每一张卡；
+        // 选中那张走实线，别的是虚线；选中那张右边再横着一条进面板。
+        const 线 = 线层 && {
+          主: 线层.querySelector('.is-on'), 余: 线层.querySelector('.is-rest'), 接: 线层.querySelector('.is-link'),
+          分点: 线层.querySelector('.is-fork'), 入点: 线层.querySelector('.is-in'),
+        };
+        if (线?.主) {
+          const 卡们 = [...板.querySelectorAll('.bpc-add-kind')].map(el => ({ el, ...相对(el) })).filter(k => k.w);
+          const 盒 = 相对(板.querySelector('.bpc-add-panel'));
+          const 选 = 卡们.find(k => k.el.getAttribute('aria-pressed') === 'true');
+          if (!q || !卡们.length) { for (const k of ['主', '余', '接']) 线[k]?.setAttribute('d', ''); }
+          else {
+            const R = v => Math.round(v) + .5, 中 = k => R(k.t + k.h / 2);
+            const 卡左 = Math.round(Math.min(...卡们.map(k => k.l)));
+            const 竖出 = 法 === '虚下' || 法 === '下';
+            const sx = 竖出 ? R(q.l + q.w / 2) : Math.round(q.r), sy = 竖出 ? Math.round(q.b) : R(q.t + q.h / 2);
+            const tx = 法 === '虚下' ? sx : R(卡左 - 分距);
+            // 出口到主干：横着出的直接平过去；竖着出的先往下一小段再横过去（虚下时主干就在新节点中线上，直接往下）。
+            const 拐y = 法 === '虚下' ? sy : 竖出 ? R(sy + 16) : sy;
+            const 到主干 = 法 === '虚下' ? `M${sx} ${sy}` : 竖出 ? `M${sx} ${sy} V${拐y} H${tx}` : `M${sx} ${sy} H${tx}`;
+            const ys = 卡们.map(中), 顶 = Math.min(拐y, ...ys), 底y = Math.max(拐y, ...ys);
+            线.余.setAttribute('d', `M${tx} ${顶} V${底y} ` + 卡们.filter(k => k !== 选).map(k => `M${tx} ${中(k)} H${Math.round(k.l)}`).join(' '));
+            线.主.setAttribute('d', 选 ? `${到主干} V${中(选)} H${Math.round(选.l)}` : 到主干);
+            线.分点?.setAttribute('cx', tx); 线.分点?.setAttribute('cy', 拐y);
+            if (选 && 盒) {
+              // 选中那张的高度落在面板里就平着进；落在面板外（面板被挤小了）就在两者中间折一下、对到面板最近的那一段。
+              const y = 中(选), 进y = Math.min(Math.max(y, R(盒.t + 24)), R(盒.b - 24)), 半 = R((选.r + 盒.l) / 2);
+              线.接.setAttribute('d', 进y === y ? `M${Math.round(选.r)} ${y} H${Math.round(盒.l)}` : `M${Math.round(选.r)} ${y} H${半} V${进y} H${Math.round(盒.l)}`);
+              线.入点?.setAttribute('cx', Math.round(盒.l)); 线.入点?.setAttribute('cy', 进y);
+            } else 线.接.setAttribute('d', '');
+          }
+        }
+        // 背景变暗、起始节点浮起来（11-23 用户：「像是这个节点从地图上浮起来的感觉，类似主界面浮在 blueprint 上的感觉，然后背景暗了」）：
+        // 图纸里铺一张均匀的暗幕（在所有卡和线上面），起始节点和这个加号抬到暗幕上面、带浮起的阴影；面板、连线本来就在图纸上面一层。
+        const 台 = stageRef.current;
+        if (台 && !台.querySelector(':scope > .bpc-add-veil')) { const 幕 = document.createElement('div'); 幕.className = 'bpc-add-veil'; 台.appendChild(幕); }
+        for (const el of 底.querySelectorAll('.nbrick.is-add-origin')) if (el !== 起) el.classList.remove('is-add-origin');
+        底.classList.toggle('has-add-ghost', !!虚);
+        起?.classList.add('is-add-origin');
+      };
+      /** 起始节点：加号属于哪张卡（`上一层`）就是哪张；根那一排旁边的加号＝它左边紧挨着、上下对得上的那张；方案里点的灰卡就是它自己。 */
+      const 起始卡 = (底, 加在, 钉) => {
+        if (!加在 || !底) return null;
+        if (钉?.classList?.contains('nbrick')) return 钉;
+        if (加在.上一层 != null && !加在.方案 && !钉?.classList?.contains('bpc-sib-add')) return 底.querySelector(`.bpc-stage > .nbrick[data-brick="${CSS.escape(String(加在.上一层))}"]`);
+        const r = 钉?.getBoundingClientRect();
+        if (!r || !(钉.classList?.contains('bpc-root-add') || 钉.classList?.contains('bpc-sib-add'))) return null;
+        // 竖排时根旁加号在那一排最右边（找左边上下对得上的卡），横排时在那一列最下面（找上面左右对得上的卡）：取挨得最近的那张。
+        let 最近 = null, 距 = Infinity;
+        for (const el of 底.querySelectorAll('.bpc-stage > .nbrick')) {
+          if (el.dataset.brick === 虚卡号) continue;
+          const c = el.getBoundingClientRect();
+          if (!c.width) continue;
+          const 左边 = c.right <= r.left + 1 && c.bottom >= r.top && c.top <= r.bottom ? r.left - c.right : Infinity;
+          const 上边 = c.bottom <= r.top + 1 && c.right >= r.left && c.left <= r.right ? r.top - c.bottom : Infinity;
+          const d = Math.min(左边, 上边);
+          if (d < 距) { 距 = d; 最近 = el; }
+        }
+        return 最近;
+      };
+      latest.current.摆面板 = 摆面板;
+      React.useLayoutEffect(() => { if (加在) 摆面板(); }, [新卡字]);
+      /* 点开加节点面板时把左窗收起来，关了再放回去（11-23 用户：「在图纸中点击新开节点能不能自动把左边收回去试试，我感觉这样看着很怪」）。
+         左窗归框架管：发 `blueprint-set-left-open`（layout 的 框架.js 听）。不等左窗收好：直接按收好以后的空地算居中，镜头只走一段；只放回我们自己收起的那一次。 */
+      const 开过面板 = React.useRef(false);
+      React.useLayoutEffect(() => {
+        const 开 = !!加在;
+        if (开 && !开过面板.current) latest.current.开前镜 = { ...cam.current };
+        if (开 && !开过面板.current && leftOpen) {
+          // 11-23 用户：「点击+，最后会回到正确的位置，但是动画会有多余的路径，有点乱，而且速度是搜一下过去的，没有慢停」——
+          // 原来先让图纸跟着工作区平移一次、再居中一次，两段路；现在不跟那一下（`不跟`），直接按"左窗收好以后"的空地算居中，只走一段。
+          latest.current.收了左 = true; latest.current.按收左算 = true; latest.current.不跟 = true;
+          window.dispatchEvent(new CustomEvent('blueprint-set-left-open', { detail: { open: false } }));
+          setTimeout(() => { latest.current.不跟 = false; }, 600);
+        }
+        if (!开 && 开过面板.current && latest.current.收了左) {
+          // 左窗放回来会盖住左边那一片（11-23 用户：「左侧界面出来会把这个节点盖住……这个时候画布也右移到合适的位置」）：
+          // 不照工作区平移那一下（`跟随工作区`），直接把镜头滑回点开面板之前那里——那时候就是按左窗开着摆的；建好了的，接着由 locateStatus 挪到新节点。
+          latest.current.收了左 = false; latest.current.不跟 = true;
+          window.dispatchEvent(new CustomEvent('blueprint-set-left-open', { detail: { open: true } }));
+          if (latest.current.开前镜) { 自动取景Ref.current?.manual(); 移镜({ ...latest.current.开前镜 }, true, false, true); }
+          setTimeout(() => { latest.current.不跟 = false; }, 600);
+        }
+        if (!开) {
+          for (const el of viewportRef.current?.closest('.bpc')?.querySelectorAll('.nbrick.is-add-origin') || []) el.classList.remove('is-add-origin');
+          stageRef.current?.querySelector(':scope > .bpc-add-veil')?.remove();
+          viewportRef.current?.closest('.bpc')?.classList.remove('has-add-ghost');
+        }
+        开过面板.current = 开;
+      }, [加在]);
+      React.useLayoutEffect(() => {
+        // 面板关了：首页还在（没建出节点）就把镜头滑回点开前那里，首页跟着格子一起回原处；首页没了就不管。
+        // 回原处以后（或中途镜头被别的事挪走，比如建好了第一个节点）就放下原点、首页不再跟镜头，免得以后回首页还偏着。
+        const 基 = latest.current.首页基;
+        if (!加在 && 基) {
+          const 首页层 = viewportRef.current?.closest('.bpc')?.querySelector('.bpc-home');
+          if (首页层) 移镜({ ...cam.current, x: 基.x, y: 基.y }, true, false);
+          const 放下 = () => { if (latest.current.加在 || latest.current.首页基 !== 基) return; latest.current.首页基 = null;
+            const 层 = viewportRef.current?.closest('.bpc')?.querySelector('.bpc-home'); if (层) 层.style.transform = ''; };
+          if (首页层) setTimeout(放下, 动长 + 120); else 放下();
+        }
+        摆面板();
+      }, [加在]);
+      const 可用 = (留出 = 留白) => {
         const r = viewportRef.current?.getBoundingClientRect() || { width: 1200, height: 800 };
-        const area = 图纸工作区(r.width, 留白);
-        return { ...area, T: 56, H: Math.max(0, r.height - 120), r };
+        const area = 图纸工作区(r.width, 留出);
+        const chrome = chromeRef.current;
+        const T = Math.max(56, (chrome?.offsetTop || 0) + (chrome?.offsetHeight || 0) + 20);
+        // 右边开着的面板（节点索引、加节点）让出来，镜头在剩下的地方取景。
+        const panelWidth = 工程索引Ref.current?.offsetWidth || 0;
+        const reserve = area.W > panelWidth + 350 && panelWidth ? panelWidth + 16 : 0;
+        return { ...area, L: area.L + (leftSide === 'r' && 工程索引Ref.current ? reserve : 0), W: area.W - reserve,
+          T, H: Math.max(0, r.height - T - 48), r };
       };
       /* 镜头滑过去（网格跟着一起走）；拖动、滚轮是手在动，直接到。 */
       const 停镜 = () => { cancelAnimationFrame(镜动.current); 镜头目标.current = null; };
+      /** 把一张卡钉在屏幕的 `屏`（{x, y}，视口坐标）上：卡在重排里滑多久，镜头就逐帧跟多久，偏多少补多少。
+          不去对缓动曲线——卡的 CSS 过渡晚一帧才起步，两条曲线各走各的会差出一截；照卡此刻的实际位置补就一点不差。 */
+      const 钉住 = (id, 屏, 长 = 动长 + 160) => {
+        停镜();
+        const t0 = performance.now();
+        const 帧 = now => {
+          const el = [...(stageRef.current?.querySelectorAll(':scope > .nbrick') || [])].find(b => b.dataset.brick === id);
+          if (!el) return;
+          const r = el.getBoundingClientRect(), dx = 屏.x - r.left, dy = 屏.y - r.top;
+          if (Math.abs(dx) > .1 || Math.abs(dy) > .1) { cam.current = { ...cam.current, x: cam.current.x + dx, y: cam.current.y + dy }; 摆(); }
+          if (now - t0 < 长) 镜动.current = requestAnimationFrame(帧);
+        };
+        帧(t0);
+      };
       /* 镜头要停在 97%–103% 之间就取 100%（围着视口中心换算，画面不跳）：100% 时字按原大画，最清楚。 */
       const 近整 = 目标 => {
         if (目标.z === 1 || Math.abs(目标.z - 1) > 0.03) return 目标;
         const r = viewportRef.current?.getBoundingClientRect(), cx = (r?.width || 0) / 2, cy = (r?.height || 0) / 2;
         return { ...目标, z: 1, x: cx - (cx - 目标.x) / 目标.z, y: cy - (cy - 目标.y) / 目标.z };
       };
-      const 移镜 = (目标, 顺 = true, 吸整 = true) => {
+      /** `慢`：加节点面板开合时那几段——起步干脆、落位慢慢停稳（11-23 用户：「起步不需要慢，落位的时候慢就行」，四次缓出），时长按路程 560–820ms。 */
+      const 缓入出 = t => 1 - (1 - t) ** 4;
+      const 移镜 = (目标, 顺 = true, 吸整 = true, 慢 = false, 到了 = null) => {
         停镜();
         if (吸整) 目标 = 近整(目标);
-        if (!顺 || !能动()) { cam.current = 目标; 摆(); return; }
+        if (!顺 || !能动()) { cam.current = 目标; 摆(); 到了?.(); return; }
         镜头目标.current = 目标;
         const 起 = { ...cam.current }, t0 = performance.now();
+        const 长 = 慢 ? Math.max(560, Math.min(820, 480 + Math.hypot(目标.x - 起.x, 目标.y - 起.y) * .5)) : 动长, 曲 = 慢 ? 缓入出 : 缓出;
         const 帧 = now => {
-          const e = 缓出(Math.min(1, (now - t0) / 动长));
+          const e = 曲(Math.min(1, (now - t0) / 长));
           cam.current = { x: 起.x + (目标.x - 起.x) * e, y: 起.y + (目标.y - 起.y) * e, z: 起.z + (目标.z - 起.z) * e };
           摆();
           if (e < 1) 镜动.current = requestAnimationFrame(帧);
-          else 镜头目标.current = null;
+          else { 镜头目标.current = null; 到了?.(); }
         };
         镜动.current = requestAnimationFrame(帧);
       };
-      const 看全 = (界, 最小 = 0.2, 顺 = true, 等 = 0) => {
+      const 看全 = (界, 最小 = 0.2, 顺 = true, 等 = 0, 留出 = undefined) => {
         if (!界) return;
         // 视口还没量出尺寸（刚挂上、藏着）就等下一帧再摆。
-        if (!viewportRef.current?.getBoundingClientRect().width && 等 < 30) { requestAnimationFrame(() => 看全(界, 最小, 顺, 等 + 1)); return; }
-        const { L, T, W, H } = 可用(), w = 界.x1 - 界.x0, h = 界.y1 - 界.y0;
+        if (!viewportRef.current?.getBoundingClientRect().width && 等 < 30) { requestAnimationFrame(() => 看全(界, 最小, 顺, 等 + 1, 留出)); return; }
+        const { L, T, W, H } = 可用(留出), w = 界.x1 - 界.x0, h = 界.y1 - 界.y0;
         const z = Math.max(最小, Math.min(1, W / w, H / h));
         // 整图在面板之外的工作区居中；太宽时从工作区左边开始看。
         移镜({ z, x: L + Math.max(0, (W - w * z) / 2) - 界.x0 * z, y: T + Math.max(0, (H - h * z) / 2) - 界.y0 * z }, 顺);
       };
+      const 工程看全 = () => {
+        set工程筛选(null);
+        自动取景Ref.current?.manual();
+        看全(latest.current.图纸范围);
+      };
+      const 关闭工程索引 = () => {
+        set工程索引开(false);
+        工程索引钮Ref.current?.focus({ preventScroll: true });
+      };
+      const 从工程索引定位 = id => {
+        const width = viewportRef.current?.clientWidth || 0;
+        const panelWidth = 工程索引Ref.current?.offsetWidth || 0;
+        if (图纸工作区(width, 留白).W > panelWidth + 350) {
+          latest.current.locateStatus([id]);
+          return;
+        }
+        关闭工程索引();
+        requestAnimationFrame(() => {
+          if (latest.current.tree?.project === project && latest.current.view === 'canvas') latest.current.locateStatus([id]);
+        });
+      };
+      latest.current.locateStatus = ids => {
+        const stage = stageRef.current, tree = latest.current.tree;
+        const byId = new Map((tree?.nodes || []).map(node => [node.node_id, node]));
+        const cardOf = id => {
+          const visited = new Set();
+          while (id && !visited.has(id)) {
+            const card = stage.querySelector(`.nbrick[data-brick="${CSS.escape(String(id))}"]`);
+            if (card) return card;
+            visited.add(id);
+            id = byId.get(id)?.parent;
+          }
+          return null;
+        };
+        const cards = [...new Set(ids.map(cardOf).filter(Boolean))];
+        if (!cards.length) return;
+        自动取景Ref.current?.manual();
+        for (const card of cards) {
+          if (能动()) card.animate([{ outline: '2px solid var(--selection-line)' },
+            { outline: '2px solid var(--selection-line)', offset: .65 }, { outline: '2px solid transparent' }], { duration: 1500 });
+        }
+        看全({
+          x0: Math.min(...cards.map(card => card.offsetLeft)) - 12,
+          y0: Math.min(...cards.map(card => card.offsetTop)) - 12,
+          x1: Math.max(...cards.map(card => card.offsetLeft + card.offsetWidth)) + 12,
+          y1: Math.max(...cards.map(card => card.offsetTop + card.offsetHeight)) + 12,
+        });
+      };
+      // 11-23 晚用户：「直接把图纸的自动居中删掉吧」——不再每 15 秒把整张图拉回正中，工具条上那个开关也撤了；
+      // 只留打开项目时那一下归位（看得到整张图），之后镜头只跟着手和面板走。
       const 自动取景 = () => 自动取景Ref.current ||= 创建图纸自动取景({
-        enabled: 取景开,
+        enabled: false,
         frameOnEntry: true,
         move: (target, animated) => 移镜(target, animated, false),
         camera: () => ({ ...(镜头目标.current || cam.current), z: cam.current.z }),
@@ -710,306 +948,395 @@ window.__ModuleLoader__.load({
       const 更新取景 = () => {
         const stage = stageRef.current, 果 = latest.current.排布果;
         if (!stage || !果) return;
-        const rectangles = [...果.框];
-        for (const el of stage.querySelectorAll('.nbrick,.bpc-project-control')) rectangles.push({
+        const rectangles = [...果.框们];
+        // 砖，和根那一排旁边的加号。
+        for (const el of stage.querySelectorAll('.nbrick, .bpc-root-add, .bpc-sib-add, .bpc-card-add, .bpc-plan-bar')) rectangles.push({
           x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: el.offsetWidth, h: el.offsetHeight,
         });
-        if (果.总控) rectangles.push({ x: 果.总控.x, y: 果.总控.审y ?? 果.总控.y + 126, w: 144, h: 32 });
-        自动取景().update({ project, work: 局.这件, active: 初选项目 === project && view === 'canvas' && !focused && !pan.current && !!latest.current.presented?.nodes.length,
-          bounds: 图纸内容范围(rectangles), area: 可用() });
+        // 收件箱挂在第一张卡左边、往上长（坞的 top 是它的底）。进项目第一次取景时收件箱可能还没画进坞，有件就先按一行算上它的宽。
+        const 坞 = stage.querySelector(':scope > .bpc-inbox-dock');
+        if (坞 && (坞.offsetHeight || 收件总数(收件分组(latest.current.tree)))) { const 高 = 坞.offsetHeight || 1;
+          rectangles.push({ x: parseFloat(坞.style.left), y: parseFloat(坞.style.top) - 高, w: 坞.offsetWidth, h: 高 }); }
+        const bounds = 图纸内容范围(rectangles);
+        latest.current.图纸范围 = bounds;
+        自动取景().update({ project, active: view === 'canvas' && !pan.current && !拖节点Ref.current?.拖着?.() && !latest.current.加在 && !!latest.current.presented?.nodes.length,
+          bounds, area: 可用() });
       };
       latest.current.更新取景 = 更新取景;
-      const 切取景 = () => {
-        const 开 = !取景开;
-        if (!开) 停镜();
-        自动取景().setEnabled(开); 记自动取景(开); set取景开(开);
+      React.useLayoutEffect(() => { if (工程皮肤 && view === "canvas") 更新取景(); }, [工程皮肤, 工程索引开, view]);
+      React.useLayoutEffect(() => { if (view === "canvas") latest.current.更新取景(); }, [view]);
+      React.useLayoutEffect(() => {
+        const chrome = chromeRef.current;
+        const sync = () => {
+          适配项目工具栏(chrome);
+          const height = chrome.offsetHeight, style = chrome.parentElement.style;
+          if (height) style.setProperty('--bpc-command-bottom', `${chrome.offsetTop + height}px`);
+          else style.removeProperty('--bpc-command-bottom');
+          latest.current.更新取景();
+        };
+        const observer = new ResizeObserver(sync);
+        const contents = new MutationObserver(sync);
+        contents.observe(chrome, { childList: true, subtree: true, characterData: true });
+        observer.observe(chrome); observer.observe(chrome.parentElement); sync();
+        return () => { observer.disconnect(); contents.disconnect(); };
+      }, [leftOpen, leftSide, leftAtTop, view, hideWorkbenchToolbar]);
+      /* 静态线层上现有的每根线：动画层照它们重描。 */
+      const 现边们 = () => {
+        const byId = new Map((latest.current.presented?.nodes || []).map(node => [node.node_id, node]));
+        return [...wiresRef.current.querySelectorAll('path[data-from][data-to]')].map(path => {
+          const node = byId.get(path.dataset.to), previous = byId.get(path.dataset.from);
+          return [path.dataset.from, path.dataset.to,
+            path.dataset.vertical === '1' || (node?.continuationType === 'stage' && String(node.previous) === String(previous?.号)),
+            path.dataset.tint || '', Number(path.dataset.elbow), path.dataset.route || ''];
+        });
       };
-      const 对准 = 卡 => {
-        if (!卡) return;
-        const bounds = 卡.key === "helm" ? 布局?.总览 || 布局?.界 : 布局?.排框[卡.key];
-        const 名单 = 局.总dock们 || [];
-        // 按总设计师的实际顶边留镜头空间，节点变高或展开阶段候选时仍完整可见。
-        const helmHeight = stageRef.current?.querySelector('.nhelm')?.offsetHeight || 0;
-        const top = 卡.key === "helm" ? 分身上界(卡, 名单, 名单.indexOf(局.helm), true) - 36 - helmHeight - 26 : null;
-        if (卡.key === "helm") 移镜(座位聚焦镜头(卡, bounds, 可用(), "r", top));
-        else 移镜(座位聚焦镜头(卡, bounds, 可用(), leftSide, top));
-      };
-      /* 移动时按座位外框或普通节点砖的实际位置重描；静止和动画使用相同的接点规则。 */
+      /* 移动时按砖的实际位置重描；静止和动画使用相同的接点规则（右缘中点出、左缘中点进）。 */
       const 描线 = 边们 => {
         cancelAnimationFrame(线动.current);
         const svg = motionRef.current, wires = wiresRef.current, scene = sceneRef.current, stage = stageRef.current;
         if (!svg || !wires) return;
         wires.style.visibility = "hidden";
+        // 宿主给的框和只挂点的线不跟砖动：照最后的位置原样带进动画层，垫在最底下。
+        const 留 = [...wires.querySelectorAll("[data-keep]")].map(el => el.outerHTML).join("");
         const t0 = performance.now();
         const 帧 = now => {
           const sr = scene.getBoundingClientRect(), z = new DOMMatrix(getComputedStyle(scene).transform).a || 1;
           const 砖 = new Map([...stage.querySelectorAll(".nbrick")].map(el => [el.dataset.brick, el]));
-          const 接点 = 座位连线锚点([...scene.querySelectorAll('.bpc-cards > .bpc-card[data-node]')].map(el => {
-            const rect = el.getBoundingClientRect();
-            return { 节点: el.dataset.node, x: (rect.left - sr.left) / z, y: (rect.top - sr.top) / z, w: rect.width / z, h: rect.height / z };
-          }));
-          svg.innerHTML = 边们.map(([p, c, vertical], index) => {
+          svg.innerHTML = 留 + 边们.map(([p, c, vertical, tint, 折距, 路], index) => {
             const a = 砖.get(p), b = 砖.get(c);
             if (!a || !b) return "";
-            const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-            const from = vertical ? 接点[p]?.stageBottom || { x: ((ra.left + ra.right) / 2 - sr.left) / z, y: (ra.bottom - sr.top) / z }
-              : 接点[p]?.execR || { x: (ra.right - sr.left) / z, y: ((ra.top + ra.bottom) / 2 - sr.top) / z };
-            const to = vertical ? 接点[c]?.stageTop || { x: ((rb.left + rb.right) / 2 - sr.left) / z, y: (rb.top - sr.top) / z }
-              : 接点[c]?.execL || { x: (rb.left - sr.left) / z, y: ((rb.top + rb.bottom) / 2 - sr.top) / z };
+            const 框界 = el => el.getBoundingClientRect();
+            // 竖线从 sub 条最底下出。
+            const 连条 = el => { const r = 框界(el), sub = el.querySelector(".nsubs")?.getBoundingClientRect();
+              return sub && sub.height ? { left: r.left, right: r.right, top: r.top, bottom: Math.max(r.bottom, sub.bottom) } : r; };
+            const ra = vertical ? 连条(a) : 框界(a), rb = 框界(b);
+            // 竖线：那一块在上面就上边出、下边进。
+            const 往上 = vertical && rb.bottom <= ra.top;
+            const from = vertical ? { x: ((ra.left + ra.right) / 2 - sr.left) / z, y: ((往上 ? ra.top : ra.bottom) - sr.top) / z }
+              : { x: (ra.right - sr.left) / z, y: ((ra.top + ra.bottom) / 2 - sr.top) / z };
+            // 绕路的线（Producer 到 Director 树右边的 Architect）从下边进。
+            const to = 路 ? { x: ((rb.left + rb.right) / 2 - sr.left) / z, y: (rb.bottom - sr.top) / z }
+              : vertical ? { x: ((rb.left + rb.right) / 2 - sr.left) / z, y: ((往上 ? rb.bottom : rb.top) - sr.top) / z }
+              : { x: (rb.left - sr.left) / z, y: ((rb.top + rb.bottom) / 2 - sr.top) / z };
             const x1 = from.x, y1 = from.y, x2 = to.x, y2 = to.y, dx = (x2 - x1) / 2;
-            const [色, 宽, 虚] = 线样(b), 焦线 = latest.current.焦层.连线(c, 属Ref.current[c]);
-            const d = vertical || Math.abs(y2 - y1) < .001 ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+            // 宿主定了颜色的线（树上黑线）照它画，其余按砖的状态；树上的线是直角线（折距）。
+            const [色, 宽, 虚] = tint ? [...tint.split("|"), ""] : 线样(b);
+            const [干, 横] = 路 ? 路.split(',').map(Number) : [];
+            const d = 路 ? `M${from.x},${from.y} H${干} V${横} H${to.x} V${to.y}` : Number.isFinite(折距) && vertical ? 竖直角线(from, to, 折距, latest.current.折线圆角)
+              : Number.isFinite(折距) ? 直角线(from, to, 折距, latest.current.折线圆角)
+              : vertical ? (Math.abs(x2 - x1) < .001 ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}`)
+              : Math.abs(y2 - y1) < .001 ? `M${x1},${y1} L${x2},${y2}`
+              : `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
             const progress = 生长动效().wireProgress(c, now), mask = 生长动效().prefix + '-' + index;
             const growth = progress * progress * (3 - 2 * progress);
-            // 遮罩沿曲线描出连线，保留未启动节点原有的虚线与状态颜色。
+            // 遮罩沿路径描出连线，保留原有的虚线与状态颜色。
             const reveal = progress < 1 ? `<defs><mask id="${mask}" maskUnits="userSpaceOnUse" x="${Math.min(x1,x2)-5}" y="${Math.min(y1,y2)-5}" width="${Math.abs(x2-x1)+10}" height="${Math.abs(y2-y1)+10}"><path d="${d}" fill="none" stroke="white" stroke-width="8" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${1-growth}"/></mask></defs>` : '';
-            const sweep = progress > 0 && progress < 1 ? `<path class="bpc-wire-sweep ${焦线 ? 'bpc-wire-' + 焦线 : ''}" d="${d}" fill="none" stroke="${色}" stroke-width="${宽 + .7}" stroke-opacity="${.45 * Math.sin(progress * Math.PI)}" pathLength="1" stroke-dasharray=".09 .91" stroke-dashoffset="${.09-growth}" mask="url(#${mask})"/>` : '';
-            return reveal + `<path data-from="${p}" data-to="${c}" class="${焦线 ? 'bpc-wire-' + 焦线 : ''}" d="${d}" fill="none" stroke="${色}" stroke-width="${宽}"${虚 ? ` stroke-dasharray="${虚}"` : ""}${progress < 1 ? ` mask="url(#${mask})"` : ''}/>` + sweep;
+            const sweep = progress > 0 && progress < 1 ? `<path class="bpc-wire-sweep" d="${d}" fill="none" stroke="${色}" stroke-width="${Number(宽) + .7}" stroke-opacity="${.45 * Math.sin(progress * Math.PI)}" pathLength="1" stroke-dasharray=".09 .91" stroke-dashoffset="${.09-growth}" mask="url(#${mask})"/>` : '';
+            return reveal + `<path data-from="${p}" data-to="${c}" d="${d}" fill="none" stroke="${色}" stroke-width="${宽}"${虚 ? ` stroke-dasharray="${虚}"` : ""}${progress < 1 ? ` mask="url(#${mask})"` : ''}/>` + sweep;
           }).join("");
-          if (now - t0 < 动长 + 80 || 生长动效().pending()) 线动.current = requestAnimationFrame(帧);
+          if (now - t0 < 动长 + 80 || 生长动效().pending() || latest.current.跟线中) 线动.current = requestAnimationFrame(帧);
           else { svg.innerHTML = ""; wires.style.visibility = ""; }
         };
         帧(t0);
       };
-      /* 分身在候选与座位之间双向交接；其他子树沿原来的淡入淡出。 */
+      /* 新出现的砖原位长出来，去掉的砖往左淡出；留着的靠 CSS 滑到新位置。 */
       const 上次砖 = React.useRef(new Map()), 上次位 = React.useRef(new Map());
-      const 入场项目 = React.useRef(null), 入场座位 = React.useRef(new WeakSet());
-      const 动起来 = (前砖, 前位) => {
+      const 入场项目 = React.useRef(null);
+      const 动起来 = (前砖, 前位, 交接) => {
         const stage = stageRef.current, ghosts = ghostRef.current;
         const 现 = new Map([...stage.querySelectorAll(".nbrick")].map(el => [el.dataset.brick, el]));
-        const 换 = 换位.current; 换位.current = null;
-        let 交接 = false;
-        if (换) {
-          const owner = latest.current.排布果?.框.find(card => card.key === 换.key);
-          const list = 换.key === 'helm' ? latest.current.局.works : latest.current.局.座位.find(seat => seat.key === 换.key)?.分身们 || [];
-          const index = list.findIndex(node => node.node_id === 换.incoming);
-          const outgoingTarget = owner && 分身轨位(owner, list, index, true).find(item => item.node.node_id === 换.outgoing);
-          const outgoingTrack = [...(overRef.current?.children || [])].find(el => el.dataset.node === 换.outgoing && el.classList.contains('bpc-track-card'));
-          const brick = 现.get(换.incoming);
-          const target = brick && { x: parseFloat(brick.style.left), y: parseFloat(brick.style.top), w: brick.offsetWidth, h: brick.offsetHeight };
-          交接 = 切换动效().play({ change: 换, brick, target, outgoingTrack, outgoingTarget });
-        }
-        let 变 = 交接;
+        let 变 = false;
         for (const [id, el] of 前砖) if (!现.has(id) && ghosts) {
-          if (交接 && id === 换.outgoing) continue;
+          if (id === 交接?.outgoing) continue;
           变 = true; el.inert = true; el.classList.remove("sel"); ghosts.appendChild(el);
           el.animate([{ offset: 1, opacity: 0, transform: "translateX(-8px)" }], { duration: 160, easing: "ease-out", fill: "forwards" }).finished.then(() => el.remove(), () => el.remove());
         }
         for (const [id, el] of 现) {
-          if (交接 && id === 换.incoming) continue;
+          if (id === 交接?.incoming) continue;
           if (前砖.has(id)) { if (前位.get(id) !== el.style.left + "|" + el.style.top) 变 = true; continue; }
           变 = true;
           生长动效().show(el, id, true);
         }
         return 变;
       };
-
       React.useLayoutEffect(() => {
-        const stage = stageRef.current, board = boardRef.current;
+        const stage = stageRef.current;
+        拖节点Ref.current ||= 创建拖节点({ stage, 缩放: () => cam.current.z, 规格: () => latest.current.图纸规格,
+          挪: (编号, 落) => latest.current.平台({ 动作: "挪节点", 编号, 上一层: 落.上一层 ?? null, ...(落.序 != null ? { 序: 落.序 } : {}) }),
+          // 拖着时连线跟着砖走：动画层每帧照砖的实际位置重描，直到收尾。
+          跟线: 开 => { latest.current.跟线中 = 开; if (开) 描线(现边们()); } });
         if (!mirrorRef.current) mirrorRef.current = window.MirrorRender({
           stage, wires: wiresRef.current,
+          projectToolbar: projectToolbarRef.current, projectModelToolbar: projectModelRef.current,
+          showProjectToolbar: () => latest.current.showProjectToolbar,
           节点样式: '顶栏右签',
+          折线圆角: () => latest.current.折线圆角,
           子树折叠: false,
-          onKill: () => { void latest.current.projectAction('stop'); },
-          killLabel: () => latest.current.projectLabels?.stop,
-          onStart: () => { void latest.current.projectAction('start'); },
-          startLabel: () => latest.current.projectLabels?.start,
+          onLocateStatus: ids => latest.current.locateStatus(ids),
+          // 工具栏上的「全部停止」：在跑的节点一个个暂停。
+          onKill: () => { void latest.current.全部暂停(); },
+          // 「全部启动」那一格：渲染器见到 `全启` 才画（项目里一直给），按下去照上面 全部开始。
+          onStart: () => { void latest.current.全部开始(); },
           模型目录: () => latest.current.modelCatalog,
-          onGlobalModel: (choice, session) => { void latest.current.projectAction('model', choice, session); },
-          节点操作态: id => ({ running: latest.current.running?.[id], busy: pendingOperations.current.has(latest.current.tree?.project + '|' + id) }),
-          节点侧栏: node => latest.current.view === 'canvas' ? latest.current.轮条?.(node) : null,
-          onToggle: (id, number, action) => { void latest.current.operate(id, number, action); },
-          onRestart: (id, number) => { void latest.current.operate(id, number, 'restart'); },
+          onGlobalModel: choice => { void latest.current.设模型(choice); },
+          节点操作态: (_会话, node) => ({ running: node ? node.状态 === '在做' : undefined,
+            busy: !!node && pendingOperations.current.has(latest.current.tree?.project + '|' + node.号) }),
+          onToggle: (_会话, number, action) => { void latest.current.operate(number, action); },
+          // 卡上的标记钮：无→黄→红→无，存进项目的信息库，只管卡的颜色。
+          onMark: number => { void latest.current.平台({ 动作: '标记', 编号: number, 循环: true }).catch(error => setNotice(error?.message || String(error))); },
           排布: (vis, 尺) => {
             const current = latest.current;
-            if (current.view === "board") {
-              const pos = {}; vis.forEach((node, i) => { pos[node.node_id] = { x: 左, y: 左 + i * 200 }; });
-              current.排布果 = null;
-              return { pos, w: 600, h: 左 + vis.length * 200 };
-            }
-            // 渲染器自己重画时，画完再补座位卡和动画。
+            // 渲染器自己重画时，画完再补动画。
             if (!current.在画) queueMicrotask(() => latest.current.画完?.(true));
-            const 归属 = JSON.stringify([current.tree?.project, current.局.这件]);
-            const 前 = current.排布归属 === 归属 ? current.排布中心 : null;
-            const 锚 = 焦锚.current || (Number.isFinite(前) ? { 中心: 前 } : null);
-            current.排布归属 = 归属;
-            const 果 = 排座位(vis, 尺, current.局, 锚, 卡轨Of(current.局, current.轮局));
-            current.排布中心 = 果.中心;
-            return (current.排布果 = 果);
+            current.排布原尺 = 尺; current.排布尺 = 尺; current.排布们 = vis;
+            return (current.排布果 = 排台树(vis, 尺, current.图纸规格));
           },
-          onSelect: id => {
-            const current = latest.current, node = current.tree?.nodes.find(node => node.node_id === id || node.带们?.some(band => band.会话 === id));
-            const band = node?.带们?.find(band => band.会话 === id);
-            // 交给 Codex／Claude Code 的 run（叶 6）没有会话：不进对话，左窗换成它的过程页。
-            const 外部带 = node?.带们?.find(band => band.外部), 外部 = !!外部带;
-            // 点击直接进入真实会话；有对话只表示已有轮次，不影响空白会话的进入。
-            const session = 外部 ? null : id || null;
-            current.收起选中?.(node);
-            current.onSelectNode({ root: current.tree?.project, path: node?.文档位 || null, title: node ? `${node.号} ${node.名字}` : "", id: node?.号 ?? null, session, nodeSession: 外部 ? null : band?.会话 || null, ...(外部 ? { 外部: { 执行者: 外部带.外部.执行者 || "", 短名: 外部带.外部.短名 || "", model: 外部带.外部.model || "", effort: 外部带.外部.effort || "" } } : {}) });
-            if (session) current.navigate(session);
+          // 点一张卡：进它的对话。还没开过会话的（你刚加的、还没开始），请后台先把对话开好（不叫它跑），你可以直接对它说话。
+          onSelect: latest.current.选节点 = function 选(id) {
+            const current = latest.current;
+            const 号 = String(id || '').startsWith('节点:') ? String(id).slice(3) : null;
+            const node = current.tree?.nodes.find(node => 号 ? node.node_id === 号 : node.会话 === id || node.node_id === id);
+            if (!node) return;
+            if (node.灰) { current.开方案项(node.node_id); return; }
+            // Codex、Claude Code 节点由外部程序做，没有 dsh 对话：左窗换成它的过程页。
+            if (外部名Of(node)) {
+              // 它没有 dsh 会话，选中框认不了「当前会话」：记下点的是哪一张，图纸刷新时照它画选中框
+              // （11-26 用户：「和 n40 节点对话，每次说完话，节点的选中框就自动跳到 n48 去了」——刷新时拿 dsh 里上一个打开的会话去选，选到了 N48）。
+              // 只在点它的那个项目里算数（11-29 用户：「codex 节点与 claude 节点的打开状态继承到下一个项目」）：节点编号各项目重着用。
+              current.外部选中 = { id, 项目: current.tree?.project || '', 会话时: current.sessionId ?? null };
+              current.onSelectNode(节点文档(node));
+              return;
+            }
+            current.外部选中 = null;
+            if (node.会话) {
+              current.onSelectNode(节点文档(node));
+              current.navigate(node.会话);
+              return;
+            }
+            current.平台({ 动作: '开对话', 编号: node.号 }).then(值 => {
+              const 会话 = 值?.会话 || 值?.结果?.会话;
+              current.onSelectNode({ ...节点文档(node), session: 会话 || null, nodeSession: 会话 || null });
+              if (会话) current.navigate(会话);
+            }).catch(() => current.onSelectNode(节点文档(node)));
           },
-          onOpenDoc: path => { const current = latest.current, node = current.tree?.nodes.find(node => node.文档位 === path);
-            if (node) current.onNodeDocument({ root: current.tree.project, path, title: `${node.号} ${node.名字}`, id: node.号, session: node.带们?.find(band => band.有对话 !== false)?.会话 || null, nodeSession: node.带们?.[0]?.会话 || null }); },
+          // 卡顶：➕ 在后面接一个；扳手打开这一块的「插槽」；删除先弹框列出会一起删掉的。
+          onOpenPlugins: id => latest.current.openNodeTab(id, "slots"),
+          // 卡顶的 v 钮：这张卡原地变成一摞（版本叠.js）；再点一下收起。
+          onOpenVersions: (id, 砖) => latest.current.开版本(id, 砖),
+          onSwitchType: id => latest.current.开换类型(id), 能换类型, onUndoDelete: id => void latest.current.不删了(id),
+          onDeleteNode: (编号, _名字, id) => { if (String(id || '').startsWith('方案:')) void latest.current.拿掉方案项(id); else void latest.current.删节点(编号); },
         });
-        latest.current.局 = 局; latest.current.轮局 = 轮局;
-        const tree = data.tree || { project: "", nodes: [], roots: [] };
+        const tree = 画树 || { project: "", nodes: [], roots: [] };
         // 位置过渡只用于同一项目的更新；首次进入的展开在画完后单独处理。
         const 动 = view === "canvas" && 能动() && latest.current.动过 === tree.project;
         stage.classList.toggle("bpc-instant", !动);
-        if (!动) { 分身动效.current?.cancel(); 换位.current = null; }
-        // 保存各项目四列的独立滚动位置，再把原卡片交回渲染器更新。
-        记录看板滚动(board, boardScroll.current);
-        const focusedColumn = document.activeElement?.classList.contains("bpc-column-body") && board.contains(document.activeElement)
-          ? document.activeElement.dataset.state : null;
-        for (const card of board.querySelectorAll(".nbrick")) stage.appendChild(card);
-        board.replaceChildren();
-        const presented = view === "board" ? {
-          ...tree, roots: tree.nodes.map(node => node.node_id),
-          nodes: tree.nodes.map(node => ({ ...node, children: [] }))
-        } : 座位树(tree, 局, 轮局, 全轮);
+        // 保存页面阅读位置，再把原卡片交回渲染器更新。
+        const presented = tree;
         const mirror = mirrorRef.current;
         latest.current.presented = presented;
         latest.current.在画 = true;
         try {
-          mirror.setData(presented); mirror.render();
-          if (!presented.nodes.length && view === "canvas") latest.current.排布果 = 排座位([], { 宽: () => 200, 高: () => 空砖高, 孩子: () => [] }, 局, 焦锚.current, 卡轨Of(局, 轮局));
+          // 工具条上的模型那一段（渲染器原来的 Model 带）：值是树上的 模型，没设过就照模型清单的默认。
+          const 默认 = modelCatalog?.default;
+          mirror.setData({ ...presented, fullTree: tree, projectName, 全启: tree.project ? {} : undefined,
+            全局模型: tree.project ? { 值: tree.模型 || (默认?.model ? 默认 : null), 会话: tree.project } : undefined }); mirror.render();
+          if (!presented.nodes.length) { latest.current.排布果 = null; latest.current.排布们 = []; }
         } finally { latest.current.在画 = false; }
-        // 计数沿旧 Studio 的砖态判据，始终统计完整项目，不随工作或独立分身筛选。
-        const counts = mirror.tally(tree);
-        setNodeCounts(previous => previous?.project === tree.project && Object.keys(counts).every(key => previous[key] === counts[key])
-          ? previous : { project: tree.project, ...counts });
         if (!tree.nodes.length) stage.replaceChildren(wiresRef.current);
-        // 项目总闸沿旧 Studio 原件；执行中只锁住正在操作的控件。
-        for (const [selector, action, label] of [['.nkill', 'stop', 译('全部停止')], ['.nstart', 'start', 译('全部启动')], ['.nmodel', 'model', 译('全局模型')]]) {
-          for (const control of stage.querySelectorAll(selector)) {
-            const busy = !!latest.current.projectLabels[action];
-            control.inert = busy;
-            control.setAttribute('aria-label', label);
-            control.setAttribute('aria-disabled', String(busy));
-            control.setAttribute('aria-busy', String(busy));
-            if (action === 'model') {
-              control.setAttribute('role', 'group');
-              control.querySelector('.seg.m')?.setAttribute('aria-label', 译('全局模型：{name}', { name: control.querySelector('.seg.m').textContent }));
-              control.querySelector('.seg.e:not(.dead)')?.setAttribute('aria-label', 译('全局思考等级：{name}', { name: control.querySelector('.seg.e').textContent }));
-            }
-          }
-        }
-        const cards = [...stage.querySelectorAll(".nbrick")];
-        if (view === "board") {
-          自动取景Ref.current?.pause();
-          生长动效().update(tree, presented); 生长动效().finish();
-          cancelAnimationFrame(线动.current); motionRef.current.replaceChildren(); wiresRef.current.style.visibility = '';
-          latest.current.动过 = null;
-          board.dataset.project = tree.project;
-          const groups = 看板分组(cards);
-          const columns = document.createElement("div"); columns.className = "bpc-board-columns"; board.appendChild(columns);
-          const emptyStates = {
-            run: [译("暂时没有运行中的节点"), "M9 5l10 7-10 7V5Z"],
-            wait: [译("没有等待中的节点"), "M8 6v12M16 6v12"],
-            ask: [译("暂时无需你回应"), "M4 5h16v12H9l-5 4V5ZM9 10h6"],
-            ended: [译("还没有结束的节点"), "m6 12 4 4 8-9"],
-          };
-          for (const { key, cards: items } of groups) {
-            const label = 看板列名(key);
-            const column = document.createElement("section"); column.className = "bpc-column"; column.dataset.state = key;
-            if (!items.length) column.dataset.empty = "";
-            const heading = document.createElement("header"); heading.className = "bpc-column-head";
-            const name = document.createElement("h3"); name.textContent = label;
-            const count = document.createElement("span"); count.textContent = items.length; heading.append(name, count);
-            const body = document.createElement("div"); body.className = "bpc-column-body"; body.dataset.state = key;
-            body.tabIndex = 0; body.setAttribute("role", "region"); body.setAttribute("aria-label", 译("{state}节点", { state: label }));
-            body.addEventListener("scroll", () => {
-              if (body.isConnected && board.getClientRects().length) boardScroll.current.set(tree.project + "|" + key, body.scrollTop);
-            }, { passive: true });
-            if (!items.length) {
-              const empty = document.createElement("div"); empty.className = "bpc-column-empty";
-              const glyph = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-              glyph.setAttribute("viewBox", "0 0 24 24"); glyph.setAttribute("aria-hidden", "true");
-              const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-              path.setAttribute("d", emptyStates[key][1]); glyph.appendChild(path);
-              const text = document.createElement("span"); text.textContent = emptyStates[key][0]; empty.append(glyph, text); body.appendChild(empty);
-            }
-            for (const card of items) {
-              card.classList.remove("bpc-muted", "bpc-soft", "bpc-context");
-              body.appendChild(card);
-            }
-            column.append(heading, body); columns.appendChild(column);
-            body.scrollTop = boardScroll.current.get(tree.project + "|" + key) || 0;
-            if (focusedColumn === key) body.focus({ preventScroll: true });
-          }
-          return;
-        }
-        const 果 = latest.current.画完(动);
+        for (const control of chromeRef.current.querySelectorAll('.nkill')) control.setAttribute('aria-label', 译('全部停止'));
+        适配项目工具栏(chromeRef.current);
+        latest.current.画完(动);
         if (!动) { void stage.offsetWidth; stage.classList.remove("bpc-instant"); }
         latest.current.动过 = tree.project;
-        if (!果) return;
-        if (待摆.current) {
-          const 要 = 待摆.current; 待摆.current = null;
-          if (要 === "全") 更新取景();
-          else 对准(果.框.find(卡 => 卡.key === 要));
-        }
-      }, [data.tree, data.running, operationVersion, modelCatalog, view, 局, 轮局, 全轮, focused, 语言]);
-      React.useLayoutEffect(() => { mirrorRef.current?.select(sessionId); }, [sessionId, data.tree, view, 局]);
+      }, [画树, operationVersion, 语言, projectName, 工具栏, sessionId, 柔和皮肤, 工程皮肤, 方向, modelCatalog, 总管号]);
+      // 选中框跟着 dsh 当前的会话；选的是外部节点（Codex、Claude Code，没有 dsh 会话）时跟着点的那一张，
+      // 直到 dsh 换了会话（点了别的普通节点、在左窗换了对话），或者换了项目（下一个项目没有自己的会话可切时会话不变，
+      // 原来上一个项目点过的编号就把这个项目同编号的卡框住了；普通节点认会话号，各项目不重，没有这回事）。
+      React.useLayoutEffect(() => {
+        const 外 = latest.current.外部选中;
+        if (外 && (外.会话时 !== (sessionId ?? null) || 外.项目 !== (data.tree?.project || ''))) latest.current.外部选中 = null;
+        mirrorRef.current?.select(latest.current.外部选中?.id ?? sessionId);
+      }, [sessionId, data.tree, view]);
 
-      /* 主座位聚焦组织层，子座位沿用当前工作树聚焦；收起后全部恢复。 */
-      const 焦层 = React.useMemo(() => 座位聚焦层级(focused, 局), [focused, 局]);
-      latest.current.焦层 = 焦层;
-      const 焦样 = level => level ? ' bpc-' + level : '';
-      const 涂虚 = () => {
-        const stage = stageRef.current; if (!stage) return;
-        const 涂层 = (element, level) => {
-          for (const name of ['muted', 'soft', 'context']) element.classList.toggle('bpc-' + name, level === name);
-        };
-        for (const control of stage.querySelectorAll(".bpc-project-control")) 涂层(control, focused ? 'muted' : '');
-        for (const brick of stage.querySelectorAll(".nbrick")) 涂层(brick, 焦层.节点(brick.dataset.brick, 属Ref.current[brick.dataset.brick]));
-        for (const svg of [wiresRef.current, motionRef.current]) for (const path of svg?.querySelectorAll('path[data-to]') || []) {
-          const level = 焦层.连线(path.dataset.to, 属Ref.current[path.dataset.to]);
-          path.classList.toggle('bpc-wire-muted', level === 'muted');
-          path.classList.toggle('bpc-wire-context', level === 'context');
-        }
-      };
-      React.useLayoutEffect(涂虚);
-      /* 每次渲染器画完：座位卡跟上新位置，该动的动起来，记下这一版砖在哪（下一次比对用）。 */
+      /* 每次渲染器画完：该动的动起来，记下这一版砖的位置供下一次比对。 */
       latest.current.画完 = 动 => {
         const stage = stageRef.current, 果 = latest.current.排布果;
         if (!stage || latest.current.view !== "canvas") return null;
-        属Ref.current = 果?.属 || {};
         const 初入 = 入场项目.current !== latest.current.tree?.project;
         生长动效().update(latest.current.tree || { project: '', nodes: [] }, latest.current.presented, 果?.pos);
+        const 尺 = latest.current.排布尺;
+        if (尺) 拖节点Ref.current?.摆({ 果, 尺, vis: latest.current.排布们 || [] });
+        // 收起／展开那张卡钉在屏幕上。
+        const 锚 = latest.current.收起锚;
+        if (锚) { latest.current.收起锚 = null; 钉住(锚.id, 锚); }
+        // 根那一排最右边旁边的加号：加又一个根（第一个节点）。
+        let 根加 = stage.querySelector(':scope > .bpc-root-add');
+        if (果?.根加号) {
+          if (!根加) {
+            根加 = document.createElement('button');
+            根加.type = 'button'; 根加.className = 'bpc-add bpc-root-add'; 根加.textContent = '+';
+            根加.title = 译('再开一个第一个节点'); 根加.setAttribute('aria-label', 根加.title);
+            根加.addEventListener('pointerdown', e => e.stopPropagation());
+            根加.addEventListener('click', e => { e.stopPropagation(); latest.current.开加号(null); });
+            stage.appendChild(根加);
+          }
+          根加.style.left = 果.根加号.x + 'px'; 根加.style.top = 果.根加号.y + 'px';
+          根加.classList.toggle('is-open', !!latest.current.加在 && latest.current.加在.上一层 == null && !latest.current.加在.方案 && !latest.current.加在.换类型);
+        } else 根加?.remove();
+        // 每一排（横排是每一列）最后一个旁边的加号（11-24 用户：「这些位置也加一个添加节点的按钮」）：在同一层再加一个，接在同一个上一层后面、排最后。
+        const 层加们 = new Map([...stage.querySelectorAll(':scope > .bpc-sib-add')].map(el => [el.dataset.parent, el]));
+        for (const 加 of 果?.组加号们 || []) {
+          let 钮 = 层加们.get(加.上一层); 层加们.delete(加.上一层);
+          if (!钮) {
+            钮 = document.createElement('button');
+            钮.type = 'button'; 钮.className = 'bpc-add bpc-sib-add'; 钮.textContent = '+'; 钮.dataset.parent = 加.上一层;
+            钮.addEventListener('pointerdown', e => e.stopPropagation());
+            钮.addEventListener('click', e => { e.stopPropagation(); latest.current.开加号(钮.dataset.parent, { 同层: true }); });
+            stage.appendChild(钮);
+          }
+          const 父 = (latest.current.排布们 || []).find(n => n.node_id === 加.上一层);
+          钮.title = 译('在这一层再加一个节点（接在 {name} 后面）', { name: 父?.名字 || 父?.号 || 加.上一层 });
+          钮.setAttribute('aria-label', 钮.title);
+          钮.style.left = 加.x + 'px'; 钮.style.top = 加.y + 'px';
+          钮.classList.toggle('is-open', !!latest.current.加在 && !latest.current.加在.方案 && latest.current.加在.锚 === 层加锚(加.上一层));
+        }
+        for (const el of 层加们.values()) el.remove();
+        // 收件箱的坞：挂在第一个节点的卡左边，隔 16，和卡一样宽；`top` 是卡底，CSS 往上平移自己那么高，件多了往上长。
+        {
+          const 号 = latest.current.总管号, p = 号 && 果?.pos?.[号], node = p && (latest.current.排布们 || []).find(n => n.node_id === 号);
+          let 坞 = stage.querySelector(':scope > .bpc-inbox-dock');
+          if (p && node && 传送门) {
+            if (!坞) { 坞 = document.createElement('div'); 坞.className = 'bpc-inbox-dock'; stage.appendChild(坞); }
+            const 原 = latest.current.排布原尺 || 尺;
+            const 宽 = Math.round(原.宽(node));
+            坞.style.left = Math.round(p.x - 16 - 宽) + 'px'; 坞.style.top = Math.round(p.y + 原.高(node)) + 'px'; 坞.style.width = 宽 + 'px';
+          } else { 坞?.remove(); 坞 = null; }
+          if (latest.current.收件坞 !== 坞) { latest.current.收件坞 = 坞; set收件坞(坞); }
+        }
+        // 每张卡下面的 ➕（段二 2.7：卡本身照旧，加号挂在卡外——自上而下的树里挂在卡下面的出线上）：在它后面接一个；灰卡上的＝往方案里接。
+        const 卡加们 = new Map([...stage.querySelectorAll(':scope > .bpc-card-add')].map(el => [el.dataset.node, el]));
+        for (const node of latest.current.排布们 || []) {
+          const p = 果?.pos?.[node.node_id];
+          // 后面有节点的卡（灰卡除外），这一颗是收起／展开（11-28）：展开时「−」，收起时写藏着几个；要再接一个，用那一排末尾的加号。
+          const 几 = node.灰 ? 0 : latest.current.后面几个?.get(node.node_id) || 0, 收着 = !!几 && latest.current.收起们?.has(node.node_id);
+          // 队员（11-27）后面不接节点：卡下面没有 ➕。
+          if (!p || node.方案 === 虚案 || (node.队员 && !几)) continue;
+          let 钮 = 卡加们.get(node.node_id); 卡加们.delete(node.node_id);
+          if (!钮) {
+            钮 = document.createElement('button');
+            钮.type = 'button'; 钮.className = 'bpc-add bpc-card-add'; 钮.dataset.node = node.node_id;
+            钮.addEventListener('pointerdown', e => e.stopPropagation());
+            钮.addEventListener('click', e => {
+              e.stopPropagation();
+              if (!钮.dataset.fold) { latest.current.开加号(钮.dataset.node); return; }
+              // 收起／展开时这张卡在屏幕上不动（11-28 用户：「以那个节点为中心画面保持静止，不然跑来跑去」）：记下它此刻在屏幕上的位置，
+              // 重排时卡滑到哪，镜头每一帧都把它拉回这里（`钉住`）；自动取景先让开，不去追整张图。
+              const 砖 = [...stage.querySelectorAll(':scope > .nbrick')].find(el => el.dataset.brick === 钮.dataset.node)?.getBoundingClientRect();
+              latest.current.收起锚 = 砖 ? { id: 钮.dataset.node, x: 砖.left, y: 砖.top } : null;
+              自动取景Ref.current?.manual();
+              latest.current.切收起(钮.dataset.node);
+            });
+            stage.appendChild(钮);
+          }
+          if (几) 钮.dataset.fold = '1'; else delete 钮.dataset.fold;
+          钮.classList.toggle('bpc-fold', !!几); 钮.classList.toggle('is-folded', 收着);
+          钮.textContent = !几 ? '+' : 收着 ? String(几) : '−';
+          钮.title = 几 ? (收着 ? 译('展开后面的 {n} 个节点', { n: 几 }) : 译('收起后面的 {n} 个节点', { n: 几 }))
+            : node.灰 ? 译('往方案里接一个在它后面') : 译('在 {name} 后面接一个节点', { name: node.名字 || node.号 });
+          钮.setAttribute('aria-label', 钮.title);
+          if (几) 钮.setAttribute('aria-expanded', String(!收着)); else 钮.removeAttribute('aria-expanded');
+          // 竖排挂在卡下面的出线上，横排挂在卡右边的出线上（11-14～11-21 那个位置）。
+          const 横 = latest.current.图纸规格.方向 === '横';
+          钮.style.left = Math.round(横 ? p.x + 尺.宽(node) + 8 : p.x + 尺.宽(node) / 2 - 9) + 'px';
+          钮.style.top = Math.round(横 ? p.y + 尺.高(node) / 2 - 9 : p.y + 尺.高(node) + 6) + 'px';
+          钮.classList.toggle('is-open', !几 && !!latest.current.加在 && !latest.current.加在.换类型 && (latest.current.加在.方案 ? latest.current.加在.接在 === node.键 && node.灰 : latest.current.加在.上一层 === node.node_id));
+        }
+        for (const el of 卡加们.values()) el.remove();
+        // 每份待定方案下面一条：谁提的、几个、「取消」「确认」（11-25 用户：「只要取消和确认两个按键」，新增节点撤了）。贴在这份方案的灰节点下面，跟着图纸走。
+        const 条们 = new Map([...stage.querySelectorAll(':scope > .bpc-plan-bar')].map(el => [el.dataset.plan, el]));
+        for (const 案 of latest.current.tree?.方案们 || []) {
+          // 只有修改、没有新卡的方案（11-25）：贴在被改的那几张整片的下面、左边对齐最左那张。
+          // 不贴第一张下面：横排时卡下面是它的下一个兄弟，条会压在别的卡上（11-25 用户：「确认的位置放的不对吧」）。
+          const 号 = String(案.号), 在图 = n => 果?.pos?.[n.node_id], 排 = latest.current.排布们 || [];
+          const 灰们 = 排.filter(n => n.灰 && n.方案 === 号 && 在图(n));
+          const 贴 = 灰们.length ? 灰们 : 排.filter(n => (n.待改 === 号 || n.待删 === 号) && 在图(n));
+          const 盒们 = 贴.map(n => ({ x: 果.pos[n.node_id].x, y: 果.pos[n.node_id].y, w: 尺.宽(n), h: 尺.高(n) }));
+          if (!盒们.length) continue;
+          let 条 = 条们.get(号); 条们.delete(号);
+          if (!条) {
+            条 = document.createElement('div'); 条.className = 'bpc-plan-bar'; 条.dataset.plan = 号;
+            条.addEventListener('pointerdown', e => e.stopPropagation());
+            条.addEventListener('click', e => {
+              const 钮 = e.target.closest('button[data-do]'); if (!钮) return;
+              e.stopPropagation();
+              void latest.current.定方案(号, 钮.dataset.do === 'yes');
+            });
+            stage.appendChild(条);
+          }
+          const 说明 = 方案说明(案, latest.current.tree?.nodes || []), { 谁 } = 说明;
+          const 签 = JSON.stringify([语言, 谁, 说明.几个, 说明.改几个, 说明.删几个]);
+          if (条.dataset.sig !== 签) {
+            条.dataset.sig = 签;
+            条.replaceChildren();
+            const 字 = document.createElement('span'); 字.className = 'bpc-plan-what';
+            // 新建、改、删各几个，只写有的那几样（11-26 加了删）。
+            字.textContent = 译('{who} 提的分工方案 · {what}', { who: 谁, what: 方案几样(说明) || 译('没有要动的') });
+            条.appendChild(字);
+            for (const [做, 名, 主] of [['no', 译('取消')], ['yes', 译('确认'), true]]) {
+              const b = document.createElement('button'); b.type = 'button'; b.dataset.do = 做; b.textContent = 名; if (主) b.className = 'is-primary';
+              条.appendChild(b);
+            }
+          }
+          // 压在别的卡上就往下让，让到它们下面（11-25：横排时卡下面是兄弟卡）。
+          const 左 = Math.min(...盒们.map(b => b.x)), 宽 = 条.offsetWidth || 320, 高 = 条.offsetHeight || 32;
+          const 卡盒们 = 排.filter(在图).map(n => ({ x: 果.pos[n.node_id].x, y: 果.pos[n.node_id].y, w: 尺.宽(n), h: 尺.高(n) }));
+          let 顶 = Math.max(...盒们.map(b => b.y + b.h)) + 32;
+          for (let i = 0; i < 卡盒们.length; i++) {
+            const 压 = 卡盒们.filter(b => b.x < 左 + 宽 && 左 < b.x + b.w && b.y < 顶 + 高 && 顶 < b.y + b.h);
+            if (!压.length) break;
+            顶 = Math.max(...压.map(b => b.y + b.h)) + 32;
+          }
+          条.style.left = 左 + 'px';
+          条.style.top = 顶 + 'px';
+        }
+        for (const el of 条们.values()) el.remove();
         if (能动()) {
-          const 变 = !初入 && 动 && 动起来(上次砖.current, 上次位.current);
+          const 变 = !初入 && 动 && 动起来(上次砖.current, 上次位.current, null);
           for (const el of stage.querySelectorAll('.nbrick')) 生长动效().show(el, el.dataset.brick);
           if (变 || 生长动效().pending()) {
-            const byId = new Map(latest.current.presented.nodes.map(node => [node.node_id, node]));
-            描线([...wiresRef.current.querySelectorAll('path[data-from][data-to]')].map(path => {
-              const node = byId.get(path.dataset.to), previous = byId.get(path.dataset.from);
-              return [path.dataset.from, path.dataset.to, node?.continuationType === 'stage' && String(node.previous) === String(previous?.号)];
-            }));
+            描线(现边们());
           }
         } else {
           cancelAnimationFrame(线动.current); motionRef.current.replaceChildren(); wiresRef.current.style.visibility = '';
         }
         入场项目.current = latest.current.tree?.project;
+        for (const el of stage.querySelectorAll('.nbrick')) el.classList.toggle('is-add-ghost', el.dataset.brick === 虚卡号);
         上次砖.current = new Map([...stage.querySelectorAll(".nbrick")].map(el => [el.dataset.brick, el]));
         上次位.current = new Map([...上次砖.current].map(([id, el]) => [id, el.style.left + "|" + el.style.top]));
-        const 新 = 果 ? { 框: 果.框, 排框: 果.排框, 界: 果.界, 总览: 果.总览, 总控: 果.总控 } : null;
-        set布局(old => JSON.stringify(old) === JSON.stringify(新) ? old : 新);
-        涂虚();
         更新取景();
+        新方案看全();
         return 果;
       };
       React.useLayoutEffect(() => { 摆(); });
-      React.useLayoutEffect(() => {
-        if (view !== "canvas") return;
-        for (const el of sceneRef.current?.querySelectorAll(".bpc-cards > .bpc-card") || []) {
-          const first = !入场座位.current.has(el);
-          入场座位.current.add(el);
-          if (能动()) 生长动效().show(el, el.dataset.node, first);
+      /* 新的分工方案画出来（11-26 用户：「plan 生成预览之后，默认主界面收起来，然后整个图纸居中合适比例呈现」）：
+         左窗收起来，整张图（连方案条）按收好以后的空地居中、缩到装得下（最大 100%）。和点加号收左窗一样不跟工作区平移那一下，镜头只走一段；
+         左窗不自动放回来，要看对话自己点开。打开项目时已经挂着的方案不算新的（进项目那一下本来就看全）。 */
+      const 见过方案 = React.useRef({ project: null, 号们: new Set() });
+      const 新方案看全 = () => {
+        const current = latest.current, tree = current.tree, 见 = 见过方案.current;
+        const 号们 = (tree?.方案们 || []).map(案 => String(案.号)).filter(号 => 号 !== 虚案);
+        if (见.project !== tree?.project) { 见过方案.current = { project: tree?.project, 号们: new Set(号们) }; return; }
+        const 新 = 号们.filter(号 => !见.号们.has(号));
+        for (const 号 of 号们) 见.号们.add(号);
+        if (!新.length || current.view !== 'canvas' || !current.图纸范围) return;
+        if (leftOpen) {
+          current.不跟 = true;
+          window.dispatchEvent(new CustomEvent('blueprint-set-left-open', { detail: { open: false } }));
+          setTimeout(() => { latest.current.不跟 = false; }, 600);
         }
-        for (const el of overRef.current?.querySelectorAll('.bpc-track-card.is-peek') || []) {
-          if (能动()) 生长动效().show(el, el.dataset.ownerNode);
-        }
-      });
+        自动取景Ref.current?.manual();
+        看全(current.图纸范围, 0.2, true, 0, 视图留白({ leftOpen: false, leftWidth, leftSide }));
+      };
       // 用户开始操作就完成剩余入场；不打断原有拖动、缩放和节点选择。
       React.useEffect(() => {
         const surface = viewportRef.current.closest('.bpc');
@@ -1036,146 +1363,18 @@ window.__ModuleLoader__.load({
           if (!next.W) { latest.current.更新取景?.(); return; }
           const previous = 上次工作区.current;
           上次工作区.current = next;
-          if (自动取景Ref.current && !自动取景Ref.current.isAuto()) { latest.current.更新取景?.(); return; }
-          if (自动取景Ref.current?.isAuto() && !focused) { latest.current.更新取景?.(); return; }
+          // 更新定时取景的范围；工作台开合的即时让位独立于定时取景。
+          latest.current.更新取景?.();
           if (!previous || previous.project !== project || !previous.W || !next.W || previous.center === next.center) return;
-          if (前镜头.current) 前镜头.current = 跟随工作区(前镜头.current, previous, next);
+          if (latest.current.不跟) { latest.current.不跟 = false; return; }
           // 快速反向时沿用上个落点，避免把半途位置当成已落位而累积偏移。
           移镜(跟随工作区(镜头目标.current || cam.current, previous, next), true, false);
         };
         const observer = new ResizeObserver(follow);
         observer.observe(viewport); follow();
         return () => observer.disconnect();
-      }, [view, project, focused, 留白.canvasLeft, 留白.canvasRight]);
-      /* 选项第一次出现：从座位卡里那块砖的位置展开（示意图里分身从卡里摊开）；留着的选项靠 CSS 滑到新位置。 */
-      React.useLayoutEffect(() => {
-        const over = overRef.current; if (!over) return;
-        const 卡 = focused && 布局?.框.find(k => k.key === focused), 现 = new Set();
-        for (const el of over.children) {
-          const k = el.dataset.k; 现.add(k);
-          if (el.classList.contains('bpc-track-card') || 见过.current.has(k) || !卡 || !能动()) continue;
-          const dy = 卡.砖.y + 卡.砖.h / 2 - (parseFloat(el.style.top) + el.offsetHeight / 2);
-          el.animate([{ offset: 0, opacity: 0, transform: `translateY(${dy}px) scale(.96)` }], { duration: 动长, easing: 缓 });
-        }
-        见过.current = 现;
-      });
-
-      /* ── 选分身 ── */
-      const 名单Of = key => key === "helm" ? 局.总dock们 || [] : 局.座位.find(s => s.key === key)?.分身们 || [];
-      const 是总dock = node => !!node && !!局.总dock们?.includes(node);
-      const 当前Of = key => key === "helm" ? 局.helm : 局.座位.find(s => s.key === key)?.选 || null;
-      const 聚焦 = key => {
-        if (focused === key) return;
-        自动取景Ref.current?.pause();
-        if (!focused) 前镜头.current = { ...cam.current };
-        焦锚.current = { key, y: 布局?.框.find(卡 => 卡.key === key)?.y };
-        setFocused(key);
-        对准(布局?.框.find(卡 => 卡.key === key));
-      };
-      const 收起 = () => {
-        if (!focused) return;
-        // 选项收回座位卡里：留影子往卡中间缩、淡掉。
-        const 卡 = 布局?.框.find(k => k.key === focused);
-        if (卡 && 能动() && overRef.current && ghostRef.current) for (const el of [...overRef.current.children]) {
-          if (el.classList.contains('bpc-track-card')) continue; // 轨道壳自己从选项位置缩回窄边，不再另造影子。
-          const g = el.cloneNode(true); g.inert = true; ghostRef.current.appendChild(g);
-          const dy = 卡.砖.y + 卡.砖.h / 2 - (parseFloat(el.style.top) + el.offsetHeight / 2);
-          g.animate([{ offset: 1, opacity: 0, transform: `translateY(${dy}px) scale(.96)` }], { duration: 320, easing: 缓, fill: "forwards" }).finished.then(() => g.remove(), () => g.remove());
-        }
-        setFocused(null); 焦锚.current = null;
-        if (前镜头.current) { if (!自动取景Ref.current?.isAuto()) 移镜(前镜头.current); 前镜头.current = null; }
-      };
-      latest.current.收起选中 = node => {
-        if (focused && node && 当前Of(focused)?.node_id === node.node_id) 收起();
-      };
-      const 选分身 = (key, node) => {
-        const 当前 = 当前Of(key);
-        if (!node || 当前?.node_id === node.node_id) return;
-        // 从当前屏幕位置接住候选与退场分身，快速反向也不跳回旧落点。
-        const 项 = [...(overRef.current?.children || [])].find(el => el.dataset.node === node.node_id && el.dataset.state === 'choice');
-        const 砖 = [...(stageRef.current?.querySelectorAll('.nbrick') || [])].find(el => el.dataset.brick === 当前?.node_id);
-        换位.current = 能动() ? 切换动效().capture({ key, incoming: node.node_id, outgoing: 当前?.node_id, choice: 项, current: 砖 }) : null;
-        if (key === "helm" && 是总dock(node)) {
-          set看阶段(old => ({ ...old, [project]: node.node_id }));
-          const session = 会话Of(node);
-          if (session) latest.current.navigate(session);
-          待摆.current = focused ? null : "全";
-          return;
-        }
-        if (key === "helm") {
-          const group = 局.工作组?.find(group => group.rounds.includes(node));
-          if (group) 记轮次(group.key, node.号);
-          选工作(node.工作 || node.号);
-          const session = 会话Of(node);
-          if (session) latest.current.navigate(session);
-          待摆.current = focused ? null : "全";
-          return;
-        }
-        const s = 局.座位.find(s => s.key === key);
-        if (!s) return;
-        set独立(old => { const next = { ...old }; if (node === s.本工作) delete next[s.seat.name]; else next[s.seat.name] = node.node_id; return next; });
-        待摆.current = null;
-      };
-      const 删除 = async (key, node) => {
-        const root = project, lock = root + '|remove';
-        if (pendingOperations.current.has(lock)) return;
-        pendingOperations.current.add(lock); redrawOperations();
-        try {
-          const target = 分身删除范围(latest.current.tree, key, node);
-          if (!await 确认分身删除(target)) return;
-          if (latest.current.tree?.project !== root) return;
-          const value = await rpc('node.remove', target);
-          const fresh = await loadProject(root, undefined, true);
-          await refreshRunning(root);
-          if (latest.current.tree?.project !== root) return;
-          const remaining = 座位局(fresh.tree, work, 独立, 轮选择[project] || 读工作轮次(project));
-          const 主 = remaining.helm || remaining.helm节点;
-          if (value.retiredSessions?.includes(sessionId) && 主) {
-            const next = 会话Of(主) || 主.带们?.[0]?.会话;
-            if (next) latest.current.navigate(next);
-          }
-          分身动效.current?.cancel(); 换位.current = null;
-          setNotice(译('{label}「{name}」已删除', { label: 分身类名(target.label), name: target.name }));
-          待摆.current = focused ? null : '全';
-        } catch (error) { if (latest.current.tree?.project === root) setNotice(error.message || String(error)); }
-        finally { pendingOperations.current.delete(lock); redrawOperations(); }
-      };
-      const 走 = d => {
-        if (!focused) return;
-        const 名单 = 名单Of(focused), i = 名单.indexOf(当前Of(focused));
-        const j = Math.max(0, Math.min(名单.length - 1, (i < 0 ? (d > 0 ? -1 : 名单.length) : i) + d));
-        if (j !== i && 名单[j]) 选分身(focused, 名单[j]);
-      };
-      const 随总seat = key => {
-        const seat = 局.座位.find(s => s.key === key);
-        if (!seat) return;
-        if (seat.本工作) { 选分身(key, seat.本工作); return; }
-        分身动效.current?.cancel();
-        set独立(old => { const next = { ...old }; delete next[seat.seat.name]; return next; });
-        待摆.current = null;
-      };
-      const 走Ref = React.useRef(走); 走Ref.current = 走;
-      const 收起Ref = React.useRef(收起); 收起Ref.current = 收起;
-      const 翻轮Ref = React.useRef(null);
-      React.useEffect(() => {
-        if (!focused || view !== 'canvas') return;
-        const 键 = event => {
-          if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
-            || event.target.closest?.("input,textarea,select,[contenteditable],[role=dialog],.bpc-project-control,.nmenu,.bpc-roundbar")) return;
-          let action;
-          if (event.key === "Escape") action = () => 收起Ref.current();
-          else if (event.key === "ArrowUp" || event.key === "ArrowDown") action = () => 走Ref.current(event.key === "ArrowUp" ? -1 : 1);
-          else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-            && !event.target.closest?.('.bpc-roundbar')) action = () => 翻轮Ref.current?.(focused, event.key === 'ArrowLeft' ? -1 : 1);
-          if (!action) return;
-          event.preventDefault(); event.stopPropagation(); action();
-        };
-        // 先于节点按钮和对话区处理选择模式的方向键；↑↓ 始终选分身，←→ 切这张卡看的轮（helm 整图、座位只这一座）。
-        document.addEventListener("keydown", 键, true);
-        return () => document.removeEventListener("keydown", 键, true);
-      }, [focused, view]);
-
-      /* ── 拖动平移、滚轮：平时平移，选分身时一格换一个，按住 ⌘／Ctrl 缩放 ── */
+      }, [view, project, 留白.canvasLeft, 留白.canvasRight]);
+      /* ── 拖动平移、滚轮平移，按住 ⌘／Ctrl 缩放 ── */
       const 缩放 = (factor, cx, cy, 顺 = false) => {
         自动取景Ref.current?.manual();
         停镜();
@@ -1183,13 +1382,15 @@ window.__ModuleLoader__.load({
         const r = viewportRef.current.getBoundingClientRect(), px = cx ?? r.width / 2, py = cy ?? r.height / 2;
         移镜({ z, x: px - (px - c.x) * z / c.z, y: py - (py - c.y) * z / c.z }, 顺, 顺);
       };
-      const focusedRef = React.useRef(focused); focusedRef.current = focused;
       React.useEffect(() => {
         const viewport = viewportRef.current; if (!viewport) return;
-        let 累 = 0, 上回 = 0, 捏合倍率 = null;
+        let 捏合倍率 = null;
         // Safari 的 Mac 触控板捏合直接给 GestureEvent；另一条 wheel 路径在同一手势中不重复处理。
         const 捏合开始 = event => {
           if (event.target.closest?.(".nmenu")) return;
+          // 收件箱装不下时滚轮滚它，不挪图纸。
+          const 箱 = event.target.closest?.(".bpc-inbox");
+          if (!event.ctrlKey && !event.metaKey && 箱 && 箱.scrollHeight > 箱.clientHeight) return;
           自动取景Ref.current?.manual();
           event.preventDefault(); 停镜();
           捏合倍率 = Number.isFinite(event.scale) && event.scale > 0 ? event.scale : 1;
@@ -1211,6 +1412,8 @@ window.__ModuleLoader__.load({
         };
         const 轮 = event => {
           if (event.target.closest?.(".nmenu")) return;
+          const flowList = event.target.closest?.(".node-seat-choices");
+          if (!event.ctrlKey && !event.metaKey && flowList && flowList.scrollHeight > flowList.clientHeight) return;
           event.preventDefault();
           if (捏合倍率 !== null) return;
           if (event.ctrlKey || event.metaKey) {
@@ -1219,12 +1422,6 @@ window.__ModuleLoader__.load({
             const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? r.height : 1);
             const factor = Math.exp(-Math.max(-24, Math.min(24, delta)) * 0.0025);
             缩放(factor, event.clientX - r.left, event.clientY - r.top); return;
-          }
-          if (focusedRef.current) {
-            const now = performance.now(); if (now - 上回 > 230) 累 = 0;
-            累 += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1);
-            if (Math.abs(累) > 65 && now - 上回 > 190) { 走Ref.current(累 > 0 ? 1 : -1); 累 = 0; 上回 = now; }
-            return;
           }
           if (event.deltaX || event.deltaY) 自动取景Ref.current?.manual();
           停镜(); cam.current.x -= event.deltaX; cam.current.y -= event.deltaY; 摆();
@@ -1242,7 +1439,7 @@ window.__ModuleLoader__.load({
       }, [view]);
       const pan = React.useRef(null);
       const startPan = event => {
-        if (event.button !== 0 || event.target.closest(".nbrick,.nmenu,.bpc-project-control,button,form,input,textarea,a,.bpc-card,.bpc-over>*")) return;
+        if (event.button !== 0 || event.target.closest(".nbrick,.nmenu,.bpc-project-control,button,form,input,textarea,a")) return;
         自动取景Ref.current?.pause();
         停镜();
         pan.current = { x: event.clientX, y: event.clientY, cx: cam.current.x, cy: cam.current.y, 距: 0 };
@@ -1256,231 +1453,122 @@ window.__ModuleLoader__.load({
       };
       const stopPan = () => {
         if (pan.current?.距 >= 5) 自动取景Ref.current?.manual();
-        // 在空白处点一下（没拖）＝ 收起选择。
-        if (pan.current && pan.current.距 < 5 && focused) 收起();
         pan.current = null; viewportRef.current?.classList.remove("panning");
         更新取景();
       };
 
-      /* 点座位（总卡）（十 54）：座位就是 helm，选中 helm 节点并保留当前页签；座位照旧展开各阶段和「新建阶段」。 */
-      const 打开helm = () => {
-        const node = 局.helm节点, session = 会话Of(node);
-        if (session) {
-          latest.current.onSelectNode?.({ root: project, path: node.文档位 || null, title: `${node.号} ${node.名字}`, id: node.号 ?? null, session, nodeSession: session });
-          latest.current.navigate(session);
-        }
-        打开座位("helm");
-      };
-      const 打开座位 = (key, create = false) => {
-        const 总 = key === 'helm', seat = 局.座位.find(item => item.key === key);
-        if (!总 && !seat) return;
-        聚焦(key);
-        if (create) onSelectSeat?.({ root: project, key, code: 总 ? 'S.00' : seat.号, name: 总 ? 译('总制作人') : seat.seat.name, create: true });
-      };
-
-      const message = data.error || (data.loading ? 译("正在读取项目图纸…") : data.tree && !data.tree.nodes.length ? 译("项目图纸没有节点") : "");
-      const 工作名 = 号 => 局.工作组.flatMap(group => group.rounds).find(node => String(node.工作 || node.号) === String(号))?.名字 || "";
-      /* 轮（固定线轮次.js）：每个派过两批以上的节点自己一个按钮，只换它名下显示哪一批；翻到最新一轮就跟着最新走。 */
-      const 翻轮 = (id, delta) => {
-        if (全轮) return;
-        const 下 = 翻一格(看轮Ref.current[project] || 读看轮(project), 轮局, id, delta);
-        if (!下) return;
-        分身动效.current?.cancel(); 换位.current = null;
-        const next = { ...看轮Ref.current, [project]: 下 };
-        看轮Ref.current = next; 记看轮(project, 下); set看轮(next);
-        待摆.current = focused ? null : "全";
-      };
-      翻轮Ref.current = 翻轮;
-      /* 只有多轮记录才显示翻页列；没有记录或仅一轮不占位。dock 用上下键、不显示数字，其余节点沿用原侧栏。 */
-      const 轮条 = node => {
-        const r = 轮局?.[node.node_id], key = node.node_id;
-        if (全轮 || !r || r.轮次.length < 2 || key === 局.helm节点?.node_id) return null;
-        const 轮号 = r.看, n = r.轮次.indexOf(轮号) + 1, 共 = r.轮次.length;
-        if (!n) return null;
-        const 铭牌 = node.类型 === 'dock';
-        return { 宽: 铭牌 ? 0 : 轨宽, ...(铭牌 ? { 位置: '铭牌' } : {}), 签: [key, 轮号, r.轮次], 建: () => {
-          const 条 = document.createElement('div');
-          条.className = 'bpc-roundbar';
-          条.dataset.roundFor = key;
-          条.dataset.roundNumber = 轮号;
-          条.setAttribute('role', 'group');
-          条.title = 译('第 {n} 轮，共 {total} 轮。只换这个节点名下显示哪一批。', { n, total: 共 });
-          条.setAttribute('aria-label', 译('切换{name}看的轮', { name: `${node.号} ${node.名字 || ''}`.trim() }));
-          条.addEventListener('mousedown', event => event.stopPropagation());
-          条.addEventListener('keydown', event => {
-            const delta = { ArrowUp: -1, ArrowDown: 1, ...(铭牌 ? { ArrowLeft: -1, ArrowRight: 1 } : {}) }[event.key];
-            if (!delta) return;
-            event.preventDefault(); event.stopPropagation(); 翻轮Ref.current(key, delta);
-          });
-          const 按钮 = (delta, label, path) => {
-            const button = document.createElement('button');
-            button.type = 'button'; button.disabled = delta < 0 ? n <= 1 : n >= 共;
-            button.title = label; button.setAttribute('aria-label', label);
-            button.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="' + path + '"/></svg>';
-            button.addEventListener('click', event => { event.stopPropagation(); 翻轮Ref.current(key, delta); });
-            return button;
-          };
-          条.append(按钮(-1, 译('上一轮'), 'M4 10l4-4 4 4'));
-          if (!铭牌) {
-            const 数 = document.createElement('span'); 数.className = 'bpc-roundbar-n';
-            数.innerHTML = '<b>' + n + '</b><small>/' + 共 + '</small>';
-            条.append(数);
-          }
-          条.append(按钮(1, 译('下一轮'), 'M4 6l4 4 4-4'));
-          return 条;
-        } };
-      };
-      latest.current.轮条 = 轮条;
-      /* 座位就是 helm，helm 没有自己的砖：脊的下半格画它自己的状态（10-25 用户），颜色和字形同砖上状态条。 */
-      const 脊上状态 = node => {
-        const 态 = 砖态Of(node);
-        return h("span", { className: "bpc-spine-state is-" + 态 + (态 === "run" && node?.后代在跑 ? " echo" : ""), title: STATE_LABEL()[态] || "" },
-          态 === "run" ? [h("i", { key: "ld", className: "ld ld-wave" }, h("b"), h("b"), h("b")), h("i", { key: "fb", className: "fb" }, "▶")]
-            : h("i", null, 脊字形[态] || ""));
-      };
-      /* 座位头部只留身份与可展开的分身计数；职责保留在悬停说明和空白分身档案。 */
-      const 座位卡 = 卡 => {
-        const 总 = 卡.key === "helm", s = 总 ? null : 局.座位.find(s => s.key === 卡.key);
-        if (!总 && !s) return null;
-        const 名单 = 名单Of(卡.key), 当前 = 当前Of(卡.key), i = 当前 ? 名单.indexOf(当前) : -1;
-        const 阶段 = 当前?.阶段 ? " · " + 当前.阶段 : "";
-        const 来处 = 总 ? 译("联动整图") + 阶段
-          : s.独立 ? `P.${当前.工作} · ${译("独立")}` + 阶段
-          : 当前 ? `P.${局.这件} · ${译("跟随")}` + 阶段
-          : 名单.length ? 译("本工作未参与") : 译("空座位");
-        const 说明 = 总 ? 译("总制作人：点这里和它说话，并展开各个阶段。")
-          : `${s.seat.scope}\n` + 译("现状页 {chars} 字 · 经验 {count} 条", { chars: s.seat.现状字数, count: s.seat.经验数 });
-        const 空说明 = 总 ? "" : 名单.length ? 译("本轮未参与") : 译("空座位");
-        return h("section", { key: project + "|" + 卡.key, "data-seat": 卡.key, "data-node": 卡.节点, className: "bpc-card" + (总 ? " bpc-card-helm" : "") + (卡.空 ? " is-empty" : "") + (focused === 卡.key ? " is-focused" : "") + (selectedSeat?.root === project && selectedSeat.key === 卡.key ? " is-selected" : "") + 焦样(焦层.座位(卡.key)),
-            onClick: event => { if (!event.target.closest('button')) 总 ? 打开helm() : 打开座位(卡.key); },
-            style: { left: 卡.x, top: 卡.y, width: 卡.w, height: 卡.h } },
-            h("span", { className: "bpc-card-spine", "aria-hidden": true },
-              h("svg", { className: "bpc-seat-lettermark", "data-role": 总 ? "HELM" : "DOCK", viewBox: 卡.空 ? "0 0 16 54" : "0 0 16 88", width: 16, height: 卡.空 ? 空座高 : 88, fill: "none", stroke: "currentColor", strokeWidth: 1.2, strokeLinecap: "square", strokeLinejoin: "miter", focusable: false },
-                h("path", { className: "bpc-seat-register", d: 卡.空 ? "M5 3H11M5 51H11" : "M5 8H11M5 82H11" }),
-                h("g", { transform: 卡.空 ? "translate(13 5) rotate(90)" : "translate(13 23) rotate(90)" },
-                  h("path", { d: 总
-                    ? "M0 0V10M8 0V10M0 5H8 M20 0H12V10H20M12 5H18.5 M24 0V10H32 M36 10V0L40 5L44 0V10"
-                    : "M0 0V10H6L8 8V2L6 0H0 M14 0H18L20 2V8L18 10H14L12 8V2Z M32 0H26L24 2V8L26 10H32 M36 0V10M44 0L36 5L44 10" }))),
-              总 ? 脊上状态(局.helm节点) : null),
-            h("div", { className: "bpc-card-deck", "aria-hidden": true }),
-            h("div", { className: "bpc-card-head" },
-              h("button", { type: "button", className: "bpc-card-name", title: (总 ? 译("总制作人") : s.seat.name) + "\n" + 说明 + "\n" + 来处, 'aria-label': 译('查看座位 {name}', { name: 总 ? 译('总制作人') : s.seat.name }), onClick: () => 总 ? 打开helm() : 打开座位(卡.key) },
-                h("b", null, 总 ? 译("总制作人") : s.seat.name),
-                h("span", { className: "bpc-card-id" }, 总 ? "S.00" : s.号)),
-              h("div", { className: "bpc-card-actions" },
-                h("button", { type: "button", className: "bpc-card-picker", title: 来处, onClick: () => 聚焦(卡.key), "aria-label": 总 ? 译("选阶段") : 译("选分身"), "aria-expanded": focused === 卡.key },
-                  h("span", { className: "bpc-card-index" }, `${i < 0 ? "00" : 两位(i + 1)} / ${两位(名单.length)}`), " " + (总 ? 译("阶段") : 译("分身")), h("i", { "aria-hidden": true }, "↕")),
-                卡.空 && 空说明 ? h("span", { className: "bpc-empty-label", title: 空说明 }, 空说明) : null)));
-      };
-      /* 座位只展开已有分身轨道；「新建任务线」才准备新的空白对话。 */
-      const 选项圈 = () => {
-        const 出 = (布局?.框 || []).flatMap(owner => {
-          const list = 名单Of(owner.key), current = 当前Of(owner.key), index = list.indexOf(current), 总 = owner.key === 'helm';
-          return 分身轨位(owner, list, index, focused === owner.key).map(({ node, state, x, y, w, h: height }) => {
-            const choice = state === 'choice', source = 总
-              ? (node.阶段号 ? 译('第 {n} 阶段', { n: node.阶段号 }) + ' · ' : '') + (node.轮数 > 1 ? 译('共 {n} 轮', { n: node.轮数 }) + ' · ' : '') + 译("{n} 个座位分身", { n: 局.座位.filter(s => s.分身们.some(a => String(a.工作) === String(node.工作 || node.号))).length }) + ` · ${STATE_LABEL()[砖态Of(node)] || ''}`
-              : `P.${node.工作} · ${工作名(node.工作)} · ${STATE_LABEL()[砖态Of(node)] || ''}`;
-            return h('div', { key: project + '|' + owner.key + '|' + node.node_id, 'data-k': owner.key + '|' + node.node_id,
-              'data-node': node.node_id, 'data-owner-node': current?.node_id, 'data-state': state, 'aria-hidden': !choice,
-              className: 'bpc-track-card is-' + state + (choice ? ' bpc-choice' : '') + 焦样(焦层.轨道(owner.key)),
-              style: { left: x, top: y, width: w, height, '--bpc-state': `var(--st-${砖态Of(node)}-rail)` },
-              },
-              h('span', { className: 'bpc-track-rail' }),
-              h('button', { type: 'button', className: 'bpc-track-select', disabled: !choice, tabIndex: choice ? 0 : -1,
-                'aria-label': 译("选择{name}", { name: node.名字 }) + ` · ${source}`, title: node.名字 + '\n' + source, onClick: () => 选分身(owner.key, node) },
-                h('span', { className: 'bpc-track-code' }, 总 ? 'P.' + node.号 : node.号),
-                h('span', { className: 'bpc-track-title' }, node.名字), h('span', { className: 'bpc-track-source' }, source)),
-              h('button', { type: 'button', className: 'bpc-track-delete', disabled: !choice || 是总dock(node) || pendingOperations.current.has(project + '|remove'), tabIndex: choice && !是总dock(node) ? 0 : -1,
-                'aria-label': (总 ? 译('删除阶段') : 译('删除分身')) + ` ${node.号} ${node.名字}`, title: 总 ? 译('删除阶段') : 译('删除分身'), onClick: event => { event.stopPropagation(); void 删除(owner.key, node); } },
-                h('svg', { viewBox: '0 0 16 16', 'aria-hidden': true }, h('path', { d: 'M2 4h12M6 2h4l1 2M4 4l.7 10h6.6L12 4M6.5 6.5v5M9.5 6.5v5' }))));
-          });
-        });
-        const 卡 = focused && 布局?.框.find(卡 => 卡.key === focused);
-        if (!卡) return 出;
-        const 总 = focused === "helm", 名单 = 名单Of(focused), 当前 = 当前Of(focused), i = 当前 ? 名单.indexOf(当前) : -1;
-        const 上数 = Math.min(Math.max(0, i), 2), 下数 = Math.min(i < 0 ? 3 : 2, 名单.length - (i < 0 ? 0 : i + 1));
-        const 底 = 卡.y + 卡.h + 14;
-        const 上余 = i - 上数, 下余 = 名单.length - (i < 0 ? 0 : i + 1) - 下数;
-        if (上余 > 0) 出.push(h("button", { key: focused + "|more-up", "data-k": focused + "|more-up", type: "button", className: "bpc-more", style: { left: 卡.砖.x, top: 分身上界(卡, 名单, i, true), width: 卡.砖.w },
-          onClick: () => 走(-3) }, "↑ " + 译("还有 {n} 个", { n: 上余 })));
-        let 末 = 底 + 下数 * 选项距;
-        if (下余 > 0) { 出.push(h("button", { key: focused + "|more-down", "data-k": focused + "|more-down", type: "button", className: "bpc-more", style: { left: 卡.砖.x, top: 末, width: 卡.砖.w },
-          onClick: () => 走(3) }, "↓ " + 译("还有 {n} 个", { n: 下余 }))); 末 += 30; }
-        出.push(h("button", { key: focused + "|new", "data-k": focused + "|new", type: "button", className: "bpc-create-open", style: { left: 卡.砖.x, top: 末, width: 卡.砖.w, height: 选项高 },
-              onClick: () => 打开座位(focused, true) }, h("b", null, "＋"), focused === "helm" ? 译("新建阶段") : 译("新建任务线")));
-        return 出;
-      };
-      const 画布 = view === "canvas" && data.tree && nodes.length;
-      const 焦名 = focused === "helm" ? 译("总制作人") : 局.座位.find(s => s.key === focused)?.seat.name || "";
-      const 焦单 = focused ? 名单Of(focused) : [], 焦i = focused ? 焦单.indexOf(当前Of(focused)) : -1;
-      const 焦座 = focused && focused !== "helm" ? 局.座位.find(s => s.key === focused) : null;
-      return h("div", { className: "bpc", style: { "--bpc-left": 左让 + "px", "--bpc-right": 留白.canvasRight + "px", "--bpc-overlay-inset": 留白.overlayTop + "px", "--bpc-board-left": 留白.boardLeft + "px", "--bpc-board-right": 留白.boardRight + "px", "--bpc-board-top": 留白.boardTop + "px" }, "data-view": view, "data-panel-side": leftSide, "data-project": data.tree?.project || "" },
-        h("div", { ref: viewportRef, className: "bpc-viewport" + (focused ? " is-focus" : ""), hidden: view !== "canvas",
+      // 11-25：dsh 重载过 Blueprint 后台（比如在对话框里换了模型），重载那一刻还在路上的请求会报 cordis 的原话
+      // 「… in inactive context」，不把这句英文摆给用户；重连以后会自己重读一次树（stream.onopen）。
+      const message = /inactive context/.test(String(data.error || '')) ? 译("后台刚重新载入过，正在重新读取…")
+        : data.error || (data.loading ? 译("正在读取项目图纸…") : "");
+      const 画布 = view === "canvas" && 显示树 && nodes.length;
+      // 空图：中间一个加号，点了建第一个节点（设计稿第二节）。
+      // 主页（段二）也是这张：还没有项目（projectPath 空）就是一张空白蓝图。
+      const 空图 = !data.loading && !data.error && !(显示树?.nodes?.length);
+      const 收件组 = React.useMemo(() => 收件分组(显示树), [显示树]);
+      const 工程标签 = 工程图 ? 工程状态标签() : [];
+      return h("div", { className: "bpc", "data-engineering-focus": 工程焦态 || undefined, style: { "--bpc-left": 左让 + "px", "--bpc-right": 留白.canvasRight + "px" }, "data-cinema-focus": 放映皮肤 && 放映专注 ? "" : undefined, "data-panel-side": leftSide, "data-nav-at-top": !leftOpen && leftAtTop ? "" : undefined, "data-project": data.tree?.project || "" },
+        h("div", { ref: viewportRef, className: "bpc-viewport", hidden: view !== "canvas",
           onPointerDown: startPan, onPointerMove: movePan, onPointerUp: stopPan,
           onPointerCancel: () => { pan.current = null; viewportRef.current?.classList.remove('panning'); 更新取景(); } },
           h("div", { ref: panRef, className: "bpc-pan" }, h("div", { ref: sceneRef, className: "bpc-scene" },
-            h("div", { className: "bpc-cards" }, 画布 && 布局 ? 布局.框.map(座位卡) : null,
-              画布 && 布局?.总控 && data.tree.collab ? h('button', { type: 'button',
-                className: 'bpc-project-control bpc-review-control bpc-collab-control nstart' + (focused ? ' bpc-muted' : ''),
-                style: { left: 布局.总控.x, top: 布局.总控.审y ?? 布局.总控.y + 126 },
-                'aria-label': 译('协作设置'), 'aria-expanded': 协作开,
-                title: 译('这一阶段你在哪儿参与：开头、计划、验收，总的和各部分分开设；建项目、新建阶段时选的方式决定一开始是哪一种'),
-                'aria-busy': pendingOperations.current.has(project + '|collab'), onClick: () => set协作开(v => !v) },
-              h('span', { className: 'cell rail', 'aria-hidden': true }, h('i', null, 协作开 ? '▾' : '▸')),
-              h('span', { className: 'cell pn' }, 'COLLAB'),
-              h('span', { className: 'cell st' }, 协作预设名(data.tree.collab.preset))) : null),
             h("svg", { ref: motionRef, className: "bpc-wires bpc-wires-motion" }),
             h("div", { ref: stageRef, className: "bpc-stage" }, h("svg", { ref: wiresRef, className: "bpc-wires" })),
             h("div", { ref: ghostRef, className: "bpc-ghosts" }),
-            h("div", { ref: overRef, className: "bpc-over" }, 画布 ? 选项圈() : null)))),
-        画布 ? h(React.Fragment, null,
-          h("div", { className: "bpc-top" },
-          h("div", { className: "bpc-context" },
-          h(BlueprintRunningIndicator, { React, source: runningOverview, navigate, stop: 停一项 }),
-          nodeCounts?.project === project ? h("aside", { className: "bpc-stats", "aria-label": 译("项目节点状态") },
-            h("span", { className: nodeCounts.总 ? "" : "is-zero" }, 译("总节点"), h("b", null, nodeCounts.总)),
-            ["done", "run", "wait", "ask", "stop", "idle"].map(state => [state, STATE_LABEL()[state]]).map(([state, label]) =>
-              h("span", { key: state, className: nodeCounts[state] ? "" : "is-zero" },
-                h("i", { style: { background: `var(--st-${state}-rail)` }, "aria-hidden": true }), label, h("b", null, nodeCounts[state])))) : null),
-          focused ? h("nav", { className: "bpc-nav", "aria-label": 译("选分身") },
-            h("span", { className: "bpc-nav-name" }, 焦名 + " · " + (focused === "helm" ? 译("选阶段") : 译("选分身"))),
-            h("button", { type: "button", disabled: 焦i <= 0, onClick: () => 走(-1), "aria-label": 译("上一个") }, "↑"),
-            h("span", { className: "bpc-nav-count" }, `${焦i < 0 ? "—" : 两位(焦i + 1)} / ${焦单.length}`),
-            h("button", { type: "button", disabled: 焦i === 焦单.length - 1, onClick: () => 走(1), "aria-label": 译("下一个") }, "↓"),
-            h("button", { type: "button", onClick: () => { const 框 = focused === "helm" ? 布局?.界 : 布局?.排框[focused]; if (框) 看全(框); } }, focused === "helm" ? 译("适配工作图") : 译("适配工作树")),
-            焦座?.独立 ? h("button", { type: "button", onClick: () => 随总seat(focused) }, 译("随总制作人")) : null,
-            当前Of(focused) && !是总dock(当前Of(focused)) ? h("button", { type: "button", disabled: pendingOperations.current.has(project + '|remove'), onClick: () => { void 删除(focused, 当前Of(focused)); } }, focused === "helm" ? 译("删除当前工作") : 译("删除当前分身")) : null,
-            h("button", { type: "button", onClick: 收起 }, 译("收起选择"))) : null),
-          协作开 && data.tree.collab ? h(BlueprintCollabPanel, { key: project, collab: data.tree.collab, busy: pendingOperations.current.has(project + '|collab'),
-            onSet: want => { void 改协作(want); }, onClose: () => set协作开(false) }) : null,
-          h("div", { className: "bpc-tools", "aria-label": 译("画布控制") },
-            h("button", { type: "button", className: "bpc-all-rounds", "aria-pressed": 全轮,
-              "aria-label": 译("显示当前阶段所有轮的节点"), title: 全轮 ? 译("恢复按轮显示") : 译("显示当前阶段所有轮的节点"),
-              onClick: () => { 分身动效.current?.cancel(); 换位.current = null; 自动取景Ref.current?.manual(); set全轮(value => !value); } },
-              h("svg", { viewBox: "0 0 16 16", "aria-hidden": true },
-                h("path", { d: "M2 3h4v4H2zM10 1h4v3h-4zM10 6.5h4v3h-4zM10 12h4v3h-4zM6 5h2m2-2.5H8v11h2M8 8h2" }))),
+            版本开 ? h(版本叠, { key: 版本开.id, 卡: 版本开.卡, 号: 版本开.号, 名字: 版本开.名字,
+              收起Ref: 版本收起Ref,
+              读版本: () => latest.current.读版本(版本开.号),
+              切: (第几版, 会话, 会话们) => latest.current.切版本(版本开.id, 版本开.号, 第几版, 会话, 会话们),
+              // 重置不改描述、不改写给它的话（11-25 用户：「点击直接变成新的节点」）。
+              重置: 会话们 => latest.current.重置版本(版本开.id, 版本开.号, 会话们),
+              关: () => set版本开(null), 提示: 字 => 轻提示(字) }) : null))),
+        // 图纸与看板共用项目工具条，切换按钮跟在 LIVE 前面。
+        h("div", { ref: chromeRef, className: "bpc-top", hidden: !工具栏 },
+          h("div", { className: "bpc-project-overlay", "data-view-only": !工具栏 ? "" : undefined },
+            放映皮肤 && 画布 ? h(BlueprintCinemaOverview, { key: project, React, tree: 显示树,
+              title: projectName || '', focus: 放映专注, onFocus: set放映专注,
+              onLocate: ids => latest.current.locateStatus(ids), onOpen: id => latest.current.选节点(id),
+              }) : null,
+            h("div", { className: "bpc-command-strip" },
+              h("div", { ref: projectToolbarRef, className: "bpc-command-strip-core" }),
+              h("div", { ref: projectModelRef, className: "bpc-command-strip-core" }),
+              h("div", { className: "bpc-command-tail" },
+                工具栏 ? h("button", { type: "button", className: "bpc-direction", onClick: 切方向, "aria-pressed": 方向 === '横',
+                  title: 方向 === '横' ? 译("现在从左往右排，点一下改成从上往下") : 译("现在从上往下排，点一下改成从左往右"),
+                  "aria-label": 方向 === '横' ? 译("改成从上往下排") : 译("改成从左往右排") },
+                  h("svg", { viewBox: "0 0 16 16", "aria-hidden": true, fill: "none", stroke: "currentColor", strokeWidth: 1.2 }, 方向 === '横'
+                    ? h("path", { d: "M1.5 6.5h4v3h-4zM10.5 2.5h4v3h-4zM10.5 10.5h4v3h-4zM5.5 8H8V4h2.5M8 8v4h2.5" })
+                    : h("path", { d: "M6 1.5h4v3H6zM1.5 11.5h4v3h-4zM10.5 11.5h4v3h-4zM8 4.5V8H3.5v3.5M8 8h4.5v3.5" })),
+                  h("span", null, 方向 === '横' ? 译("横排") : 译("竖排"))) : null,
+                工具栏 ? h(BlueprintRunningIndicator, { React, nodes: 显示树?.nodes, open: node => latest.current.选节点?.(node.node_id), stop: node => latest.current.operate(node.号, 'stop'),
+                  busy: node => pendingOperations.current.has(latest.current.tree?.project + '|' + node.号) }) : null)),
+            // 收件箱（段二 2.6；11-23 起贴在第一个节点的卡下面，见上面的 收件坞）：图上没有节点不显示，一件都没有也不画。
+            收件坞 && 传送门 ? 传送门(h(收件箱, { 项目: project, 组: 收件组,
+              开节点: 编号 => latest.current.收件开节点(编号), 开方案: 号 => latest.current.收件开方案(号) }), 收件坞) : null,
+            工具栏 && 工程状态.size ? h("div", { className: "bpc-engineering-deck" },
+              h("div", { className: "bpc-engineering-deck-head" },
+                h("span", null, 译("{n} 个图纸节点", { n: 工程项.length })),
+                h("button", { type: "button", onClick: 工程看全 }, 译("查看全图")),
+                h("button", { type: "button", ref: 工程索引钮Ref, "aria-expanded": 工程索引开,
+                  onClick: () => 工程索引开 ? 关闭工程索引() : set工程索引开(true) }, 译("节点索引"))),
+              h("div", { className: "bpc-engineering-status", role: "group", "aria-label": 译("全局节点") }, 工程标签.map(([state, label]) => {
+                const ids = 工程状态.get(state);
+                return ids?.length ? h("button", { key: state, type: "button", "data-state": state, "aria-pressed": 工程焦态 === state,
+                  style: { "--engineering-state": `var(--st-${state}-rail)` }, onClick: () => {
+                    if (工程焦态 === state) { 工程看全(); return; }
+                    set工程筛选(state);
+                    latest.current.locateStatus(ids);
+                  } }, h("span", null, label), h("b", null, ids.length)) : null;
+              }))) : null)),
+        工程图 && 工程索引开 ? h(工程节点索引, { panelRef: 工程索引Ref, items: 工程结果, query: 工程搜索,
+          states: Object.fromEntries(工程标签), onQuery: set工程搜索, onClose: 关闭工程索引,
+          onLocate: 从工程索引定位 }) : null,
+        加在 ? h('svg', { ref: 线Ref, className: 'bpc-add-wire', 'aria-hidden': true },
+          h('path', { className: 'is-rest', d: '' }), h('path', { className: 'is-on', d: '', pathLength: 1 }), h('path', { className: 'is-link', d: '', pathLength: 1 }),
+          h('circle', { className: 'is-fork', r: 3 }), h('circle', { className: 'is-in', r: 3 })) : null,
+        h(加节点面板, { 面板Ref: 加面板Ref, 项目路径: projectPath || '', 目标: 加在 && { ...加在, 节点们: 显示树?.nodes || [] }, 改了: set新卡字, 选项们: latest.current.加节点选项,
+          // dsh 节点自己的模型（12-04）：面板每次打开现读一次 dsh 的模型目录（刚在设置里接了 GLM、Kimi 也看得到）；「跟项目」那一行写项目现在用的。
+          读模型目录: () => rpc('llm.models', {}), 项目模型: data.tree?.模型 || modelCatalog?.default || null,
+提交: (要, 目标) => latest.current.交面板(要, 目标), 关: () => set加在(null),
+          新增: 加在?.方案 ? () => latest.current.开方案加(加在.方案.号) : null,
+          建好: (编号, 要) => {
+            if (编号) requestAnimationFrame(() => latest.current.locateStatus([String(编号?.编号 ?? 编号)]));
+            // 勾了继承上下文但后台分不了（上一层还没跑完过一轮、外部 agent、宿主出错）：节点照样建好，轻轻提一句。
+            if (要?.继承上下文 && 编号?.继承了 === false) 轻提示(译('上一层还没有可继承的对话，开的是干净的'));
+          } }),
+        轻话 ? h('p', { className: 'bpc-soft-note', role: 'status', key: 轻话.次 }, 轻话.字) : null,
+        // 编辑模板那张蓝图（11-24）：就是一张普通蓝图，加、删、排节点都用图纸本来的；「保存模板」在顶栏（layout）。图上空着时不摆主页，正中一个加号开第一个节点。
+        // 主页「新建空白页」（11-28）也是这样：不摆主页那几样，只有正中这个加号；建第一个节点时才建项目。
+        // 加号放在首页那一层（.bpc-home）里：点开时镜头挪过去给面板让地方，这一层跟着镜头和格子一起挪、关了回原处（和原来首页的加号一样，11-24 用户：「新建节点的时候排版要随动」）。
+        空图 && (templateDraft || blankPage) ? h('div', { className: 'bpc-home', 'data-adding': 加在 && !加在.方案 ? '' : undefined },
+          h('div', { className: 'bpc-home-body', style: { left: 左让 + 'px', right: 留白.canvasRight + 'px' } },
+            h('button', { type: 'button', className: 'bpc-empty-add', 'aria-expanded': !!加在 && !加在.方案, 'aria-label': 译('加第一个节点'), onClick: () => latest.current.开加号(null) },
+              h('span', null, '+'), h('small', null, 译('加第一个节点'))))) : null,
+        // 空图（主页那张空白蓝图、还没有节点的项目）：加号四周摆回原来首页的几样；第一个节点建好就整片收起。
+        // 在项目里、左窗收成左上角的 B 方块时（左边贴着图纸那一角），主页左边那条往下让开它。
+        空图 && !templateDraft && !blankPage ? h(空图首页, { 让方标: !!projectPath && !leftOpen && leftSide !== "r" && leftAtTop, 蓝图们: homeProjects || [], 模板们: 首页模板们, 开蓝图: onOpenProject, 星标: onToggleStar, 删蓝图: onTrashProject, 改蓝图: onEditProject, 开文件夹: onOpenFolder, 模型目录: modelCatalog,
+          路径: projectPath || '', 用模板: 名 => latest.current.首页用模板(名), 读树: latest.current.首页读树,
+          编模板: onTemplateDraft ? 名 => onTemplateDraft(名) : null, 开空白页: onBlankPage || null, 删模板: 名 => latest.current.首页删模板(名),
+          开工: (话, 选) => latest.current.首页开工(话, 选), 开着: !!加在 && !加在.方案, 左: 左让, 右: 留白.canvasRight }) : null,
+        画布 ? h("div", { className: "bpc-tools", "aria-label": 译("画布控制") },
             h("button", { type: "button", onClick: () => 缩放(1.15, undefined, undefined, true), "aria-label": 译("放大"), title: 译("放大") }, "＋"),
             h("span", { ref: zoomRef, className: "bpc-zoom" }, Math.round(cam.current.z * 100) + "%"),
-            h("button", { type: "button", onClick: () => 缩放(1 / 1.15, undefined, undefined, true), "aria-label": 译("缩小"), title: 译("缩小") }, "−"),
-            h("button", { type: "button", className: "bpc-autoframe", onClick: 切取景, "aria-label": 译("自动取景"),
-              "aria-pressed": 取景开, title: 译("自动取景") + (取景开 ? " · 15s" : " · OFF") },
-              h("svg", { viewBox: "0 0 16 16", "aria-hidden": true }, h("path", { d: "M6 2H2v4m8-4h4v4M2 10v4h4m8-4v4h-4" }))))) : null,
-        h("div", { ref: scrollRef, className: "bpc-scroll", hidden: view !== "board" },
-          h("div", { ref: boardRef, className: "bpc-board" })),
+            h("button", { type: "button", onClick: () => 缩放(1 / 1.15, undefined, undefined, true), "aria-label": 译("缩小"), title: 译("缩小") }, "−")) : null,
         message ? h("div", { className: "bpc-message", role: "status" }, message) : null,
         notice ? h('div', { className: 'bpc-operation-message', role: 'status' }, notice,
           h('button', { type: 'button', onClick: () => setNotice(''), 'aria-label': 译('收起操作提示') }, '×')) : null);
     }
-    function CanvasRoot({ view, leftOpen, leftWidth, leftSide, onSelectNode, onNodeDocument, onSelectSeat, onProjectChange, selectedSeat, renderSlot }) {
-      return renderSlot("main.blueprint", { view, leftOpen, leftWidth, leftSide, onSelectNode, onNodeDocument, onSelectSeat, onProjectChange, selectedSeat });
+    /* 图上常驻的"在整理记忆""在整理现状"小标 11-18 随 dreaming、后端 Briefing 一起撤了。 */
+    function CanvasRoot({ leftOpen, leftWidth, leftSide, leftAtTop, onSelectNode, onNodeDocument, onOpenNodeTab, onProjectChange, hideWorkbenchToolbar, projectName, projectPath, onNeedProject, homeProjects, onOpenProject, onToggleStar, onTrashProject, onEditProject, onNewProject, onOpenFolder, templateDraft, onTemplateDraft, blankPage, onBlankPage, renderSlot }) {
+      return renderSlot("main.blueprint", { leftOpen, leftWidth, leftSide, leftAtTop, onSelectNode, onNodeDocument, onOpenNodeTab, onProjectChange, hideWorkbenchToolbar, projectName, projectPath, onNeedProject, homeProjects, onOpenProject, onToggleStar, onTrashProject, onEditProject, onNewProject, onOpenFolder, templateDraft, onTemplateDraft, blankPage, onBlankPage });
     }
     const inject = ["slots", "uiWorkspace"];
     function apply(ctx) {
       ctx.effect(() => ctx.reflect.provide('blueprintQuestions', questionSource), 'blueprint-canvas: questions');
       ctx.effect(() => () => {
-        stream?.close(); stream = undefined; questionProjection.dispose(); runningOverview.dispose();
+        stream?.close(); stream = undefined; questionProjection.dispose();
         for (const timer of refreshTimers.values()) clearTimeout(timer);
-        refreshTimers.clear(); projects.clear(); directories.clear(); listeners.clear(); runningVersions.clear();
+        refreshTimers.clear(); projects.clear(); listeners.clear(); runningVersions.clear();
       }, "blueprint-canvas: stream");
       ctx.effect(() => ctx.slots.inject("main", function* () {
         yield ctx.slots.register({ name: "main", key: "blueprint", children: {

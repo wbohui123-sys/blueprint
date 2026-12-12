@@ -242,6 +242,11 @@ window.ArtifactGallery = function ({ pane, current, stream, previewURL, openFile
       if(!copied) throw new Error(译('复制引用失败，请重试'));
     }
   }
+  // 后台和界面在同一台机器上（桌面 App、本机页面），按界面所在系统叫文件管理器的名字。
+  function fileManagerName() {
+    const system = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '';
+    return /mac/i.test(system) ? 'Finder' : /win/i.test(system) ? 译('资源管理器') : 译('文件夹');
+  }
   function galleryCard(item, compact, opener = openFile) {
     const box = el('article', 'artifact-card artifact-tile'); box.dataset.artifact = item.path;
     const cover = ['image','video','audio'].includes(item.kind) ? null : item.cover;
@@ -262,7 +267,14 @@ window.ArtifactGallery = function ({ pane, current, stream, previewURL, openFile
       finally { reference.disabled = false; }
     });
     reference.setAttribute('aria-label', `${译('引用')} ${item.title}`); reference.title = 译('复制引用链接');
-    actions.append(open, reference); footer.append(title, actions); box.prepend(visual); box.append(footer);
+    actions.append(open, reference);
+    // 每张卡都能回到它在磁盘上的位置（11-21 用户：「加一个在原文件夹中打开的功能」）；后台交给 dsh 的原生定位，按系统叫 Finder／资源管理器。
+    if(revealFile && !item.url) {
+      const app = fileManagerName(), locate = button(app, () => revealFile(item)); locate.disabled = !item.available;
+      locate.title = 译('在 {app} 中显示', {app}); locate.setAttribute('aria-label', `${locate.title} ${item.title}`);
+      actions.append(locate);
+    }
+    footer.append(title, actions); box.prepend(visual); box.append(footer);
     return box;
   }
   function paint() {

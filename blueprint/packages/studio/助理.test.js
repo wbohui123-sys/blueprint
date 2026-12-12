@@ -104,3 +104,86 @@ test('新开的那条记默认思考档 low，接着旧的那条不再改；记�
   const warn = console.warn; console.warn = () => {}
   try { assert.ok((await 坏.打开({ 新对话: true })).sessionId) } finally { console.warn = warn }
 })
+
+// 假 sessionQuery：会话头带 cwd；标题、正文照 dsh 的形状回。`text` 过滤照 dsh 的字面子串、不分大小写。
+function 假查询(会话们) {
+  const 有 = id => 会话们.find(s => s.id === id)
+  return {
+    filterSessions: async filters => {
+      const dirs = filters.find(f => f.kind === 'cwd').values
+      return 会话们.filter(s => dirs.includes(s.cwd)).map(s => ({ header: { id: s.id, cwd: s.cwd, createdAt: s.createdAt, origin: s.origin }, live: false, persisted: true }))
+    },
+    readTitleSnapshots: async ids => ids.map(id => ({ sessionId: id, status: 'fulfilled', value: { session: {}, ...(有(id).title ? { title: { title: 有(id).title } } : {}) } })),
+    filterEvents: async (id, filters) => {
+      const types = filters.find(f => f.kind === 'type').values, text = filters.find(f => f.kind === 'text')?.text
+      return 有(id).events.filter(e => types.includes(e.type) && (!text || e.text.toLowerCase().includes(text.toLowerCase())))
+    },
+  }
+}
+
+test('历史：按工作目录把助理以前的对话都列出来，新的在上；没标题用第一句，空对话、别处的会话、子代理不列', async t => {
+  const { 数据根, 文字路径 } = await 场地(t)
+  const 目录 = join(数据根, '助理')
+  const 会话们 = [
+    { id: 'a', cwd: 目录, createdAt: 1, title: '怎么加 API', events: [{ type: 'user/message', text: 'API 在哪里加' }, { type: 'assistant/message', text: '在设置里的模型那一页' }] },
+    { id: 'b', cwd: 目录, createdAt: 2, events: [{ type: 'user/message', text: '  节点\n报错了  ' }, { type: 'assistant/message', text: '我看看日志' }] },
+    { id: 'c', cwd: 目录, createdAt: 3, events: [] },
+    { id: 'd', cwd: '/别的项目', createdAt: 4, title: '别处', events: [{ type: 'user/message', text: 'API' }] },
+    { id: 'e', cwd: 目录, createdAt: 5, origin: 'subagent', title: '子代理', events: [{ type: 'user/message', text: 'API' }] },
+  ]
+  const 总管 = { ...假总管(), list: async () => ({ items: [{ sessionId: 'a', updatedAt: 50 }, { sessionId: 'b', updatedAt: 20 }, { sessionId: 'c', updatedAt: 99, blank: true }] }) }
+  const 助理 = 创建帮助助理({ 数据根, 文字路径, 会话总管: () => 总管, 改权限: async () => {}, 会话查询: () => 假查询(会话们) })
+  await mkdir(目录, { recursive: true })
+  assert.deepEqual(await 助理.列出(), [
+    { sessionId: 'a', 标题: '怎么加 API', 时间: 50 },
+    { sessionId: 'b', 标题: '节点 报错了', 时间: 20 },
+  ])
+})
+
+test('删一条：走 dsh 归档、停下还在跑的，之后不再列；删的是记着的那条，下次打开另开新的', async t => {
+  const { 数据根, 文字路径 } = await 场地(t)
+  const 目录 = join(数据根, '助理')
+  const 会话们 = [
+    { id: 'a', cwd: 目录, createdAt: 1, title: '甲', events: [] },
+    { id: 'b', cwd: 目录, createdAt: 2, title: '乙', events: [] },
+    { id: 'other', cwd: '/别处', createdAt: 3, title: '别处', events: [] },
+  ]
+  const 归档过 = []
+  const 工作区 = { archivedSessionIds: [], archiveSession: async (id, options) => { 归档过.push([id, options.stopActivity]); 工作区.archivedSessionIds = [...工作区.archivedSessionIds, id] } }
+  const 总管 = 假总管()
+  const 助理 = 创建帮助助理({ 数据根, 文字路径, 会话总管: () => 总管, 改权限: async () => {}, 会话查询: () => 假查询(会话们), 工作区: () => 工作区 })
+  await 助理.打开({ sessionId: 'b' })
+  await 助理.删除('a')
+  assert.deepEqual((await 助理.列出()).map(r => r.sessionId), ['b'])
+  assert.equal((await 助理.打开()).sessionId, 'b')
+  await 助理.删除('b')
+  assert.deepEqual(归档过, [['a', true], ['b', true]])
+  assert.deepEqual(await 助理.列出(), [])
+  assert.notEqual((await 助理.打开()).sessionId, 'b')
+  await assert.rejects(助理.删除('other'), /找不到/)
+  await assert.rejects(助理.打开({ sessionId: 'a' }), /找不到/)
+  const 没工作区 = 创建帮助助理({ 数据根, 文字路径, 会话总管: () => 总管, 改权限: async () => {}, 会话查询: () => 假查询(会话们) })
+  await assert.rejects(没工作区.删除('a'), /删不了/)
+})
+
+test('点历史里的一条：接上那条并记下，以后打开接它；不是助理的会话不接', async t => {
+  const { 数据根, 文字路径 } = await 场地(t)
+  const 目录 = join(数据根, '助理')
+  const 会话们 = [{ id: 'old', cwd: 目录, createdAt: 1, title: '以前的', events: [] }, { id: 'other', cwd: '/别处', createdAt: 2, title: '别处', events: [] }]
+  const 总管 = 假总管(), 改过 = []
+  const 助理 = 创建帮助助理({ 数据根, 文字路径, 会话总管: () => 总管, 改权限: async id => { 改过.push(id) }, 会话查询: () => 假查询(会话们) })
+  await 助理.打开()
+  const 接上 = await 助理.打开({ sessionId: 'old' })
+  assert.equal(接上.sessionId, 'old')
+  assert.deepEqual(总管.建过.at(-1), { sessionId: 'old', cwd: 目录, agentPreset: 助理组装名 })
+  assert.equal((await 助理.打开()).sessionId, 'old')
+  assert.equal(改过.length, 1)
+  await assert.rejects(助理.打开({ sessionId: 'other' }), /找不到/)
+  assert.equal((await 助理.打开()).sessionId, 'old')
+})
+
+test('没挂 sessionQuery 时说清楚历史翻不出来', async t => {
+  const { 数据根, 文字路径 } = await 场地(t)
+  const 助理 = 创建帮助助理({ 数据根, 文字路径, 会话总管: () => 假总管(), 改权限: async () => {} })
+  await assert.rejects(助理.列出(), /以前的对话翻不出来/)
+})

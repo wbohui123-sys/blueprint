@@ -194,12 +194,16 @@ test('上传的原生授权失败保持错误详情；断开连接取消储存�
 
 test('帮助那条会话的思考档：沿用默认模型、只换档位，只记这一条，不存成全局默认', async () => {
   const picked = [], agent = { id: 'live' }
-  const ctxOf = (resolve, defaults = { provider: 'deepseek', model: 'flash', reasoningEffort: 'high' }) => ({
-    agentDefaultModel: { currentSelection: () => defaults, saveSelection: () => { throw new Error('不该存全局默认') } },
-    llm: { resolveCallConfig: resolve },
-    get: key => key === 'sessionController' ? { resolveAgent: async id => id === 's' ? { agent } : { error: new Error('no session') },
-      agents: { selectForNextRequest: (a, selection) => picked.push([a, selection]) } } : undefined,
-  })
+  // 11-25：默认模型、llm 改成用到时 ctx.get 现取（不写进 inject，dsh 改配置时 studio 不被重启）。
+  const ctxOf = (resolve, defaults = { provider: 'deepseek', model: 'flash', reasoningEffort: 'high' }) => {
+    const 服务 = {
+      agentDefaultModel: { currentSelection: () => defaults, saveSelection: () => { throw new Error('不该存全局默认') } },
+      llm: { resolveCallConfig: resolve },
+      sessionController: { resolveAgent: async id => id === 's' ? { agent } : { error: new Error('no session') },
+        agents: { selectForNextRequest: (a, selection) => picked.push([a, selection]) } },
+    }
+    return { get: key => 服务[key] }
+  }
   const ok = ctxOf(async request => ({ ...request }))
   assert.deepEqual(await 设会话思考(ok, 's', 'low'), { provider: 'deepseek', model: 'flash', reasoningEffort: 'low' })
   assert.deepEqual(picked, [[agent, { provider: 'deepseek', model: 'flash', reasoningEffort: 'low' }]])

@@ -13,7 +13,9 @@ export async function readDesktopComposition({ resourceRoot, sourceRoot, promptD
   const preset = parse(await readFile(join(sourceRoot, 'blueprint/preset.yml'), 'utf8'))
   const plugins = parse(await readFile(join(sourceRoot, 'blueprint/agent.cordis.yml'), 'utf8'), yamlOptions)
   const patches = parse(await readFile(join(sourceRoot, 'blueprint/cordis.patch.yml'), 'utf8'), yamlOptions)
-  const clientPackages = ['layout', 'canvas', 'brand', 'files', 'feed', 'workspace', 'skill', 'media'].map(name => join(sourceRoot, 'blueprint/packages', name))
+  // 浏览器半的包（package.json 里有 dsh.client）：照 dsh 包装进 profile，不改成源码路径。
+  const clientNames = ['layout', 'canvas', 'brand', 'files', 'media', 'platform']
+  const clientPackages = clientNames.map(name => join(sourceRoot, 'blueprint/packages', name))
   function sourceEntry(name) {
     const [packageName, ...parts] = name.slice('@blueprint/'.length).split('/')
     return readFile(join(sourceRoot, 'blueprint/packages', packageName, 'package.json'), 'utf8').then(text => {
@@ -25,7 +27,7 @@ export async function readDesktopComposition({ resourceRoot, sourceRoot, promptD
   }
   async function resolveRows(rows) {
     for (const row of rows) {
-      if (row.name?.startsWith('@blueprint/') && !['@blueprint/layout', '@blueprint/canvas', '@blueprint/brand', '@blueprint/files', '@blueprint/feed', '@blueprint/workspace', '@blueprint/skill', '@blueprint/media', '@blueprint/bundle/register-preset'].includes(row.name)) row.name = await sourceEntry(row.name)
+      if (row.name?.startsWith('@blueprint/') && ![...clientNames.map(name => `@blueprint/${name}`), '@blueprint/bundle/register-preset'].includes(row.name)) row.name = await sourceEntry(row.name)
       if (row.id === 'skill-filesystem') row.config = { ...row.config, customSkillDirs: [join(promptDir, 'skill')] }
       if (row.id === 'blueprint-node') row.config = { ...row.config, executionRuntimeEntries: [resolvePlugin('@deepseek-ai/dsh-ptc-runtime-node')],
         externalProviderEntries: ['@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-claude-code'].map(resolvePlugin) }

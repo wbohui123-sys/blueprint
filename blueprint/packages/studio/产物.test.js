@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, mkdir, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { 产物路径, 产物引用, 产物范围, 汇集产物, 安全产物文件 } from './src/产物.js'
+import { 外部话里点名 } from './src/外部run产物.js'
 const call = (seq, id, name, args) => ({type:'tool/call', seq, time:seq*1000, data:{callId:id,name,arguments:JSON.stringify(args)}})
 const result = (seq, id, isError=false, text='ok') => ({type:'tool/result',seq,time:seq*1000,data:{message:{content:[{type:'tool-result',toolCallId:id,isError,content:[{type:'text',text}]}]}}})
 
@@ -24,6 +25,20 @@ test('通用入口内的写入、显式展示与提问仍投影实际产物；�
   ]
   assert.deepEqual(产物引用(events, 's', '/project').map(r => [r.path, r.source]), [
     ['方案.md', '写入'], ['方案.md', '交付入口'], ['方案.md', '提问引用'],
+  ])
+})
+
+// 11-07 起问题就是正文：正文里引用的文件照正文引用收（不再另从 ask_user 里找）。
+test('节点提问（正文）和已完成清单项显式引用的文件进入对应轮次的材料', () => {
+  const events = [
+    { type: 'assistant/message', seq: 0, time: 0, data: { message: { content: [{ type: 'text', text: '看 [方案](方案.md)' }] } } },
+    call(1, 'ask', 'next', { ask_user: true, items_done: [{ id: 'L1', look: '[未交回](未交回.html)' }] }),
+    result(2, 'ask', false, '这一步先停下。（这一问记作 Q1。）'),
+    call(3, 'done', 'finish', { items_done: [{ id: 'L1', look: '打开 [原型](游戏.html)' }] }),
+    result(4, 'done'),
+  ]
+  assert.deepEqual(产物引用(events, 's', '/project', 0, { materials: true }).map(r => [r.path, r.callId, r.source]), [
+    ['方案.md', null, '展示'], ['游戏.html', 'done', '展示'],
   ])
 })
 
@@ -87,4 +102,24 @@ test('网页封面只取安全的同名图片，标记旧封面；无封面仍�
     assert.equal(items.find(x=>x.path==='plain.html').cover,undefined)
     assert.equal(items.find(x=>x.path==='plain.html').available,true)
   } finally { await rm(root,{recursive:true,force:true}) }
+})
+
+test('media_call 出的图一回来就算写出的文件（出一张认一张，不等话里点名）；回执不是 JSON 不认', () => {
+  const events = [
+    call(1, 'm1', 'media_call', { connection: 'c', model: 'img', prompt: '雨夜' }),
+    result(2, 'm1', false, JSON.stringify({ ok: true, files: [{ path: '/project/素材/AI生成/雨夜-1.png', kind: 'image' }, { path: '/project/素材/AI生成/雨夜-2.png' }] })),
+    call(3, 'm2', 'media_call', { job: 'j1' }),
+    result(4, 'm2', false, '任务还在排队'),
+  ]
+  assert.deepEqual(产物引用(events, 's', '/project').map(r => [r.path, r.source, r.callId]), [
+    ['素材/AI生成/雨夜-1.png', '写入', 'm1'], ['素材/AI生成/雨夜-2.png', '写入', 'm1'],
+  ])
+})
+
+test('外部节点话里点名的文件：链接末尾的行号去掉，visualize 内嵌组件的 path 也算，认不出的组件不算', () => {
+  const 根 = '/p/新项目 26'
+  const 文 = `看 [《空间与六幕》](<${根}/设计/03-空间与六幕.md:21>)、[清单](./清单.md#L3-L9)、\`地图/a.md:4:2\`\n`
+    + `visualize{"path":"${根}/地图/old-town.html"} 还有 别的{"path":"${根}/不算.html"}`
+  assert.deepEqual(外部话里点名(文), [`${根}/地图/old-town.html`, `${根}/设计/03-空间与六幕.md`, './清单.md', '地图/a.md'])
+  assert.deepEqual(外部话里点名('visualize{坏的}'), [])
 })

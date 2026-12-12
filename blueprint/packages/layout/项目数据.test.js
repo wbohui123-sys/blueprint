@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 项目列表, 项目工作, 项目提醒, 筛项目, 项目入口状态, 上次项目, 项目默认对话, 项目进入对话, 节点文档Of } from './项目数据.js';
+import { 项目列表, 项目工作, 项目提醒, 蓝图名单, 蓝图状态, 项目入口状态, 当前项目, 上次项目, 项目默认对话, 项目进入对话, 节点文档Of } from './项目数据.js';
 
 test('项目入口区分加载、失败、首页、草稿与项目；普通工作区不成为空节点入口', () => {
     const projects = [{ key: '/real', blueprint: true, sessionIds: ['helm'] }, { key: '/plain', blueprint: false, sessionIds: ['plain'] }];
@@ -12,13 +12,36 @@ test('项目入口区分加载、失败、首页、草稿与项目；普通工�
     assert.equal(项目入口状态({ ...base, snapshot: { phase: 'ready' }, currentSession: 'helm', home: true }), 'home');
     assert.equal(项目入口状态({ ...base, currentSession: 'helm', projectOpen: true }), 'draft');
 });
-test('恢复项目只用仍属于该项目的已记住会话，不恢复归档项目或普通工作区', () => {
+test('记住的项目：当前对话一时丢失或认不出时留在项目里；回首页、开草稿、换到别的项目才离开', () => {
+    const real = { key: '/real', blueprint: true, sessionIds: ['helm', 'p1'] };
+    const flicker = { key: '/real', blueprint: false, sessionIds: ['p1'] };
+    const other = { key: '/other', blueprint: true, sessionIds: ['other'] };
+    const projects = [real, other];
+    // dsh 当前对话短暂没有、或是个谁都不认的会话：留在记住的项目
+    assert.equal(当前项目({ projects, currentSession: undefined, heldKey: '/real' }), real);
+    assert.equal(当前项目({ projects, currentSession: 'unknown', heldKey: '/real' }), real);
+    // 目录一时把它认成普通工作区（同一个文件夹）：仍是记住的那个
+    assert.equal(当前项目({ projects: [flicker, other], currentSession: 'p1', heldKey: '/real' }), flicker);
+    // 记住的压过当前对话（11-22：新项目没有会话，打开它时 dsh 的当前对话还停在上一个项目里）；
+    // 对话换到别的项目时由框架改记（框架.js 的「见过的对话」），不在这里反推。
+    assert.equal(当前项目({ projects, currentSession: 'other', heldKey: '/real' }), real);
+    assert.equal(当前项目({ projects, currentSession: 'other', heldKey: '/other' }), other);
+    // 回首页、开新项目草稿：不再用记住的
+    assert.equal(当前项目({ projects, currentSession: undefined, heldKey: '/real', home: true }), undefined);
+    assert.equal(当前项目({ projects, currentSession: undefined, heldKey: '/real', projectOpen: true }), undefined);
+    // 没记过：照旧反推
+    assert.equal(当前项目({ projects, currentSession: 'helm' }), real);
+    const base = { projects, snapshot: { phase: 'ready' } };
+    assert.equal(项目入口状态({ ...base, currentSession: undefined, held: real }), 'workspace');
+    assert.equal(项目入口状态({ ...base, currentSession: undefined, held: real, home: true }), 'home');
+    assert.equal(项目入口状态({ ...base, currentSession: undefined, held: real, projectOpen: true }), 'draft');
+    assert.equal(项目入口状态({ ...base, currentSession: undefined }), 'home');
+});
+test('恢复项目只用仍属于该项目的已记住会话，不恢复普通工作区', () => {
     const projects = [{ key: '/recent', blueprint: true, sessionIds: ['recent'], updated: 4 },
-        { key: '/archived', blueprint: true, sessionIds: ['archived'], updated: 10 },
         { key: '/moved', blueprint: true, sessionIds: ['other'], updated: 20 },
         { key: '/native', blueprint: false, sessionIds: ['plain'], updated: 30 }];
     const preferences = { '/recent': { lastSession: 'recent', lastOpenedAt: 100 },
-        '/archived': { lastSession: 'archived', archived: true, lastOpenedAt: 200 },
         '/moved': { lastSession: 'gone' }, '/native': { lastSession: 'plain' } };
     assert.equal(上次项目(projects, preferences)?.key, '/recent');
     assert.equal(上次项目(projects, {}), undefined);
@@ -60,13 +83,23 @@ test('待回答与运行取 dsh 实时状态，缺失状态不冒充未启动', 
     assert.equal(项目工作({ roots: ['unknown'], nodes: [{ node_id: 'unknown', 类型: 'helm' }] })[0].state, '');
     assert.equal(项目提醒({ sessionIds: ['child', 'helm-b'] }, status), 1);
 });
-test('收藏和归档只是列表偏好，不改变执行数据；搜索覆盖工作与原生标题', () => {
-    const list = 项目列表([], {}, catalog), snapshot = structuredClone(tree);
-    const options = { details: { '/test/project': { data: { lineage: { tree } } } }, preferences: {} };
-    assert.equal(筛项目(list, { ...options, query: '第二件工作' }).length, 1);
-    options.preferences['/test/project'] = { starred: true, archived: true };
-    assert.equal(筛项目(list, options).length, 0); assert.equal(筛项目(list, { ...options, filter: 'archived' }).length, 1);
-    assert.deepEqual(tree, snapshot);
+// 11-22：顶栏蓝图名的下拉替掉「项目」窗，收藏、归档撤了；单子只列蓝图、最近用过的在前，搜名字和文件夹。
+test('蓝图名单只列蓝图，最近用过的在前；搜名字和文件夹路径', () => {
+    const projects = [{ key: '/a', name: '星际塔防', path: '/Users/me/Blueprint/星际塔防', blueprint: true, sessionIds: [], updated: 5 },
+        { key: '/b', name: 'System 2', path: '/Users/me/项目/System 2', blueprint: true, sessionIds: [], updated: 9 },
+        { key: '/c', name: '普通工作区', path: '/tmp/c', blueprint: false, sessionIds: [], updated: 99 }];
+    assert.deepEqual(蓝图名单(projects).map(p => p.key), ['/b', '/a']);
+    assert.deepEqual(蓝图名单(projects, { preferences: { '/a': { lastOpenedAt: 20 } } }).map(p => p.key), ['/a', '/b'], '刚打开过的排前面');
+    assert.deepEqual(蓝图名单(projects, { query: '塔防' }).map(p => p.key), ['/a']);
+    assert.deepEqual(蓝图名单(projects, { query: '项目/system' }).map(p => p.key), ['/b'], '路径也能搜，不分大小写');
+    assert.deepEqual(蓝图名单(projects, { query: '普通' }), []);
+});
+test('那一行的小点：有会话等你回答是橙，有会话在跑或内核说在做是绿，都没有不画', () => {
+    const project = { sessionIds: ['a', 'b', 'c'] };
+    assert.deepEqual(蓝图状态(project, new Map([['a', { pendingInteraction: true }], ['b', { running: true }]])), { 等你: 1, 在做: 1, 种: 'ask' });
+    assert.deepEqual(蓝图状态(project, new Map([['b', { running: true }], ['c', { running: true }]])), { 等你: 0, 在做: 2, 种: 'run' });
+    assert.deepEqual(蓝图状态({ ...project, 在跑: true }, new Map()), { 等你: 0, 在做: 0, 种: 'run' });
+    assert.deepEqual(蓝图状态(project, new Map()), { 等你: 0, 在做: 0, 种: '' });
 });
 test('已交回 helm 的同层接续归入同一工作，独立新工作继续并列', () => {
     const continued = structuredClone(tree);
@@ -99,6 +132,16 @@ test('默认进入最新接续的真实空对话，已去掉的分身不成为�
     assert.equal(项目默认对话({ nodes: [] }), null);
 });
 
+test('优先打开 Producer 的真实会话，普通 dock 和未落地的总节点不能充当入口', () => {
+    const root = { node_id: 'project-root', 号: '0', 名字: '制作人 A', 是Blueprint: true, 类型: 'dock',
+        带们: [{ 会话: 'project-root', 状态: 'ask', 有对话: true }] };
+    const project = { project: root.node_id, roots: [root.node_id, ...tree.roots, 'child'], nodes: [root, ...tree.nodes] };
+    assert.equal(项目默认对话(project)?.session, root.node_id);
+    root.带们[0].会话 = '';
+    assert.equal(项目默认对话(project)?.session, 'helm-b');
+    assert.equal(项目默认对话({ ...project, nodes: [root, tree.nodes[2]] }), null);
+});
+
 test('刷新保留已记住的空白分身，原生未恢复会话或仍在旧会话也不丢工作线', () => {
     const project = structuredClone(tree); project.project = 'project-root';
     project.roots.push('independent');
@@ -122,13 +165,11 @@ test('删除的工作不再出现在项目工作列表，旧运行快照不能�
     assert.equal(项目默认对话(deleted)?.nodeSession, 'fork');
 });
 
-test('铭牌的工作方式：以 spark 开工、还在 spark 或还没开始的是 spark，转去做了和 build 开工的是 build', () => {
-    const mode = (开工模式, 阶段) => 节点文档Of({ project: 'p', nodes: [{ 号: '0', 名字: '总制作人', node_id: 's', 带们: [{ 会话: 's', part: 'blueprint' }], 开工模式, 阶段 }] }, 's').mode;
-    assert.equal(mode('spark', ''), 'spark');
-    assert.equal(mode('spark', 'spark'), 'spark');
-    assert.equal(mode('spark', 'divide'), 'build');
-    assert.equal(mode('build', ''), 'build');
-    assert.equal(mode(undefined, 'orient'), 'build', '没重启的旧服务端不带开工模式，按 build');
+test('铭牌的协作模式（11-05 起只剩 co-create、solo，整个项目一种）：照协作设置的 mode；没有协作设置不标', () => {
+    const mode = collab => 节点文档Of({ project: 'p', ...(collab ? { collab } : {}), nodes: [{ 号: '0', 名字: 'Blueprint', node_id: 's', 带们: [{ 会话: 's', part: '' }], 类型: 'dock' }] }, 's').mode;
+    assert.equal(mode({ mode: 'co-create', preset: 'co-create' }), 'co-create');
+    assert.equal(mode({ mode: 'solo', preset: 'solo' }), 'solo');
+    assert.equal(mode(null), undefined);
 });
 
 test('铭牌的种类按名册的节点类型：helm、dock、run；没有类型的旧数据显示 run', () => {
@@ -153,4 +194,40 @@ test('新阶段只排入名册但没有会话时进入最近真实总分身，�
     project.nodes[1].带们[0].会话 = 'next-real-session';
     assert.equal(项目默认对话(project).session, 'next-real-session', '真实空会话创建后成为最新入口');
     assert.equal(项目默认对话({ ...project, nodes: [{ ...project.nodes[1], 带们: [{ 会话: '', 状态: 'idle' }] }] }), null);
+});
+
+test('大项目里建的小项目（11-22）：会话归在大项目那一格，首页不单列；进小项目的会话也算在项目里', () => {
+    const workspaces = [{ workspaceId: 'w', path: '/p/大', title: '大', sessionIds: ['s大', 's甲'] }];
+    const catalog = [
+        { id: 's大', cwd: '/p/大', projectRootSession: 's大', lastActive: 1 },
+        { id: 's甲', cwd: '/p/大/甲', projectRootSession: 's甲', lastActive: 5 },
+    ];
+    const projects = 项目列表(workspaces, {}, catalog);
+    assert.deepEqual(projects.map(project => project.key), ['/p/大']);
+    assert.equal(projects[0].updated, 5);
+    assert.equal(项目入口状态({ currentSession: 's甲', projects, snapshot: { phase: 'ready' } }), 'workspace');
+});
+
+test('建过、打开过的项目文件夹（没有节点、没有会话）照本机偏好补进项目列表，也能恢复成上次的项目', () => {
+    const 记住的 = { '/p/空': { 蓝图: true, 路径: '/p/空/', 名字: '新项目 3', lastOpenedAt: 5 }, '/p/别的': { starred: true } };
+    const list = 项目列表([], {}, [], 记住的);
+    assert.deepEqual(list.map(p => [p.key, p.name, p.blueprint, p.sessionIds.length, p.root]), [['/p/空', '新项目 3', true, 0, '']]);
+    const 有会话 = 项目列表([{ workspaceId: 'w', path: '/p/空', title: '游戏', sessionIds: ['s1'] }], {}, [], 记住的);
+    assert.equal(有会话.length, 1, '已经列出来的不重复');
+    assert.equal(有会话[0].blueprint, true);
+    assert.equal(上次项目(list, 记住的)?.key, '/p/空');
+});
+
+test('项目们（history?要=目录）：零节点的项目也列出来；会话行照「项目」归进去', () => {
+    const list = 项目列表([], {}, [{ id: 's1', 项目: '/p/游戏', lastActive: 9 }], {}, [{ 项目: '/p/游戏', 名字: '游戏', 节点数: 2, 在跑: true, 改于: 3 }, { 项目: '/p/空', 名字: '新项目', 节点数: 0, 改于: 1 }]);
+    assert.deepEqual(list.map(p => [p.key, p.name, p.blueprint, p.sessionIds, p.updated, p.在跑]), [['/p/游戏', '游戏', true, ['s1'], 9, true], ['/p/空', '新项目', true, [], 1, false]]);
+});
+
+test('编辑模板用的那张空白蓝图（11-24）：带着 模板草稿，项目列表的下拉、主页最近、启动时回到上次都不算它', () => {
+    const preferences = { '/d/新模板': { 蓝图: true, 路径: '/d/新模板', 名字: '新模板', lastOpenedAt: 9, 模板草稿: { 原名: '', 一句: '' } },
+        '/p/甲': { 蓝图: true, 路径: '/p/甲', 名字: '甲', lastOpenedAt: 5 } };
+    const projects = 项目列表([], {}, [], preferences);
+    assert.deepEqual(projects.find(p => p.key === '/d/新模板').模板草稿, { 原名: '', 一句: '' });
+    assert.deepEqual(蓝图名单(projects, { preferences }).map(p => p.key), ['/p/甲']);
+    assert.equal(上次项目(projects, preferences)?.key, '/p/甲');
 });

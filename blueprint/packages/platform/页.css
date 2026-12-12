@@ -1,0 +1,146 @@
+.bpp-page{flex:1;min-height:0;overflow:auto;background:#fff;padding:20px 20px 32px;font:13px/1.65 var(--bp-font-ui, system-ui, -apple-system, sans-serif);color:var(--bp-ink, #171717);container:bpp/inline-size}
+.bpp-page button:focus-visible{outline:2px solid #2F6FEB;outline-offset:1px}
+.bpp-head{margin-bottom:14px}.bpp-head>span{font:500 11px/1.4 var(--bp-font-mach, ui-monospace, monospace);letter-spacing:.04em;color:var(--bp-ink-3, #8a8a8a);text-transform:uppercase}
+.bpp-head h2{margin:4px 0 0;font:600 20px/1.35 var(--bp-font-ui, system-ui)}
+.bpp-head>.bpp-note{margin:4px 0 0}
+.bpp-section{margin-top:22px}.bpp-section>h3{margin:0 0 6px;font:600 14px/1.6 var(--bp-font-ui, system-ui)}
+.bpp-note{margin:0 0 10px;color:var(--bp-ink-2, #626262);font-size:12.5px}
+.bpp-empty{margin:0;padding:10px 12px;border:1px dashed var(--bp-line, #e6e6e6);color:var(--bp-ink-3, #8a8a8a);font-size:12.5px}
+.bpp-none{margin:0;color:var(--bp-ink-3, #8a8a8a);font-size:12.5px;line-height:1.65}
+.bpp-error{margin:8px 0;padding:8px 12px;border:1px solid #c9b4b4;background:#fbf6f6;color:#7a2e2e;font-size:12.5px}
+.bpp-list{list-style:none;margin:0;padding:0;border:1px solid var(--bp-line, #e6e6e6)}
+.bpp-list>li+li{border-top:1px solid var(--bp-line, #e6e6e6)}
+.bpp-plugin,.bpp-task,.bpp-socket{display:grid;grid-template-columns:auto 1fr auto;column-gap:10px;align-items:start;padding:10px 12px}
+.bpp-socket{grid-template-columns:1fr auto;align-items:center}
+.bpp-plugin.is-broken{grid-template-columns:1fr}
+.bpp-plugin-text{display:flex;flex-direction:column;min-width:0;gap:1px}
+.bpp-plugin-text strong{font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bpp-plugin-text span{color:var(--bp-ink-2, #626262)}.bpp-plugin-text small{color:var(--bp-ink-3, #8a8a8a);font-size:11.5px}
+.bpp-tag{font:500 10.5px/1.4 var(--bp-font-mach, ui-monospace, monospace);padding:0 5px;border:1px solid var(--bp-ink, #171717)}
+.bpp-tag.is-layer{border-color:var(--bp-line-strong, #bdbdbd);color:var(--bp-ink-2, #626262)}
+.bpp-button{height:28px;padding:0 10px;border:1px solid var(--bp-line-strong, #bdbdbd);background:#fff;color:var(--bp-ink, #171717);font:500 12px/1 var(--bp-font-ui, system-ui);border-radius:0;cursor:pointer;white-space:nowrap}
+.bpp-button:hover:not(:disabled){border-color:var(--bp-ink, #171717)}
+.bpp-button.is-primary{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}
+.bpp-button:disabled{opacity:.45;cursor:default}
+.bpp-settings{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--bp-line, #e6e6e6)}
+.bpp-setting{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--bp-ink-2, #626262)}
+.bpp-setting.is-text{flex-direction:column;align-items:stretch;gap:3px}
+.bpp-setting input[type=text],.bpp-setting input[type=number],.bpp-form input,.bpp-form textarea,.bpp-socket select{border:1px solid var(--bp-line-strong, #bdbdbd);border-radius:0;padding:6px 8px;font:12.5px/1.5 var(--bp-font-ui, system-ui);color:var(--bp-ink, #171717);background:#fff;min-width:0}
+.bpp-socket select{height:30px;padding:0 8px;max-width:190px}
+.bpp-form select{height:30px;padding:0 8px;border:1px solid var(--bp-line-strong, #bdbdbd);border-radius:0;background:#fff;color:var(--bp-ink, #171717);font:12.5px/1.5 var(--bp-font-ui, system-ui);min-width:0}
+.bpp-form select:disabled{color:var(--bp-ink-3, #8a8a8a)}
+.bpp-form{display:flex;flex-direction:column;gap:6px}.bpp-form .bpp-button{align-self:flex-start;margin-top:2px}
+.bpp-task-id{font:500 11px/22px var(--bp-font-mach, ui-monospace, monospace);color:var(--bp-ink-3, #8a8a8a)}
+.bpp-task.is-done strong{color:var(--bp-ink-3, #8a8a8a);font-weight:500}
+.bpp-task-text{white-space:pre-wrap;word-break:break-word;color:var(--bp-ink, #171717) !important}
+@container bpp (max-width:360px){.bpp-plugin{grid-template-columns:auto 1fr}.bpp-plugin>.bpp-button{grid-column:2}}
+
+.bpp-map{margin-top:16px;border:1px solid var(--bp-line, #e6e6e6);padding:10px 10px 12px}
+.bpp-scope{font-size:11px;line-height:16px;color:var(--bp-ink-3, #8a8a8a);white-space:nowrap}
+.bpp-scope.is-own{color:var(--bp-ink, #171717)}
+.bpp-link{border:0;background:none;padding:0;font:11px/16px var(--bp-font-ui, system-ui);color:var(--bp-ink-2, #626262);cursor:pointer;text-decoration:underline;text-decoration-color:var(--bp-line-strong, #bdbdbd);text-underline-offset:3px;white-space:nowrap}
+.bpp-link:hover:not(:disabled){color:var(--bp-ink, #171717);text-decoration-color:var(--bp-ink, #171717)}
+.bpp-link:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:no-preference){.bpp-button,.bpp-b5{transition:background-color .14s,border-color .14s,color .14s}}
+
+.bpp-seg-edit{display:flex;flex-direction:column;gap:9px}
+.bpp-seg-f{display:flex;flex-direction:column;gap:3px;min-width:0}
+.bpp-seg-f>span{font:11.5px/16px var(--bp-font-ui, system-ui);color:var(--bp-ink-3, #8a8a8a)}
+.bpp-seg-f input,.bpp-seg-f textarea{border:1px solid var(--bp-line-strong, #bdbdbd);border-radius:0;padding:6px 8px;font:12.5px/1.6 var(--bp-font-ui, system-ui);color:var(--bp-ink, #171717);background:#fff;min-width:0;resize:vertical}
+.bpp-seg-f input:focus,.bpp-seg-f textarea:focus{outline:none;border-color:var(--bp-ink, #171717)}
+.bpp-seg-f textarea.is-body{font:12px/1.65 var(--bp-font-mach, ui-monospace, monospace)}
+/* 11-24 用户：「把这个修改的输入框改成最大整页高，这样我好直接在这里修改」——正文框跟着字长高，最高到整页（窗口高减去上下的标题和按钮），再多在框里滚；最矮照原来十来行。 */
+.bpp-seg-f textarea.is-body{field-sizing:content;min-height:calc(10lh + 14px);max-height:calc(100dvh - 140px)}
+.bpp-seg-act{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bpp-seg-del{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+
+.bpp-row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.bpp-seg-f select{height:30px;border:1px solid var(--bp-line-strong, #bdbdbd);border-radius:0;padding:0 6px;font:12.5px/1.5 var(--bp-font-ui, system-ui);color:var(--bp-ink, #171717);background:#fff;min-width:0}
+.bpp-fixed{margin:0;padding:5px 0;font-size:12.5px;color:var(--bp-ink-2, #626262)}.bpp-fixed em{font-style:normal;color:var(--bp-ink-3, #8a8a8a);margin-left:4px}
+
+.bpp-scope.is-when{color:var(--bp-ink-2, #626262);border:1px solid var(--bp-line, #e6e6e6);padding:0 4px}
+
+
+
+.bpp-detail{margin-top:16px}
+.bpp-detail-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--bp-line, #e6e6e6);padding-bottom:6px;margin-bottom:10px}
+.bpp-detail-h b{font:600 14px/20px var(--bp-font-ui, system-ui)}
+.bpp-detail-h span{font-size:12px;color:var(--bp-ink-3, #8a8a8a)}
+.bpp-detail>.bpp-note{margin:0 0 10px}
+.bpp-detail>.bpp-ready{margin-bottom:12px}
+.bpp-detail>.bpp-settings{margin-top:12px}
+
+/* 插槽（11-16 用户认的样稿乙）：节点前 › 一轮（浅灰底，轮前 · 轮中 · 轮后 三块白卡）› 节点后。每块宽 60、最多四个字；
+   各列的块在卡里上下居中，几列对齐到同一条中线。轮前是伞：上面一个小框（选择机），下面左边一根竖线分出横线连到每一页，末尾虚线 ＋。
+   会停下的块右上一个小黑块；选中的墨底白字。 */
+.bpp-map5{display:grid;grid-template-columns:68px 10px minmax(0,1fr);align-items:stretch;margin-top:16px}
+.bpp-side5,.bpp-round5{display:flex;flex-direction:column;min-width:0}
+.bpp-h5{height:24px;display:flex;align-items:center;justify-content:center;gap:2px;font:600 12px/1 var(--bp-font-ui, system-ui);color:var(--bp-ink, #171717);white-space:nowrap}
+.bpp-h5.is-round{justify-content:flex-start;padding:0 8px}
+.bpp-h5 i{font-style:normal;font-weight:400;color:var(--bp-ink-3, #8a8a8a)}
+.bpp-h5 span{font-weight:400;font-size:11px;color:var(--bp-ink-3, #8a8a8a)}
+.bpp-round5{background:#F1F3F5;padding:0 6px 6px}
+.bpp-round5-b{flex:1;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:6px}
+.bpp-side5>.bpp-c5{border:0.5px solid var(--bp-line-strong, #bdbdbd)}
+.bpp-c5{flex:1;display:flex;flex-direction:column;min-width:0;background:#fff;padding:6px 4px 8px}
+.bpp-c5-l{text-align:center;font:11px/14px var(--bp-font-ui, system-ui);color:var(--bp-ink-3, #8a8a8a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpp-c5-b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding-top:6px}
+.bpp-to5{align-self:center;text-align:center;color:var(--bp-ink-3, #8a8a8a);font:13px/1 var(--bp-font-ui, system-ui);margin-top:24px}
+.bpp-b5{position:relative;width:60px;height:24px;padding:0 2px;border:0.5px solid var(--bp-line-strong, #bdbdbd);border-radius:0;background:#fff;color:var(--bp-ink, #171717);font:12px/1 var(--bp-font-ui, system-ui);white-space:nowrap;overflow:hidden;cursor:pointer}
+.bpp-b5:hover{border-color:var(--bp-ink, #171717)}
+.bpp-b5[aria-pressed=true]{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}
+.bpp-b5.is-add{height:20px;border-style:dashed;color:var(--bp-ink-3, #8a8a8a)}
+.bpp-b5.is-add[aria-pressed=true]{border-style:solid;background:#fff;color:var(--bp-ink, #171717)}
+.bpp-umb{display:flex;flex-direction:column;align-items:center}
+.bpp-umb-top{width:72px;height:20px;display:flex;align-items:center;justify-content:center;border:0.5px solid var(--bp-ink-3, #8a8a8a);font:11px/1 var(--bp-font-ui, system-ui);color:var(--bp-ink-2, #626262);white-space:nowrap}
+.bpp-umb-list{position:relative;display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-left:14px}
+.bpp-umb-list::before{content:"";position:absolute;left:4px;top:-10px;bottom:10px;border-left:1px solid var(--bp-ink-3, #8a8a8a)}
+.bpp-umb-list .bpp-b5{overflow:visible}
+.bpp-umb-list .bpp-b5::before{content:"";position:absolute;left:-10px;top:50%;width:9px;border-top:1px solid var(--bp-ink-3, #8a8a8a)}
+.bpp-umb-list .bpp-b5.is-add::before{border-top-style:dashed}
+/* 11-16：标签（管多大）sys 装在整个项目、ro 装在这一类，这一块自己的不加；程序现拼的块虚线；点开看这个节点此刻收到的那段（只读）。 */
+.bpp-b5,.bpp-umb-top{overflow:visible}
+.bpp-tag{position:absolute;top:-6px;left:-4px;padding:0 2px;border:0.5px solid var(--bp-line-strong, #bdbdbd);background:#fff;color:var(--bp-ink-3, #8a8a8a);font:500 9px/10px var(--bp-font-mach, ui-monospace, monospace);font-style:normal}
+.bpp-tag.is-ro{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}
+.bpp-b5[aria-pressed=true] .bpp-tag{border-color:var(--bp-ink, #171717)}
+.bpp-b5.is-live{border-style:dashed;color:var(--bp-ink-2, #626262)}
+.bpp-b5.is-live[aria-pressed=true]{border-style:solid;color:#fff}
+.bpp-c5-b{gap:9px}
+.bpp-umb-top{position:relative;background:#fff;cursor:pointer;padding:0}
+.bpp-umb-top:hover{border-color:var(--bp-ink, #171717)}
+.bpp-umb-top[aria-pressed=true]{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}
+.bpp-live{margin:0 0 12px;border:0.5px dashed var(--bp-line-strong, #bdbdbd);padding:8px 10px}
+.bpp-live>span{display:block;font-size:11px;color:var(--bp-ink-3, #8a8a8a);margin-bottom:4px}
+.bpp-live pre{margin:0;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11.5px/1.6 var(--bp-font-mach, ui-monospace, monospace);color:var(--bp-ink, #171717)}
+
+/* 11-18 三层（用户挑的样稿甲）：角标三层都有——全部节点 sys 灰框、这一类 ro 黑框、只这个节点写编号黑底；远的淡、近的重。
+   自己这一份盖住了上面一层的：块后面露出一道边。这条线上说了不要的：划掉，还在原来的位置。 */
+.bpp-tag{line-height:11px;padding:0 3px}
+.bpp-tag.t-sys,.bpp-lv.t-sys{background:#fff;border-color:var(--bp-line-strong, #bdbdbd);color:var(--bp-ink-3, #8a8a8a)}
+.bpp-tag.t-ro,.bpp-lv.t-ro{background:#fff;border-color:var(--bp-ink, #171717);color:var(--bp-ink, #171717)}
+.bpp-tag.t-node,.bpp-lv.t-node{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}
+.bpp-b5[aria-pressed=true] .bpp-tag.t-node{border-color:#fff}
+.bpp-b5.is-over{box-shadow:3px 3px 0 0 #fff,3px 3px 0 1px var(--bp-ink-2, #626262)}
+.bpp-b5.is-off{color:#A1A8B0;text-decoration:line-through;border-color:var(--bp-line, #e6e6e6);background:transparent}
+.bpp-b5.is-off[aria-pressed=true]{background:var(--bp-ink-3, #8a8a8a);border-color:var(--bp-ink-3, #8a8a8a);color:#fff}
+.bpp-b5.is-off .bpp-tag{color:#A1A8B0;border-color:var(--bp-line, #e6e6e6);background:#fff;text-decoration:none}
+/* 写在字里的层标（图例、图下面那一行）。 */
+.bpp-lv{display:inline-block;font:500 10px/13px var(--bp-font-mach, ui-monospace, monospace);font-style:normal;padding:0 4px;border:.5px solid var(--bp-line-strong, #bdbdbd);vertical-align:1px}
+.bpp-leg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-top:10px;font-size:11.5px;color:var(--bp-ink-2, #626262)}
+.bpp-leg>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.bpp-leg s{color:#A1A8B0}
+.bpp-leg-over{display:inline-block;width:22px;height:12px;margin-right:3px;border:.5px solid var(--bp-line-strong, #bdbdbd);background:#fff;box-shadow:3px 3px 0 0 #fff,3px 3px 0 1px var(--bp-ink-2, #626262)}
+.bpp-detail-h b.is-off{color:#A1A8B0;text-decoration:line-through}
+.bpp-over>.bpp-note{margin:0 0 10px}
+/* 保存、删掉：一层一行，左边按钮、右边写点了会怎样。
+   11-19 用户：「就一个小的保存按钮，点击之后弹出一个框，选择存成那种形式」——这几行收进一个框，点「保存」「删掉」时在按钮行上面弹出来。 */
+.bpp-seg-act{position:relative}
+
+/* 岗位页、开场这类长字：随字长高，但最多 22 行（11-24 用户：「输入框你改的太大了」）。 */
+.bpp-seg-f textarea.is-body.is-short{min-height:calc(3lh + 14px);max-height:calc(22lh + 14px)}
+.bpp-open-edit{display:grid;gap:10px}
+/* 右上角的小删除键（11-25）：块外面包一层好摆它（按钮里不能套按钮）。 */
+.bpp-b5w{position:relative;display:inline-flex}
+.bpp-b5-del{position:absolute;top:-6px;right:-6px;z-index:1;width:13px;height:13px;padding:0;display:flex;align-items:center;justify-content:center;border:0.5px solid var(--bp-line-strong, #bdbdbd);border-radius:0;background:#fff;color:var(--bp-ink-3, #8a8a8a);font:11px/1 var(--bp-font-ui, system-ui);cursor:pointer}
+.bpp-b5-del:hover{border-color:var(--bp-ink, #171717);background:var(--bp-ink, #171717);color:#fff}
+.bpp-b5-del:disabled{opacity:.4;cursor:default}

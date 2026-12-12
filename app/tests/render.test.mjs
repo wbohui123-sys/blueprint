@@ -53,7 +53,7 @@ test('截图保存限于会话项目，拒绝越界、软链接、机器文档�
   const result=await 网页截图(renderer,{entry:'网页.html',output:'截图/实图.png',width:750,height:1050},exec,projects)
   assert.deepEqual(result,{path:'截图/实图.png',width:750,height:1050});assert.deepEqual(await readFile(join(root,result.path)),png)
   assert.deepEqual(requests[0],{session:'s',path:'网页.html',width:750,height:1050,waitMs:2500})
-  for(const output of ['../其他项目/越界.png','外面/越界.png','系统文档/技能.json','.blueprint-evidence/网页目录.md'])await assert.rejects(网页截图(renderer,{entry:'网页.html',output},exec,projects))
+  for(const output of ['../其他项目/越界.png','外面/越界.png','系统文档/模型.json','.blueprint-evidence/网页目录.md'])await assert.rejects(网页截图(renderer,{entry:'网页.html',output},exec,projects))
   // 当前项目隔离允许普通文档和图片，保护的是机器维护文件。
   for(const output of ['系统文档/普通截图.png','.blueprint-evidence/普通截图.png'])assert.equal((await 网页截图(renderer,{entry:'网页.html',output},exec,projects)).path,output)
   await assert.rejects(网页截图(renderer,{entry:'外面/隐私.html'},exec,projects),/项目/)

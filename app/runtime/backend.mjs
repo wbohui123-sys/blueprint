@@ -3,7 +3,6 @@ import { dirname, join, resolve } from 'node:path'
 import { mkdir, readFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { initializeContent } from './initialize.mjs'
 import { createDesktopRenderer } from './renderer.mjs'
 import { createCapabilityChecker } from './capabilities.mjs'
 import { preparePreviewFFmpeg } from './media-preview.mjs'
@@ -17,7 +16,9 @@ const installAnchor = existsSync(join(resourceRoot, 'package.json')) ? join(reso
 // 桌面入口总会传 BLUEPRINT_DATA_HOME；单独跑后端（开发）落在 app/.data，不碰安装版的真实数据。
 const dataHome = resolve(process.env.BLUEPRINT_DATA_HOME || join(installAnchor, '..', '.data'))
 await mkdir(dataHome, { recursive: true })
-await initializeContent(join(sourceRoot, 'blueprint/packages/prompt'), join(dataHome, 'prompt'), join(dataHome, '.prompt-defaults.json'))
+// 11-12 重建后没有 prompt 包了：模型的字在 bundle 的 plugins/、模板/ 里，宿主新建项目时拷进项目。
+// 这里只留一个可写的夹给 skill（界面「技能」页、dsh 的 skill-filesystem 读它）。
+await mkdir(join(dataHome, 'prompt/skill'), { recursive: true })
 process.env.BLUEPRINT_DATA_HOME = dataHome
 process.env.BLUEPRINT_PROMPT_DIR = join(dataHome, 'prompt')
 process.env.DSH_HOME = join(dataHome, 'engine')
@@ -25,7 +26,7 @@ process.env.DSH_TELEMETRY_DISABLED = '1'
 process.env.BLUEPRINT_SESSION_TOKEN = randomBytes(32).toString('hex')
 await mkdir(process.env.DSH_HOME, { recursive: true })
 process.chdir(dataHome)
-const { 项目存储 } = await import(pathToFileURL(join(sourceRoot, 'blueprint/packages/prompt/src/路径.js')).href)
+const { 项目存储 } = await import(pathToFileURL(join(sourceRoot, 'blueprint/packages/studio/src/借来的/路径.js')).href)
 await 项目存储.initialize()
 
 const { boot, loadProfileDirectory, readProfilePatches, createRuntimeResolution, PluginPackages } = await import('@deepseek-ai/dsh-app-boot')
@@ -46,9 +47,10 @@ const resolution = await createRuntimeResolution({ installAnchor: profileContext
 const renderer = process.send && process.env.BLUEPRINT_DESKTOP_RENDERER === '1' ? createDesktopRenderer() : null
 let ctx, stopping
 const readiness = new Set()
-const { createMediaManager } = await import(pathToFileURL(join(sourceRoot, 'blueprint/packages/node/src/媒体服务.js')).href)
+const { createMediaManager } = await import(pathToFileURL(join(sourceRoot, 'blueprint/packages/studio/src/借来的/媒体服务.js')).href)
 const capabilities = createCapabilityChecker({
-  requirements: JSON.parse(await readFile(join(dataHome, 'prompt/能力依赖.json'), 'utf8')),
+  // 能力依赖表随旧 prompt 包撤了；有旧数据里那份就照读，没有就都不声明（界面显示「未检查」）。
+  requirements: await readFile(join(dataHome, 'prompt/能力依赖.json'), 'utf8').then(JSON.parse, () => ({})),
   renderer: !!renderer,
   mediaCatalog: () => ctx ? createMediaManager(ctx).catalog() : Promise.resolve([]),
 })

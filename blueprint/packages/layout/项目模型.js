@@ -2,7 +2,11 @@
 function createBlueprintModelSettings(ctx) {
     let remote;
     const listeners = new Set();
-    const notify = () => { for (const listener of listeners) listener(); };
+    // 图纸里新建节点的面板（canvas 加节点.js，12-04 挑模型）也要知道模型变了：顺手发一个窗口事件，它再读一次目录。
+    const 窗 = typeof window === 'undefined' ? null : window;
+    const notify = () => { for (const listener of listeners) listener(); 窗?.dispatchEvent(new CustomEvent('blueprint-models-changed')); };
+    // 面板里「去接上」（还没接上的 GLM、Kimi、MiniMax）：打开 dsh 自己的模型设置（canvas 不认得 ctx，发事件过来）。
+    const 开设置 = () => { try { settings.open(); } catch (error) { console.log(`Blueprint: ⚠️ 模型设置没打开 —— ${error?.message || error}`); } };
     ctx.inject(['remote', 'remote.session'], scope => scope.effect(() => {
         remote = scope.remote;
         const disposers = [
@@ -10,10 +14,11 @@ function createBlueprintModelSettings(ctx) {
                 .map(name => remote.$on(name, notify)),
             scope.on('connection/reset', notify),
         ];
+        窗?.addEventListener('blueprint-open-model-settings', 开设置);
         notify();
-        return () => { remote = undefined; for (const off of disposers) off(); };
+        return () => { remote = undefined; 窗?.removeEventListener('blueprint-open-model-settings', 开设置); for (const off of disposers) off(); };
     }));
-    return {
+    const settings = {
         read() {
             if (!remote) return Promise.reject(new Error(译('dsh 模型服务尚未就绪，请稍后重试。')));
             return remote.session.modelCatalog();
@@ -28,6 +33,7 @@ function createBlueprintModelSettings(ctx) {
             owner.store.create().actions.openSection('models');
         },
     };
+    return settings;
 }
 
 // 只把 dsh 的档位元数据呈现为表单选项；不推断档位、不映射项目强度。
@@ -53,7 +59,7 @@ function mountBlueprintProjectReasoning(select, { hint } = {}) {
     return {
         setModel(value) {
             const same = model && value && model.provider === value.provider && model.model === value.model;
-            const previous = same ? select.value : '';
+            const previous = same ? select.value : 'high';
             model = value || null; paint(previous);
         },
         value() { return efforts().find(level => level.id === select.value)?.id ?? defaultEffort()?.id; },

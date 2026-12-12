@@ -177,4 +177,12 @@ test('实际 /api/running 与 owner 解析沿正式名册父链，不为 externa
   assert.equal(run.项目会话, undefined, '名册里没有 0 号就不编项目会话')
   assert.deepEqual([stray.id, stray.名, stray.项目, stray.项目已删], ['pgid:900', 'Godot', '幸存者', true])
   assert.match(stray.说明, /^幸存者（已删除） · 2 个进程 · Godot --path x$/)
+
+  // 节点那一行的说明写节点种类（11-14：名册的 role 是旧前端的兼容格，worker 以外都是 dock）。
+  外部runs = []; 残留 = []
+  scope.运行 = { 全体: () => [['s-0', 10]] }
+  scope.我是谁 = async () => ({ 号: '0', 身份: 'producer', 行: { 类型: 'dock', name: '' } })
+  const 节点 = {}; await scope.running(节点)
+  const 零 = 节点.data.行们.find(row => row.类 === '节点')
+  assert.deepEqual([零.名, 零.说明], ['0 alpha', 'Producer · alpha'])
 })

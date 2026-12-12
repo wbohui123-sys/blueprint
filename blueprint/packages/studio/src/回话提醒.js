@@ -4,7 +4,7 @@
  * 只给桌面通知和角标用：图纸和对话的提问卡只认 kind 'question'，这一种不出卡。
  * 名册是唯一的出处，提醒表只是上一次对账的结果：重启以后从名册重新对出来，重连时盖 `补发` 章再发一遍。
  */
-import { 读名册 } from '../../roster/src/index.js'
+import { 读名册 } from './新名册.js'
 
 const 前缀 = 'blueprint-reply:'
 const 问话 = reason => String(reason || '').replace(/^问用户[:：]\s*/, '').trim() || '在等你回话'

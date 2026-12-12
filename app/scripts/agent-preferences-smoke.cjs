@@ -1,4 +1,4 @@
-// 隐藏离线浏览器使用随包的真实 React 和 Agent 页面，核对文字输入与保存请求。
+// 隐藏离线浏览器使用随包的真实 React 和 Agent 页面，核对文字输入与保存请求（11-26 起没有保存按钮：离开输入框就存）。
 const { app, BrowserWindow } = require('electron')
 const assert = require('node:assert/strict')
 const { readFileSync, readdirSync, mkdtempSync, rmSync } = require('node:fs')
@@ -48,16 +48,16 @@ app.whenReady().then(async () => {
     ${panel}
     window.mountAgent=props=>{window.agentTestRoot?.unmount();window.agentTestRoot=TestReactDOM.createRoot(document.getElementById('root'));agentTestRoot.render(h(子代理页,props));};
     window.preference=key=>document.querySelector('[aria-label="什么时候优先用 '+key+'"]');
-    window.saveButton=()=>document.querySelector('.bpa-save button');
+    window.saves=()=>requests.filter(request=>request.url.endsWith('/save')||request.url.endsWith('/defaults')).length;
     mountAgent({新项目:true});
   })()`)
   await wait('!!preference("Codex")&&!preference("Codex").disabled')
   for (const [name,key] of [['DSH agent','dsh'],['Codex','codex'],['Claude Code','claudeCode']]) {
     await run(`preference(${JSON.stringify(name)}).focus();preference(${JSON.stringify(name)}).select()`)
     await win.webContents.insertText(`中文偏好：${name} 处理复杂的文字任务。`)
-    await wait('!saveButton().disabled')
-    await run('saveButton().click()')
-    await wait('saveButton().disabled')
+    const before = await run('saves()')
+    await run(`preference(${JSON.stringify(name)}).dispatchEvent(new FocusEvent("focusout",{bubbles:true}))`)
+    await wait(`saves()===${before + 1}`)
     assert.equal(await run(`saved.偏好[${JSON.stringify(key)}]`), `中文偏好：${name} 处理复杂的文字任务。`)
   }
   await run('mountAgent({新项目:true})')
@@ -69,9 +69,9 @@ app.whenReady().then(async () => {
     await run('preference("Codex").focus();preference("Codex").select()')
     const expected = (props.新项目 ? '新建：' : '已有：') + '保存后的文字不会被晚到的检测覆盖。'
     await win.webContents.insertText(expected)
-    await wait('!saveButton().disabled')
-    await run('saveButton().click()')
-    await wait('saveButton().disabled')
+    const before = await run('saves()')
+    await run('preference("Codex").dispatchEvent(new FocusEvent("focusout",{bubbles:true}))')
+    await wait(`saves()===${before + 1}`)
     await run('pendingChecks.shift()();holdChecks=false')
     await run('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
     assert.equal(await run('preference("Codex").value'), expected)

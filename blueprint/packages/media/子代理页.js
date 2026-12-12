@@ -2,7 +2,7 @@
     // 三张卡 —— DSH agent（Blueprint 自己的节点；模型和思考深度就是项目的全局模型）、Codex、Claude Code；三家至少开一家：外部都关着时 DSH 锁在开（10-18 用户定）；
     // 每张一张打勾清单，每步一行：外部两家是就绪（程序、登录、测试三盏灯＋「检测」）、模型、选择偏好，DSH 是模型、选择偏好。开关在卡头。
     // 程序和登录亮了才能选模型，三盏全亮才能改选择偏好、打开开关；已经开着的，灯灭了也能关（10-18 用户照样稿定）。
-    // 开关、模型、选择偏好先在本页编辑，点「保存」才提交；新建时保存为本机默认，下一次创建沿用。登录、测试结果本机共用。
+    // 开关、模型即时保存，偏好离开输入框时保存。登录、测试结果本机共用。
     const 子代理接口 = "/studio/api/subagents";
     const 子代理们 = [
       { key: "codex", 名: "Codex", get 出处() { return 译("OpenAI · 用你的 ChatGPT 额度"); } },
@@ -41,7 +41,8 @@
         return pending;
       } };
     }
-    const 外部模型目录 = 缓存模型目录("blueprint.subagent-models", () => 子代理请求("/models"), next => !!next?.codex?.模型们?.length);
+    // 11-25 用户：「目录不是应该每次重新读吗」——每次打开都让后台重查（refresh=1，不吃后台十分钟的缓存），读回来之前先显示上次的。
+    const 外部模型目录 = 缓存模型目录("blueprint.subagent-models", () => 子代理请求("/models?refresh=1"), next => !!next?.codex?.模型们?.length);
     const 项目模型目录 = 缓存模型目录("blueprint.project-models", () => 全局模型请求("llm.models"), next => !!next?.groups?.some(group => group.models?.length));
     const 可存设置 = value => ({ 开关: value?.开关, 模型: value?.模型, 偏好: value?.偏好,
       ...(value?.全局模型 ? { 全局模型: { provider: value.全局模型.provider, model: value.全局模型.model, ...(value.全局模型.reasoningEffort ? { reasoningEffort: value.全局模型.reasoningEffort } : {}) } } : {}) });
@@ -53,7 +54,7 @@
         h("span", { className: "bpa-v" }, content),
         button || null);
     }
-    function 子代理页({ sessionId, node, 新项目 }) {
+    function 子代理页({ sessionId, node, 新项目, active = true }) {
       const 会话 = 新项目 ? null : (sessionId || node?.nodeSession || node?.session || null);
       const q = 会话 ? `?session=${encodeURIComponent(会话)}` : "";
       use界面语言(React);
@@ -72,46 +73,105 @@
       const 当前会话 = React.useRef(会话);
       当前会话.current = 会话;
       // 检测响应可能晚于保存返回：只更新就绪信息，不能拿旧配置覆盖已保存的文字。
-      const 更新检测 = next => setValue(current => current ? { ...current, 检查: next.检查, 测试: next.测试 } : next);
+      const 检测信息 = ({ 检查, 测试, 就绪, 状态序 }) => ({ 检查, 测试, 就绪, 状态序 });
+      const 更新检测 = next => {
+        setValue(current => current && (next.状态序 ?? 0) >= (current.状态序 ?? 0) ? { ...current, ...检测信息(next) } : current);
+        try { window.dispatchEvent(new Event("blueprint-agents-readiness-changed")); } catch {}
+      };
       // 检测信息留在对应卡片，整页保存信息放在页尾。
       const 可改 = !!新项目 || !!会话;
       const 说 = (key, step, text, bad = false) => set话(old => ({ ...old, [key]: text ? { step, text, bad } : null }));
       const run = async (key, step, fn) => {
         setBusy(`${key}:${step}`);
-        try { const next = await fn(); if (alive.current && 当前会话.current === 会话 && next) { if (step === "save") setValue(next); else 更新检测(next); } }
+        try {
+          const next = await fn();
+          if (alive.current && 当前会话.current === 会话 && next) {
+            if (step === "save") setValue(current => (current?.状态序 ?? 0) > (next.状态序 ?? 0) ? { ...next, ...检测信息(current) } : next);
+            else 更新检测(next);
+          }
+        }
         catch (error) { if (alive.current && 当前会话.current === 会话) 说(key, step, error.message, true); }
         finally { if (alive.current && 当前会话.current === 会话) setBusy(""); }
       };
       // 打开就先读设置，再当场查一遍登录；可选的模型同时去取。
       React.useEffect(() => {
-        let active = true;
+        let 本次 = true;
         set编辑(null); setValue(null); set话({}); setBusy(""); setWaiting(""); set阶段({});
         子代理请求(q).then(async first => {
-          if (!active) return;
+          if (!本次) return;
           setValue(first);
           const next = await 子代理请求("/check", { session: 会话 });
-          if (active) 更新检测(next);
-        }).catch(error => { if (active) 说("page", "page", error.message, true); });
-        外部模型目录.read().then(next => { if (active) set目录(next); },
-          error => { if (active) set目录({ ...error.目录, ...外部模型目录.value, 错: error.message }); });
-        if (!新项目) 项目模型目录.read().then(next => { if (active) set全局目录(next); },
-          error => { if (active) set全局目录({ ...项目模型目录.value, 错: error.message }); });
-        return () => { active = false; };
+          if (本次) 更新检测(next);
+        }).catch(error => { if (本次) 说("page", "page", error.message, true); });
+        外部模型目录.read().then(next => { if (本次) set目录(next); },
+          error => { if (本次) set目录({ ...error.目录, ...外部模型目录.value, 错: error.message }); });
+        if (!新项目) 项目模型目录.read().then(next => { if (本次) set全局目录(next); },
+          error => { if (本次) set全局目录({ ...项目模型目录.value, 错: error.message }); });
+        return () => { 本次 = false; };
       }, [会话, 新项目]);
+      const 上次可见 = React.useRef(active);
+      React.useEffect(() => {
+        const 重开 = active && !上次可见.current;
+        上次可见.current = active;
+        if (!active) return;
+        let 可写 = true, 次 = 0;
+        const 读开关 = async (检测 = false) => {
+          const 本次 = ++次;
+          try {
+            const next = 检测 ? await 子代理请求("/check", {}) : await 子代理请求();
+            if (!可写 || 本次 !== 次) return;
+            setValue(old => old ? { ...old, 开关: next.开关 } : old);
+            set编辑(old => old ? { ...old, 开关: next.开关 } : old);
+            更新检测(next);
+          } catch (error) { if (可写 && 本次 === 次) 说("page", "ready", error.message, true); }
+        };
+        const 改了 = () => void 读开关();
+        if (重开) void 读开关(true);
+        if (typeof window !== "undefined") window.addEventListener("blueprint-agents-changed", 改了);
+        return () => { 可写 = false; if (typeof window !== "undefined") window.removeEventListener("blueprint-agents-changed", 改了); };
+      }, [会话, 新项目, active]);
       const 基准 = value;
       const 设置 = 编辑 || 基准;
-      // 已保存到项目但尚未记为新建默认时，也允许直接保存补齐继承。
-      const 未保存 = !!value && (JSON.stringify(可存设置(设置)) !== JSON.stringify(可存设置(基准)) || (!新项目 && value.新建默认一致 === false));
-      const 改设置 = next => { set编辑(next); 说("page", "save", ""); };
-      const 保存 = () => run("page", "save", async () => {
+      const 未保存 = !!value && JSON.stringify(可存设置(设置)) !== JSON.stringify(可存设置(基准));
+      // 11-26 用户：「去掉这个按钮，改了就是保存，不用特意保存一下」（开关拨开了没点右下的保存，项目里一直是关的，节点派不出 Codex）。
+      // 开关、下拉一改就存；选择偏好打字时先放在草稿里，离开输入框就存。存不进去（后台查程序、登录没过）就回到存着的那份、在页顶说原因。
+      const 最新草稿 = React.useRef(null);
+      最新草稿.current = 编辑;
+      const 存 = (next, 开关变更 = {}) => run("page", "save", async () => {
         说("page", "save", "");
-        const next = { ...可存设置(设置), 偏好: Object.fromEntries(Object.entries(设置.偏好).map(([key, text]) => [key, text.trim()])) };
-        if (Object.values(next.偏好).some(text => text.length > 500)) throw new Error(译("选择偏好最多 500 字"));
+        const 原 = 可存设置(基准), 新 = 可存设置(next);
+        新.偏好 = Object.fromEntries(Object.entries(新.偏好).map(([key, text]) => [key, text.trim()]));
+        const 改动 = Object.fromEntries(["模型", "偏好"].map(栏 => [栏, Object.fromEntries(Object.entries(新[栏])
+          .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(原[栏][key])))]));
+        改动.开关 = 开关变更;
+        if (Object.values(改动.偏好).some(text => text.length > 500)) throw new Error(译("选择偏好最多 500 字"));
+        const body = { 改动, ...(JSON.stringify(新.全局模型) !== JSON.stringify(原.全局模型) ? { 全局模型: 新.全局模型 } : {}) };
         let saved;
-        saved = 新项目 ? await 子代理请求("/defaults", next) : await 子代理请求("/save", { session: 会话, ...next });
-        if (alive.current && 当前会话.current === 会话) { set编辑(null); 说("page", "save", 译("已保存")); }
+        try { saved = 新项目 ? await 子代理请求("/defaults", body) : await 子代理请求("/save", { session: 会话, ...body }); }
+        catch (error) { if (alive.current && 当前会话.current === 会话 && 最新草稿.current === next) set编辑(null); throw error; }
+        // 存的时候又打了字（输入框不锁），草稿留着，离开输入框再存一次。
+        if (alive.current && 当前会话.current === 会话) {
+          if (最新草稿.current === next) set编辑(null);
+          if (saved.默认保存错误) 说("page", "save", 译("项目已保存，新建默认保存失败：{error}", { error: saved.默认保存错误 }), true);
+          else 说("page", "save", 译("已保存"));
+        }
+        // 顶栏的额度（11-30 用户：「我把外置节点关掉，上面的剩余额度也消失，打开就出现」）：存好了就告诉它马上重查开着哪家，不等它每分钟那一次。
+        if (Object.keys(开关变更).length) try { window.dispatchEvent(new Event("blueprint-agents-changed")); } catch {}
         return saved;
       });
+      const 改设置 = (next, 开关变更) => { 最新草稿.current = next; set编辑(next); 存(next, 开关变更); };
+      const 改草稿 = next => { 最新草稿.current = next; set编辑(next); 说("page", "save", ""); };
+      // 11-25：存着的 Codex 模型不在这个账号的目录里（真跑：gpt-6.1-sol 用 ChatGPT 登录用不了），直接换成目录里的
+      // （先挑内置默认 gpt-6-astra，没有就第一个）并存下；不另写提示。同一个存着的模型只换一次，存不进去也不反复试。
+      const 存的codex = 设置?.模型?.codex?.model || "";
+      const 换过 = React.useRef("");
+      React.useEffect(() => {
+        const 列 = 目录?.codex?.模型们 || [];
+        if (!value || !可改 || busy || !列.length || !存的codex || 列.some(row => row.id === 存的codex) || 换过.current === 存的codex) return;
+        换过.current = 存的codex;
+        const 新 = 列.find(row => row.id === "gpt-6-astra") || 列[0];
+        改设置({ ...设置, 模型: { ...设置.模型, codex: { model: 新.id, effort: 新.默认档 || 设置.模型?.codex?.effort || "" } } });
+      }, [目录, 存的codex, !!value, !!busy]);
       // 在终端里登录时，每 4 秒查一次，登上就停；最多等 3 分钟。
       React.useEffect(() => {
         if (!waiting) return;
@@ -130,12 +190,7 @@
         }, 4000);
         return () => clearInterval(timer);
       }, [waiting]);
-      // 新建项目的草稿照后台同一条规矩：外部都关了，DSH 跟着打开。
-      const toggle = (item, on) => {
-        const 开关 = { ...设置.开关, [item.key]: on };
-        开关.dsh = 开关.dsh !== false || (!开关.codex && !开关.claudeCode);
-        改设置({ ...设置, 开关 });
-      };
+      const toggle = (item, on) => 改设置({ ...设置, 开关: { ...设置.开关, [item.key]: on } }, { [item.key]: on });
       // 去登录：开终端跑原生登录。本来没登录的，每 4 秒查一次，登上就自动再检测；
       // 状态显示登着、是测试说登录失效的，查登录状态看不出区别，让用户登完自己点「检测」。
       const login = item => run(item.key, "ready", async () => {
@@ -146,6 +201,14 @@
         if (!已登录) setWaiting(item.key);
         说(item.key, "ready", 已登录 ? 译("已打开终端，在那里重新登录，登完点「检测」") : "");
         return 子代理请求(q);
+      });
+      // 安装（11-30）：dsh 不随装 Codex、Claude Code。请 dsh 装和当前版本同一份的提供方包（只装包、不启用官方插件），装完后台重新检测这一家。
+      const install = item => run(item.key, "ready", async () => {
+        说(item.key, "ready", 译("正在安装，要下载一会儿……"));
+        const next = await 子代理请求("/install", { key: item.key, session: 会话 });
+        if (!alive.current || 当前会话.current !== 会话) return;
+        说(item.key, "ready", next?.安装?.要重启 ? 译("装好了，退出 DeepSeek Harness 再打开后生效") : "");
+        return next;
       });
       // 检测：程序 → 登录 → 测试，一盏一盏往下查，哪盏没过就停在那盏。测试真跑一句话、花一点额度，最多两分钟。
       async function 检测(key) {
@@ -171,18 +234,22 @@
       const 偏好步 = (n, key, 名, 灰 = false) => {
         const 文 = 设置?.偏好?.[key] ?? "";
         return 子代理步(n, 译("选择偏好"), 文.trim() && !灰 ? "ok" : "wait",
-            h("textarea", { rows: 2, value: 文, disabled: 灰 || !value || !可改 || !!busy, "aria-label": 译("什么时候优先用 {name}", { name: 名 }),
-              placeholder: 译("什么样的活优先交给 {name}", { name: 名 }), onChange: event => 改设置({ ...设置, 偏好: { ...设置.偏好, [key]: event.target.value } }) }),
+            // 存的时候不锁输入框（锁了会丢掉光标）；离开输入框、改过了就存。
+            h("textarea", { rows: 2, value: 文, disabled: 灰 || !value || !可改, "aria-label": 译("什么时候优先用 {name}", { name: 名 }),
+              placeholder: 译("什么样的活优先交给 {name}", { name: 名 }), onChange: event => 改草稿({ ...设置, 偏好: { ...设置.偏好, [key]: event.target.value } }),
+              onBlur: () => { if (未保存 && !busy) 存(设置); } }),
           null, { className: `bpa-when${灰 ? " bpa-off" : ""}` });
       };
-      const 模型选择 = (item, 灰 = false) => {
+      // 没装：程序都不在，模型列表读不到是当然的，不报「加载失败」那一长串（12-02 用户：「安装都没装好不需要显示」）。
+      const 模型选择 = (item, 灰 = false, 没装 = false) => {
         const 选的 = 设置?.模型?.[item.key] || { model: "", effort: "" }, 关 = 灰 || !value || !!busy || !可改;
         const 有目录 = !!目录?.[item.key]?.模型们?.length, 错 = 目录?.[item.key]?.错 || (item.key === "codex" ? 目录?.错 : "");
-        const 提示 = 错 ? (有目录 ? 译("模型列表加载失败，仍显示上次的列表：{error}", { error: 错 }) : 译("模型列表加载失败：{error}", { error: 错 })) : !有目录 ? 译("正在加载模型列表…") : "";
+        const 提示 = 没装 ? "" : 错 ? (有目录 ? 译("模型列表加载失败，仍显示上次的列表：{error}", { error: 错 }) : 译("模型列表加载失败：{error}", { error: 错 })) : !有目录 ? 译("正在加载模型列表…") : "";
         let 模型们, 档们;
         if (item.key === "codex") {
           模型们 = 目录?.codex?.模型们 || [];
-          if (选的.model && !模型们.some(row => row.id === 选的.model)) 模型们 = [{ id: 选的.model, 名字: 选的.model, 档们: [], 默认档: "" }, ...模型们];
+          // 目录是这个账号能用的（`codex debug models`）；存的不在里面时上面那个 effect 已经换掉，这里不硬塞。目录还没读到时照旧显示存的。
+          if (选的.model && !模型们.length) 模型们 = [{ id: 选的.model, 名字: 选的.model, 档们: [], 默认档: "" }];
           const 这个 = 模型们.find(row => row.id === 选的.model);
           档们 = 这个?.档们?.length ? 这个.档们 : (选的.effort ? [选的.effort] : []);
         } else {
@@ -224,9 +291,11 @@
               ...档们.map(x => h("option", { key: x.id, value: x.id }, x.id))])),
           全局目录?.错 || !有目录 ? h("span", { className: "bpa-note", role: "status" }, 全局目录?.错 ? (有目录 ? 译("模型列表加载失败，仍显示上次的列表：{error}", { error: 全局目录.错 }) : 译("模型列表加载失败：{error}", { error: 全局目录.错 })) : 译("正在加载模型列表…")) : null);
       };
+      const 开关状态 = (on, 就绪 = true) => value ? h("span", { className: "bpa-switch-status", "data-on": on && 就绪 ? "" : undefined },
+        on ? 就绪 ? 译("已启用") : 译("已开启，暂不可用") : 译("已停用")) : null;
       // DSH 卡：开关跟另外两家一样；Codex、Claude Code 都关着时锁在开。关着＝整块的活不交给它，拆活、安排的节点照旧是它，所以模型照样能改。
       const dshCard = () => {
-        const on = 设置?.开关?.dsh !== false, 锁着 = on && !设置?.开关?.codex && !设置?.开关?.claudeCode;
+        const 锁着 = !设置?.开关?.codex && !设置?.开关?.claudeCode, on = 锁着 || 设置?.开关?.dsh !== false;
         const 模型 = 新项目 ? 子代理步(1, 译("模型"), "ok", 译("跟表单里选的一样"))
           : 子代理步(1, 译("模型"), 设置?.全局模型 ? "ok" : "wait",
             全局选择());
@@ -234,6 +303,7 @@
         return h("section", { key: "dsh", className: "bpa-card", "data-on": on ? "" : undefined, "aria-label": "DSH agent" },
           h("header", { className: "bpa-head" },
             h("b", null, "DSH agent"), h("span", null, 译("Blueprint 自己的节点 · 用项目选的模型")),
+            开关状态(on),
             h("button", { type: "button", role: "switch", "aria-checked": on, "aria-label": 译("允许 Blueprint 把活交给 DSH agent"),
               title: !可改 ? 译("先打开一个项目") : 锁着 ? 译("Codex、Claude Code 都关着时，DSH agent 不能关") : on ? 译("点一下关上") : 译("点一下打开"), className: "bpa-switch",
               disabled: !value || !!busy || !可改 || 锁着, onClick: () => toggle({ key: "dsh" }, !on) }, h("span", null))),
@@ -256,35 +326,38 @@
         const key = item.key, c = value?.检查?.[key], 测 = 测试结果Of(key), on = !!设置?.开关?.[key];
         const m = 话[key], 话于 = step => m?.step === step ? m : null;
         const 灯 = 灯们(item), 查着 = !!阶段[key], 等登录 = waiting === key;
-        const 程序亮 = c?.程序?.在 === true, 登录亮 = 程序亮 && c.登录 === true, 全亮 = 登录亮 && 测?.通过 === true;
+        const 程序亮 = c?.程序?.在 === true, 登录亮 = 程序亮 && c.登录 === true, 全亮 = value?.就绪?.[key] === true;
         const 按钮 = (文字, onClick, extra = {}) => h("button", { type: "button", className: "bpa-btn", onClick, disabled: !!busy || 查着 || extra.disabled }, 文字);
         const 就绪话 = 话于("ready");
         const 说明 = 就绪话?.text
           || (查着 ? (阶段[key] === "测试" ? 译("正在检测：{stage}（真跑一句话，最多两分钟）……", { stage: 灯显示(阶段[key]) }) : 译("正在检测：{stage}……", { stage: 灯显示(阶段[key]) }))
           : 等登录 ? 译("等你在终端里登录，登完会自动再检测")
           : !c ? 译("正在检测：程序……")
-          : !程序亮 ? 译("没装好：{detail}，重新安装 Blueprint 后再点「检测」", { detail: c.程序.说明 })
+          : !程序亮 ? ""
           : !登录亮 ? (c.登录 === false ? 译("还没登录：点「去登录」在终端里登录，登完会自动再检测") : 译("登录状态查不清：{detail}。点「去登录」重新登录", { detail: c.说明 }))
           : !测 ? ""
           : !测.通过 ? (测.需要登录 ? 译("测试没过：登录失效了（{detail}），点「去登录」重新登录", { detail: 去句号(测.说明) }) : 译("测试没过：{detail}。换个模型再点「检测」", { detail: 去句号(测.说明) }))
           : "");
         const 要去登录 = !查着 && 程序亮 && (!登录亮 || 测?.需要登录 === true);
+        const 要安装 = !查着 && !!c && !程序亮;
         const 就绪 = 子代理步(1, 译("就绪"), 全亮 && !查着 && !就绪话?.bad ? "ok" : 查着 || !c || (登录亮 && !测) || 等登录 ? "wait" : "bad",
           h(React.Fragment, null,
             h("span", { className: "bpa-lamps" }, 灯名.map((名, i) => h("span", { key: 名, className: "bpa-lamp", "data-lamp": 灯[i] }, h("i", { "aria-hidden": true }), 灯显示(名),
               h("span", { className: "bpa-sr" }, 灯[i] === "on" ? 译("：通过") : 灯[i] === "now" ? 译("：正在检测") : 译("：没通过"))))),
             说明 ? h("span", { className: "bpa-note", role: 就绪话?.bad ? "alert" : undefined }, 说明) : null),
           h("span", { className: "bpa-acts" },
+            要安装 ? 按钮(译("安装"), () => install(item)) : null,
             要去登录 ? 按钮(译("去登录"), () => login(item), { disabled: 等登录 }) : null,
             按钮(查着 ? 译("检测中…") : 译("检测"), () => 检测(key), { disabled: !value || 等登录 })),
           { className: "bpa-ready" });
         const 模型可选 = 登录亮 && !查着;
         const 模型 = !模型可选
-          ? 子代理步(2, 译("模型"), "wait", 模型选择(item, true), null, { className: "bpa-off" })
+          ? 子代理步(2, 译("模型"), "wait", 模型选择(item, true, !!c && !程序亮), null, { className: "bpa-off" })
           : 子代理步(2, 译("模型"), "ok", 模型选择(item));
         return h("section", { key, className: "bpa-card", "data-on": on ? "" : undefined, "aria-label": item.名 },
           h("header", { className: "bpa-head" },
             h("b", null, item.名), h("span", null, item.出处),
+            开关状态(on, 全亮),
             h("button", { type: "button", role: "switch", "aria-checked": on, "aria-label": 译("允许 Blueprint 把活交给 {name}", { name: item.名 }),
               title: !可改 ? 译("先打开一个项目") : on ? 译("点一下关上") : 全亮 ? 译("点一下打开") : 译("三盏灯都亮了才能打开"), className: "bpa-switch",
               disabled: !value || !!busy || 查着 || !可改 || (!on && !全亮), onClick: () => toggle(item, !on) }, h("span", null))),
@@ -294,7 +367,7 @@
         新项目 || 会话 ? null : h("p", { className: "bpa-lede" }, 译("先打开一个项目，再在这里设它用哪些 Agent。")),
         value?.错 || 话.page?.bad ? h("p", { className: "bpa-error", role: "alert" }, value?.错 || 话.page.text) : null,
         dshCard(), 子代理们.map(card),
+        // 没有保存按钮了（11-26）：页尾只说存到哪一步。
         h("footer", { className: "bpa-save" },
-          h("span", { role: "status" }, 未保存 ? 译("未保存") : 话.page?.step === "save" && !话.page.bad ? 话.page.text : ""),
-          h("button", { type: "button", disabled: !value || !可改 || !!busy || Object.values(阶段).some(Boolean) || !!waiting || !未保存, onClick: 保存 }, busy === "page:save" ? 译("保存中…") : 译("保存"))));
+          h("span", { role: "status" }, busy === "page:save" ? 译("保存中…") : 话.page?.step === "save" && !话.page.bad ? 话.page.text : "")));
     }

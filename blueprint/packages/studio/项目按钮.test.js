@@ -60,7 +60,8 @@ function serverHarness(items, {
     答复口: new Map(), 持久问题: new Map(), pending: new Map(),
     捞醒: async (_ctx, id) => resumed.push(id),
     我是谁: identify, 准备节点续工: prepare, 准备用户续工: async () => null,
-    删除项目: trash, PROJ_ROOT: '/projects', 项目父目录: root => root?.startsWith('/projects/') ? '/projects' : null, 图纸流: { forget() {} }, send() {},
+    删除项目: trash, 认项目: async ({ 项目 }) => { if (!['/projects/a', '/opened/x'].includes(项目)) throw new Error('这个文件夹不是 Blueprint 项目'); return 项目 },
+    自动停止: { forget() {} }, resolve: p => p, PROJ_ROOT: '/projects', 项目父目录: root => root?.startsWith('/projects/') ? '/projects' : null, 图纸流: { forget() {} }, send() {},
     删除分身: remove, 重启节点: restart, 关闭问题: () => {}, 停用会话持续目标,
     json: (res, status, body) => { res.status = status; res.body = body },
   })
@@ -272,6 +273,8 @@ function clientHarness({ items = rows(), list, fetcher, candidates = ['a-next'] 
       }
       // 外部 run 没有会话：服务端只认项目，停完回停了哪几个。
       if (method === 'project.stopExternalRuns') { calls.push({ method, projectSessionId: payload.projectSessionId }); return { ok: true, value: { stopped: [] } } }
+      // 全部启动也一样：停着的外部 Worker 由服务端按项目重新开，回开了哪几个（11-18）。
+      if (method === 'project.startExternalRuns') { calls.push({ method, projectSessionId: payload.projectSessionId }); return { ok: true, value: { started: [] } } }
       检查项目操作(items, method, payload)
       const id = payload.childSessionId || payload.sessionId
       calls.push({ method, id, projectSessionId: payload.projectSessionId })
@@ -309,8 +312,9 @@ test('Start All 使用点击时项目的新树，过滤越界名单，跳过在�
     return { ok: true, json: async () => ({ ok: true, lineage: { root: 'a', tree: { 全启: { 要叫: ['a-next', 'a-worker', 'b'] } } } }) }
   } })
   await h.scope.start()
-  assert.deepEqual(h.calls.map(x => x.id), ['a-next'])
-  assert.equal(h.calls[0].projectSessionId, 'a')
+  assert.deepEqual(h.calls.filter(x => x.method !== 'project.startExternalRuns').map(x => x.id), ['a-next'])
+  assert.deepEqual(h.calls.filter(x => x.method === 'project.startExternalRuns').map(x => x.projectSessionId), ['a'], '停着的外部 Worker 也重新开，只开点击时项目的')
+  assert.ok(h.calls.every(x => x.projectSessionId === 'a'))
   assert.equal(h.state.at.项目, 'b')
   assert.equal(h.scope.D.会话, 'a-worker', '批量读取不替换界面已有数据')
 })
@@ -337,30 +341,20 @@ test('浏览器内联脚本和渲染器均可解析', async () => {
   new Script(await readFile(new URL('../../../viewer/mirror-render.js', import.meta.url), 'utf8'))
 })
 
-test('删除 RPC 在执行前验证项目范围，保留明确节点与座位身份且不捞醒会话', async () => {
-  const calls = []
-  const h = serverHarness(rows(), { remove: async (_ctx, root, id, payload) => {
-    calls.push([root, id, payload.sessionId, payload.seat]); return { removed: true, retiredSessions: ['a-worker'] }
-  } })
-  assert.equal((await h.rpc('node.remove', { sessionId: 'b', nodeId: '1', seat: '视觉', projectSessionId: 'a' })).ok, false)
-  assert.deepEqual(calls, [])
-  const result = await h.rpc('node.remove', { sessionId: 'a-worker', nodeId: '1', seat: '视觉', projectSessionId: 'a' })
-  assert.equal(result.ok, true, result.message); assert.equal(result.value.removed, true)
-  assert.deepEqual(calls, [['/projects/a', '1', 'a-worker', '视觉']])
-  assert.deepEqual(h.resumed, [])
-})
 
 
-test('项目删除 RPC 从可信会话取目录，并在移动前关闭问题；身份缺失不调用删除', async () => {
+test('项目删除 RPC 按项目文件夹认（零节点的项目没有会话），并在移动前关闭问题；认不出的不调用删除；打开的已有文件夹不给保存位置', async () => {
   const calls = []
   const h = serverHarness(rows(), { trash: async (_ctx, root, payload, options) => {
     calls.push([root, payload.projectPath, payload.requestId, options.projectRoot])
     await options.beforeMove(['a', 'a-worker'])
     return { trashed: true, sessionIds: ['a', 'a-worker'] }
   } })
-  assert.equal((await h.rpc('project.trash', { projectSessionId: 'missing', projectPath: '/projects/a', requestId: 'delete' })).ok, false)
+  assert.equal((await h.rpc('project.trash', { projectPath: '/projects/不是项目', requestId: 'delete' })).ok, false)
   assert.deepEqual(calls, [])
-  const result = await h.rpc('project.trash', { projectSessionId: 'a', projectPath: '/projects/a', requestId: 'delete' })
+  const result = await h.rpc('project.trash', { projectPath: '/projects/a', requestId: 'delete' })
   assert.equal(result.ok, true, result.message); assert.equal(result.value.trashed, true)
   assert.deepEqual(calls, [['/projects/a', '/projects/a', 'delete', '/projects']])
+  await h.rpc('project.trash', { projectPath: '/opened/x', requestId: 'delete-2' })
+  assert.deepEqual(calls[1], ['/opened/x', '/opened/x', 'delete-2', null], '不在保存位置里：projectRoot 是 null，新项目.js 的删除项目会拒')
 })

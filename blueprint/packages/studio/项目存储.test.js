@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import { mkdtemp, mkdir, open, readdir, rm, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { 创建项目存储 } from '../prompt/src/项目存储.js'
+import { 创建项目存储 } from './src/借来的/项目存储.js'
 import { 项目存储HTTP } from './src/项目存储入口.js'
 
 async function fixture(t) {

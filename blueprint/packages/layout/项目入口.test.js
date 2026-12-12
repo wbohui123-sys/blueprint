@@ -1,8 +1,9 @@
+import { 界面模式桩 } from './界面模式桩.js'
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { 项目列表, 项目入口状态, 上次项目, 项目提醒, 项目默认对话, 项目进入对话 } from './项目数据.js';
+import { 项目列表, 项目入口状态, 当前项目, 上次项目, 项目提醒, 项目默认对话, 项目进入对话, 路径键, 蓝图名单, 蓝图状态 } from './项目数据.js';
 import { 空白分身信息 } from './座位数据.js';
 import { 当前停止目标, 安装节点停止快捷键 } from './停止快捷键.js';
 
@@ -15,47 +16,92 @@ const tree = { project: 'old-helm', roots: ['old-helm', 'new-helm'], nodes: [
     { node_id: 'new-helm', 类型: 'helm', 号: '2', 带们: [{ 会话: 'new-helm', 有对话: false }] },
     { node_id: 'child', 类型: 'dock', 号: '3', parent: 'new-helm', 带们: [{ 会话: 'child', 有对话: true }] },
 ] };
-function workspace({ current = 'child', failRead = false, failNavigate = false, seat = null, projectTree = tree, node = null, leftTab = 'chat' } = {}) {
+function workspace({ current = 'child', failRead = false, failNavigate = false, seat = null, projectTree = tree, node = null, leftTab = 'chat',
+    view = 'canvas', leftOpen = true, home = false, hotReload = false, catalogPhase = 'ready', held = '', extra = {} } = {}) {
     const effects = [], events = [], changes = [];
-    const snapshot = { phase: 'ready', workspaces: { items: [{ path: project.key, sessionIds: project.sessionIds }] },
-        nativeSessions: { phase: 'ready', byId: {} }, sessions: project.sessionIds.map(id => ({ id, cwd: project.key, projectRootSession: project.root })),
+    let emptyStates = 0;
+    const snapshot = { phase: catalogPhase, workspaces: { items: [{ path: project.key, sessionIds: project.sessionIds }] },
+        nativeSessions: { phase: 'ready', byId: {} }, sessions: catalogPhase === 'ready' ? project.sessionIds.map(id => ({ id, cwd: project.key, projectRootSession: project.root })) : [],
         status: new Map(), preferences: { [project.key]: { lastSession: 'child', lastOpenedAt: 1 } } };
-    const layout = { layoutInfo: { viewportWidth: 1280 }, blueprint: { view: 'canvas', leftTab, leftOpen: true, seat, node } };
+    const layout = { layoutInfo: { viewportWidth: 1280 }, blueprint: { view, leftTab, leftOpen, home, seat, node } };
     const actions = new Proxy({}, { get: (_target, action) => value => events.push([action, value]) });
-    const tile = { corner: 'tl', w: 520 };
-    const sandbox = { 译: text => text, use界面语言: () => "zh", console, Set, Map, 当前停止目标,
+    const tile = { corner: 'tl', w: 520, top: 56 };
+    const blueprintLayoutMemory = Symbol.for('blueprint.layout.view.v1');
+    const workListData = { doing: [] };
+    const sandbox = { use项目事项: () => ({ data: workListData }), 译: text => text, use界面语言: () => "zh", console, Set, Map, 当前停止目标, blueprintLayoutMemory, blueprintHeldMemory: Symbol.for('blueprint.layout.held.v1'), 读刷新前: () => extra.刷新前 ?? null, 记刷新前: v => events.push(['记刷新前', v]), TOP: 56,
         安装节点停止快捷键: options => 安装节点停止快捷键({ ...options, host: new EventTarget(), doc: {} }),
-        window: { innerWidth: 1280, innerHeight: 800 },
-        react: { useRef: value => ({ current: value }), useState: value => [typeof value === 'function' ? value() : value, next => changes.push(next)],
+        window: { innerWidth: 1280, innerHeight: 800, [blueprintLayoutMemory]: hotReload ? layout.blueprint : undefined },
+        // 框架里第二个以空字符串起头的状态是记住的项目（第一个是 toolError）；held 选项替它给出已记住的值。
+        react: { useRef: value => ({ current: value }), useState: value => { if (value === '' && ++emptyStates === 2 && held) return [held, next => changes.push(next)];
+            return [typeof value === 'function' ? value() : value, next => changes.push(next)]; },
             useMemo: factory => factory(), useEffect: effect => effects.push(effect), useLayoutEffect() {} },
         useTiles: () => ({ rects: { left: tile }, live: () => tile, props: () => ({}), grips: () => null, level: () => 30, front() {} }),
         h: (type, props, ...children) => ({ type, props: props || {}, children }),
-        项目列表, 项目入口状态, 上次项目, 项目提醒, 项目默认对话, 项目进入对话, 空白分身信息, WORKSPACE_TOOLS: [], LEFT_TABS: [{ id: 'chat' }], PROJECT_ICON: '', NEW_PROJECT_ICON: '', BlueprintToolWindowGeometry: { Provider: 'ToolWindowGeometry' } };
-    for (const name of ['DocumentTitle', 'BlueprintProjectEntry', 'BlueprintProjectDraft', 'BlueprintLogo', 'BlueprintSettingsDock',
-        'BlueprintLeftWindow', 'BlueprintSeatNameplate', 'NodeNameplate', 'BlueprintSeatPane', 'NodeDocument', 'ConversationPane', 'BlueprintProjectMetrics', 'BlueprintProjectManager', 'BlueprintAssistantButton', 'BlueprintAssistantWindow', 'BlueprintExternalRun']) sandbox[name] = name;
-    vm.createContext(sandbox);
+        项目列表, 项目入口状态, 当前项目, 上次项目, 项目提醒, 项目默认对话, 项目进入对话, 蓝图名单, 蓝图状态, 空白分身信息, 登记队员会话() {}, WORKSPACE_TOOLS: [], LEFT_TABS: [{ id: 'chat' }], 路径键, BlueprintToolWindowGeometry: { Provider: 'ToolWindowGeometry' } };
+    for (const name of ['DocumentTitle', 'BlueprintConnectHint', 'BlueprintProjectDraft', 'BlueprintLogo', 'BlueprintSettingsDock',
+        'BlueprintLeftWindow', 'BlueprintNodeIntro', 'BlueprintViewSwitch', 'BlueprintSeatNameplate', 'NodeNameplate', 'BlueprintSeatPane', 'NodeDocument', 'ConversationPane', 'BlueprintProjectMetrics', 'BlueprintProjectAutoStop', 'BlueprintSwitcher', 'BlueprintTemplateSave', 'BlueprintAssistantButton', 'BlueprintAssistantWindow', 'BlueprintExternalRun', 'BlueprintWorkListView', 'BlueprintGlobalSettings']) sandbox[name] = name;
+    vm.createContext(Object.assign(sandbox, 界面模式桩));
     vm.runInContext(frame.slice(start, end) + '\nthis.render = BlueprintFrame;', sandbox);
     const rendered = sandbox.render({ actions, useStore: pick => pick(layout), usePanelInfo: pick => pick({ activePanelId: null }),
         useWorkspaceTools: pick => pick({ open: {}, full: {}, types: [] }), useBlueprintProjects: pick => pick(snapshot),
         useSessions: pick => pick({ byId: current ? { [current]: { id: current, retainedBy: { mainView: 1 } } } : {} }),
-        renderSlot: () => null, refreshBlueprintProjects: async id => { events.push(['refresh', id]); }, setBlueprintProjectPreference() {},
+        renderSlot: (name, props, options) => options?.entryKey === 'blueprint' ? { type: 'Canvas', props }
+            : options?.entryKey === 'agents' ? { type: 'AgentSettings', props } : null,
+        refreshBlueprintProjects: async id => { events.push(['refresh', id]); }, setBlueprintProjectPreference() {},
         loadBlueprintProject: async (value, fresh) => { events.push(['read', value.root, fresh]); if (failRead) throw new Error('真实读取失败'); return { lineage: { tree: projectTree } }; },
-        navigate: async id => { events.push(['navigate', id]); if (failNavigate) throw new Error('真实导航失败'); } });
+        navigate: async id => { events.push(['navigate', id]); if (failNavigate) throw new Error('真实导航失败'); }, ...extra });
     const find = (type, item = rendered) => !item || typeof item !== 'object' ? null : item.type === type ? item : item.children?.flat(Infinity).map(child => find(type, child)).find(Boolean);
     const part = className => { const walk = item => !item || typeof item !== 'object' ? null : item.props?.className === className ? item : item.children?.flat(Infinity).map(walk).find(Boolean); return walk(rendered); };
-    return { effects, events, changes, open: find('BlueprintProjectManager').props.openBlueprintProject, avatar: find('BlueprintSeatPane')?.props.onAvatar,
+    return { effects, events, changes, open: find('BlueprintSwitcher').props.onOpen, switcher: find('BlueprintSwitcher'), avatar: find('BlueprintSeatPane')?.props.onAvatar,
         parent: find('BlueprintExternalRun')?.props.onOpenParent,
-        topHelp: find('BlueprintAssistantButton', part('bp-top')), railHelp: find('BlueprintAssistantButton', part('bp-rail')), rail: part('bp-rail'),
-        helpWindow: find('BlueprintAssistantWindow') };
+        topHelp: find('BlueprintAssistantButton', part('bp-top')), railHelp: find('BlueprintAssistantButton', part('bp-rail')), rail: part('bp-rail'), top: part('bp-top'),
+        helpWindow: find('BlueprintAssistantWindow'), workbench: find('BlueprintWorkListView'), workbenchTab: part('bp-tab bp-workbench-tab'),
+        canvas: find('Canvas'), agents: find('AgentSettings', part('bp-workspace-left')), leftWindow: find('BlueprintLeftWindow'), leftSurface: part('bp-workspace-left'),
+        entry: find('BlueprintProjectEntry'), frame: rendered, window: sandbox.window };
 }
 
-test('项目入口先读总分身再导航，忽略已保存的子会话，真实空分身也打开对话', async () => {
+test('未选中节点时，项目内 Agent 开关与新建节点拿同一张蓝图的路径', () => {
+    const state = workspace({ current: null, held: project.key, hotReload: true, leftTab: 'agents' });
+    assert.equal(state.agents.props.node, null);
+    assert.equal(state.agents.props.sessionId, project.key);
+    assert.equal(state.agents.props.sessionId, state.canvas.props.projectPath);
+});
+
+test('只有图纸（段二撤了看板）：画布不再收视图、切换钮和项目事项；主页没项目时图纸照样铺着', () => {
+    const state = workspace({ leftOpen: false });
+    for (const key of ['view', 'viewSwitch', 'workListSession', 'workListData', 'onOpenWorkItem']) assert.equal(key in state.canvas.props, false, key);
+    assert.equal(state.leftWindow.props.open, false);
+    const 主页 = workspace({ home: true, leftOpen: false });
+    assert.ok(主页.canvas, '主页就是一张空白蓝图');
+    assert.equal(主页.canvas.props.projectPath, undefined);
+    assert.equal(typeof 主页.canvas.props.onNeedProject, 'function');
+});
+
+test('主页那张空白蓝图上第一次建节点：画布来要项目，框架先建项目（POST /project）、进去，回它的路径', async () => {
+    const made = [];
+    const state = workspace({ home: true, leftOpen: false, extra: { createBlueprintProject: async () => { made.push('create'); return { 名字: '新项目', 路径: '/p/新项目/' }; } } });
+    assert.equal(await state.canvas.props.onNeedProject(), '/p/新项目/');
+    assert.deepEqual(made, ['create']);
+    assert.ok(state.changes.includes('/p/新项目'), '记住并进这个项目');
+    assert.ok(state.events.some(([name]) => name === 'showBlueprintConversation'));
+});
+
+test('进项目：先读树、打开它的画布，有上次的总分身就接着停在那个对话上', async () => {
     const state = workspace();
     assert.equal(await state.open(project), true);
-    assert.deepEqual(state.events.slice(0, 2), [['read', 'old-helm', true], ['navigate', 'new-helm']]);
-    assert.equal(state.events[2][0], 'selectBlueprintNode');
-    assert.equal(state.events[2][1].session, 'new-helm');
-    assert.equal(state.events[3][0], 'showBlueprintConversation');
+    assert.deepEqual(state.events[0], ['read', 'old-helm', true]);
+    const names = state.events.map(([name]) => name);
+    assert.ok(names.indexOf('showBlueprintConversation') < names.indexOf('navigate'), '先进项目，再接着停在对话上');
+    assert.deepEqual(state.events.find(([name]) => name === 'navigate'), ['navigate', 'new-helm']);
+    assert.equal(state.events.find(([name]) => name === 'selectBlueprintNode')[1].session, 'new-helm');
+    assert.ok(state.changes.includes(project.key), '记住这个项目');
+    assert.deepEqual(state.events.at(-1), ['setBlueprintOpen', false]);
+});
+test('从顶栏蓝图名的下拉打开只有 Producer（0 号）的项目', async () => {
+    const root = { ...tree.nodes[0], 类型: 'dock', 是Blueprint: true };
+    const state = workspace({ home: true, current: null, projectTree: { ...tree, roots: [root.node_id], nodes: [root] } });
+    assert.equal(await state.open(project), true, '别的蓝图在顶栏蓝图名的下拉里（11-22），从那里打开');
+    assert.deepEqual(state.events.filter(([name]) => name === 'navigate'), [['navigate', 'old-helm']]);
 });
 test('浏览器恢复已有项目也进入最新总分身，后续点击不会重复自动导航', async () => {
     const state = workspace();
@@ -65,6 +111,54 @@ test('浏览器恢复已有项目也进入最新总分身，后续点击不会�
     for (const effect of state.effects) effect();
     await new Promise(setImmediate);
     assert.equal(state.events.filter(([name]) => name === 'navigate').length, 1);
+});
+test('热更新时等待项目目录，恢复后保留原会话与视图', () => {
+    const pending = workspace({ hotReload: true, catalogPhase: 'pending' });
+    assert.equal(pending.frame.props['data-entry'], 'loading');
+    assert.equal(pending.entry, undefined);
+    const active = workspace({ hotReload: true, view: 'canvas', leftTab: 'files', current: 'child' });
+    for (const effect of active.effects) effect();
+    assert.equal(active.frame.props['data-entry'], 'workspace');
+    assert.equal(active.canvas.props.projectPath, '/real-project', '画布照项目文件夹认');
+    assert.equal(active.events.some(([name]) => name === 'read' || name === 'navigate'), false);
+});
+// 11-21 用户：跑着跑着弹回首页。你在哪个项目由 Blueprint 自己记住，dsh 当前对话一时丢了也留在项目里。
+test('进项目就记住它；dsh 当前对话一时没有时仍留在项目页，回首页才离开（记住的项目不清，11-23）', () => {
+    const entered = workspace({ hotReload: true, current: 'child' });
+    for (const effect of entered.effects) effect();
+    assert.ok(entered.changes.includes(project.key));
+    const lost = workspace({ hotReload: true, current: null, held: project.key });
+    assert.equal(lost.frame.props['data-entry'], 'workspace');
+    const unknown = workspace({ hotReload: true, current: 'someone-else', held: project.key });
+    assert.equal(unknown.frame.props['data-entry'], 'workspace');
+    const leaving = workspace({ hotReload: true, current: null, held: project.key, home: true });
+    assert.equal(leaving.frame.props['data-entry'], 'home');
+    // 11-23：首页时不再清掉记住的项目——「进项目」记项目、关首页不在同一次渲染里，清了会被 dsh 当前对话拉回上一个项目。
+    // 首页时 当前项目 本来就不看记住的那个（上面 data-entry 已经是 home），所以这里的效果不该把它换成别的项目。
+    const 新的 = workspace({ hotReload: true, current: 'child', held: '/刚建的新项目', home: true });
+    for (const effect of 新的.effects) effect();
+    assert.ok(!新的.changes.includes(project.key), '首页那一帧不按 dsh 当前对话把记住的换成上一个项目');
+    const before = workspace({ hotReload: true, current: null });
+    assert.equal(before.frame.props['data-entry'], 'home');
+});
+// 11-28 用户：「你修改的时候，blueprint 会动不动刷新一下，然后一刷新就会自动打开收藏的第一个项目」。
+test('改代码时插件就地换新、或整页刷新：回到刚才那个项目，不落到收藏第一个；第一次打开照旧', async () => {
+    const entered = workspace({ hotReload: true, current: 'child' });
+    for (const effect of entered.effects) effect();
+    assert.equal(entered.window[Symbol.for('blueprint.layout.held.v1')], project.key, '记住的项目在 window 上留一份，插件换新后接回');
+    assert.ok(entered.events.some(([name, v]) => name === '记刷新前' && v.home === false), '也记进这个窗口的 sessionStorage');
+    const reloaded = workspace({ home: true, current: null, extra: { 刷新前: { held: project.key, home: false } } });
+    for (const effect of reloaded.effects) effect();
+    await new Promise(setImmediate);
+    assert.ok(reloaded.events.some(([name, root]) => name === 'read' && root === project.root), '整页刷新后进回刚才那个项目');
+    const atHome = workspace({ home: true, current: null, extra: { 刷新前: { held: project.key, home: true } } });
+    for (const effect of atHome.effects) effect();
+    await new Promise(setImmediate);
+    assert.ok(!atHome.events.some(([name]) => name === 'read'), '刷新前在首页就还在首页');
+    const first = workspace({ home: true, current: null });
+    for (const effect of first.effects) effect();
+    await new Promise(setImmediate);
+    assert.ok(!first.events.some(([name]) => name === 'read'), '第一次打开（没有刷新前的记录）照旧停在首页');
 });
 // 10-22 用户：新建任务线点发送，先闪一下首页再跳回来——新会话还不在项目目录里就切过去了。
 test('切到刚建出的新分身先刷新项目目录再导航，已在项目里的会话不多刷', async () => {
@@ -83,54 +177,49 @@ test('从外部 run 的轨迹页切回上级节点时保留页签，不自动打
     assert.equal(state.events.find(([name]) => name === 'selectBlueprintNode')[1].session, 'child');
     assert.equal(state.events.some(([name]) => name === 'showBlueprintConversation' || name === 'showBlueprintBrief'), false);
 });
-test('读取或导航失败保留真实错误，不退回空会话或切换对话页', async () => {
-    for (const options of [{ failRead: true }, { failNavigate: true }]) {
-        const state = workspace(options);
-        assert.equal(await state.open(project), false);
-        assert.equal(state.events.some(([name]) => name === 'showBlueprintConversation' || name === 'selectBlueprintNode'), false);
-        assert.ok(state.changes.some(value => /真实.*失败/.test(value)));
-    }
+test('读不到树也进项目（项目就是文件夹，画布自己报读取的错）；导航失败保留真实错误', async () => {
+    const 读失败 = workspace({ failRead: true });
+    assert.equal(await 读失败.open(project), true);
+    assert.equal(读失败.events.some(([name]) => name === 'navigate'), false);
+    assert.ok(读失败.changes.includes(project.key));
+    const 导航失败 = workspace({ failNavigate: true });
+    assert.equal(await 导航失败.open(project), false);
+    assert.ok(导航失败.changes.some(value => /真实.*失败/.test(value)));
 });
 
-const entrySource = readFileSync(new URL('./项目入口.js', import.meta.url), 'utf8');
-function entryComponents() {
-    const sandbox = {
-        译: text => text, use界面语言: () => "zh",
-        react: { useState: value => [value, () => {}], useRef: value => ({ current: value }), useLayoutEffect() {} },
-        h: (type, props, ...children) => ({ type, props: props || {}, children }),
-        BlueprintProjectFormBody: 'ProjectForm',
-    };
-    vm.createContext(sandbox);
-    vm.runInContext(entrySource + '\nuseBlueprintModelReady = () => [true, () => {}]; this.entry = BlueprintProjectEntry; this.draft = BlueprintProjectDraft;', sandbox);
-    return sandbox;
-}
-const collect = (node, type) => !node || typeof node !== 'object' ? [] : [
-    ...(node.type === type ? [node] : []), ...(node.children || []).flat(Infinity).flatMap(child => collect(child, type)),
-];
-test('启动首页与内部新建各自使用同一创建组件，但界面模式和标题独立', () => {
-    const components = entryComponents();
-    const home = components.entry({ open: true, state: 'ready', projects: [] });
-    const full = components.draft({ open: true });
-    assert.equal(collect(home, 'ProjectForm').length, 1);
-    assert.equal(collect(home, 'ProjectForm')[0].props.mode, 'home');
-    assert.equal(collect(home, 'ProjectForm')[0].props.autoFocus, false);
-    assert.equal(collect(home, 'ProjectForm')[0].props.titleId, 'bp-home-title');
-    assert.equal(collect(full, 'ProjectForm').length, 1);
-    assert.equal(collect(full, 'ProjectForm')[0].props.mode, 'full');
-    assert.equal(collect(full, 'div').filter(node => node.props.className === 'bp-home-animation').length, 0);
-    assert.equal(collect(home, 'button').filter(node => node.props['aria-label'] === '取消新建项目').length, 0);
-    assert.equal(collect(full, 'button').filter(node => node.props['aria-label'] === '取消新建项目').length, 1);
+test('首页那一页撤了：顶栏只在还没连模型时多一个「连接模型」小按钮', () => {
+    const state = workspace({ home: true });
+    const top = state.frame.children.flat(Infinity).find(item => item?.props?.className === 'bp-top');
+    assert.ok(top.children.flat(Infinity).some(item => item?.type === 'BlueprintConnectHint'));
+    assert.equal(state.frame.children.flat(Infinity).some(item => item?.type === 'BlueprintProjectEntry'), false);
 });
-test('隐藏首页或内部新建时表单仍留在同一组件位置，草稿不因切换而卸载', () => {
-    const components = entryComponents();
-    for (const open of [true, false]) {
-        for (const render of [components.entry, components.draft]) {
-            const page = render({ open, projects: [], state: 'ready' });
-            assert.equal(page.props.hidden, !open);
-            assert.equal(collect(page, 'ProjectForm').length, 1);
-            assert.equal(collect(page, 'ProjectForm')[0].props.open, open);
-        }
-    }
+// 11-22：换蓝图、新建、打开文件夹并到顶栏蓝图名的下拉里；顶栏的「新项目」「打开文件夹」「项目」三枚钮撤了。
+test('顶栏只剩蓝图名一处：从零开始＝回到一张新的空白蓝图（不先建文件夹）；继承项目取消就什么都不做', async () => {
+    const made = [];
+    const state = workspace({ extra: {
+        createBlueprintProject: async () => { made.push('create'); return { 名字: 'x', 路径: '/p/x' }; },
+        openBlueprintFolder: async () => { made.push('folder'); return null; } } });
+    const top = state.frame.children.flat(Infinity).find(item => item?.props?.className === 'bp-top');
+    const cells = top.children.flat(Infinity);
+    for (const cls of ['bp-new-project', 'bp-open-folder']) assert.equal(cells.some(item => String(item?.props?.className || '').includes(cls)), false, cls);
+    assert.equal(cells.some(item => item?.props?.['aria-haspopup'] === 'dialog' && item?.props?.['aria-label'] === '项目'), false, '「项目」窗的入口撤了');
+    assert.ok(cells.includes(state.switcher), '蓝图名在顶栏上');
+    assert.equal(state.switcher.props.current?.key, project.key);
+    assert.equal(state.switcher.props.shown, true);
+    state.switcher.props.onFromScratch();
+    assert.ok(state.events.some(([name]) => name === 'showBlueprintHome'));
+    assert.deepEqual(made, [], '从零开始不先建文件夹');
+    const before = state.changes.length;
+    await state.switcher.props.onFromFolder();
+    assert.deepEqual(made, ['folder']);
+    assert.ok(!state.changes.slice(before).some(value => typeof value === 'string' && value.startsWith('/')), '取消了不换项目');
+});
+test('删了当前蓝图：清掉选中的节点和分身，回一张空白蓝图', () => {
+    const state = workspace();
+    state.switcher.props.onRemoved(project);
+    const names = state.events.map(([name]) => name);
+    for (const name of ['clearBlueprintNode', 'clearBlueprintSeat', 'showBlueprintHome']) assert.ok(names.includes(name), name);
+    assert.ok(!('onBrowseProjects' in state.canvas.props) && !('recentProjects' in state.canvas.props), '画布不再收最近项目和「项目」窗入口');
 });
 
 
@@ -144,12 +233,31 @@ test('真实项目入口忽略排队后继，不把占位节点交给原生会�
     assert.equal(state.events.find(([name]) => name === 'selectBlueprintNode')[1].session, 'new-helm');
 });
 
-test('项目里帮助入口在左窗竖栏、紧挨在设置齿轮上面，顶栏不再放；没点过就不开帮助窗口', () => {
+test('项目里顶栏右边和首页一样：助理按钮紧挨用户按钮，工具按钮撤了，左窗竖栏不再放（12-02）；没点过就不开帮助窗口', () => {
     const state = workspace();
-    assert.equal(state.topHelp, undefined);
-    assert.equal(state.railHelp?.props.open, false);
-    assert.equal(typeof state.railHelp.props.onClick, 'function');
-    const cells = state.rail.children.flat(Infinity).filter(Boolean), at = cells.indexOf(state.railHelp);
+    assert.equal(state.railHelp, undefined);
+    assert.equal(state.topHelp?.props.open, false);
+    assert.equal(typeof state.topHelp.props.onClick, 'function');
+    const top = state.top, cells = top.children.flat(Infinity).filter(Boolean), at = cells.indexOf(state.topHelp);
     assert.equal(cells[at + 1]?.type, 'BlueprintSettingsDock');
+    assert.equal(cells.some(cell => cell?.props?.['aria-label'] === '终端'), false);
     assert.equal(state.helpWindow, undefined);
+});
+test('启动时主页已经能点：点了新建模板，「回到上次那个项目」就不做了，不会等新建好再把人拉回最近的项目（11-24 修）', async () => {
+    let 放行; const 等 = new Promise(resolve => { 放行 = resolve; });
+    const state = workspace({ extra: { openBlueprintTemplateDraft: async () => { await 等; return { 名字: '新模板', 路径: '/d/新模板', 模板草稿: { 原名: '', 一句: '' } }; } } });
+    const 开 = state.canvas.props.onTemplateDraft('');
+    for (const effect of state.effects) effect();
+    放行(); await 开; await new Promise(setImmediate);
+    assert.equal(state.events.some(([name]) => name === 'read'), false, '没去读上次那个项目');
+    assert.equal(state.changes.filter(value => typeof value === 'string' && value.startsWith('/')).at(-1), '/d/新模板');
+});
+test('两次要去不同的项目：先点的那个后读完，也不盖掉后点的（11-24 修）', async () => {
+    let 放行; const 等 = new Promise(resolve => { 放行 = resolve; });
+    const state = workspace({ extra: { loadBlueprintProject: async () => { await 等; return { lineage: { tree: { roots: [], nodes: [] } } }; },
+        openBlueprintTemplateDraft: async () => ({ 名字: '新模板', 路径: '/d/新模板', 模板草稿: { 原名: '', 一句: '' } }) } });
+    const 先 = state.open(project);
+    await state.canvas.props.onTemplateDraft('');
+    放行(); assert.equal(await 先, false, '先点的那个作废');
+    assert.equal(state.changes.filter(value => typeof value === 'string' && value.startsWith('/')).at(-1), '/d/新模板');
 });

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain, Notification } = require('electron')
+const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain, Notification, nativeTheme } = require('electron')
 const { spawn } = require('node:child_process')
 const { join } = require('node:path')
 const { appendFileSync, mkdirSync, readFileSync } = require('node:fs')
@@ -6,7 +6,7 @@ const { createBackendEnvironment } = require('./environment.cjs')
 const { createPageRenderer, attachPageRenderer } = require('./renderer.cjs')
 const { createContextResolver, createAttentionNotifications, watchAttention } = require('./notifications.cjs')
 
-let window, backend, ready, exiting = false
+let window, splash, backend, ready, exiting = false
 let stopRenderer
 let attentionTarget = null, attention, stopAttention, testNotice
 app.setName('Blueprint')
@@ -19,9 +19,9 @@ const { previewURL } = require(join(payload, 'preview.cjs'))
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => showWindow())
+  app.on('second-instance', () => ready ? showWindow() : focusSplash())
   app.whenReady().then(start).catch(fail)
-  app.on('activate', () => { if (ready) showWindow() })
+  app.on('activate', () => ready ? showWindow() : focusSplash())
   app.on('window-all-closed', () => {})
   app.on('before-quit', event => {
     if (exiting || !backend || backend.exitCode !== null || backend.signalCode) return
@@ -37,6 +37,7 @@ else {
 }
 
 async function start() {
+  showSplash()
   mkdirSync(dataHome, { recursive: true })
   const logFile = join(dataHome, 'blueprint.log')
   const environment = createBackendEnvironment({ environment: process.env, payload, dataHome, home: app.getPath('home'), documents: app.getPath('documents') })
@@ -71,6 +72,14 @@ async function start() {
     const result = await dialog.showOpenDialog(window, { title: '选择项目保存位置',
       defaultPath: typeof currentPath === 'string' && currentPath.length < 4096 ? currentPath : app.getPath('documents'),
       properties: ['openDirectory', 'createDirectory'] })
+    return result.canceled ? null : result.filePaths[0] || null
+  })
+  // 从已有文件夹开始（11-06）：只选不建；Blueprint 复制一份来做，用户那份不动。
+  ipcMain.handle('blueprint:choose-source-directory', async (event, currentPath) => {
+    if (!trusted(event)) throw new Error('目录选择只允许主窗口调用')
+    const result = await dialog.showOpenDialog(window, { title: '从已有文件夹开始', buttonLabel: '用这个文件夹',
+      defaultPath: typeof currentPath === 'string' && currentPath.length < 4096 ? currentPath : app.getPath('home'),
+      properties: ['openDirectory'] })
     return result.canceled ? null : result.filePaths[0] || null
   })
   ipcMain.handle('blueprint:authorize-project-directory', async (event, currentPath) => {
@@ -144,16 +153,47 @@ function external(url) {
   try { if (['https:', 'http:'].includes(new URL(url).protocol)) void shell.openExternal(url) } catch {}
 }
 
+// 启动页：一打开就出现，只有 Logo 和一句话；内部服务好了，主窗口在同一位置画好后再关掉它。
+// 本地静态页，不带 preload、不跑脚本、不能跳转也不能开新窗口。
+function showSplash() {
+  if (splash && !splash.isDestroyed()) return
+  splash = new BrowserWindow({
+    title: 'Blueprint', width: 1440, height: 960, minWidth: 860, minHeight: 600,
+    titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 13 },
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141413' : '#f7f7f5', show: false,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, javascript: false },
+  })
+  splash.once('ready-to-show', () => { if (splash && !splash.isDestroyed()) splash.show() })
+  splash.webContents.on('will-navigate', event => event.preventDefault())
+  splash.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  splash.on('closed', () => { splash = null })
+  void splash.loadFile(join(__dirname, 'splash.html'))
+}
+
+function focusSplash() {
+  if (!splash || splash.isDestroyed()) return
+  if (splash.isMinimized()) splash.restore()
+  splash.show(); splash.focus()
+}
+
+function closeSplash() {
+  if (splash && !splash.isDestroyed()) splash.destroy()
+  splash = null
+}
+
 function showWindow() {
   if (!ready) return
   if (window && !window.isDestroyed()) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); return }
+  // 启动页还在就接着它的大小和位置，换上去时不跳。
+  const cover = splash && !splash.isDestroyed() && !splash.isMinimized() && !splash.isFullScreen() ? splash.getBounds() : null
   window = new BrowserWindow({
-    title: 'Blueprint', width: 1440, height: 960, minWidth: 860, minHeight: 600,
+    title: 'Blueprint', width: 1440, height: 960, ...cover, minWidth: 860, minHeight: 600,
     titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 13 },
     backgroundColor: '#f7f7f5', show: false,
     webPreferences: { preload: join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, plugins: true },
   })
-  window.once('ready-to-show', () => window.show())
+  window.once('ready-to-show', () => { window.show(); closeSplash() })
+  window.once('closed', closeSplash)
   window.webContents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== ready.origin) { event.preventDefault(); external(url) }
   })
@@ -172,6 +212,7 @@ function showWindow() {
 
 function fail(error) {
   if (exiting) return
+  closeSplash()
   dialog.showErrorBox('Blueprint 启动失败', `${error.message}\n\n日志与数据：${dataHome}`)
   app.quit()
 }

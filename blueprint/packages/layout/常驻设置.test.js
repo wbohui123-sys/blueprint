@@ -1,3 +1,4 @@
+import { 界面模式桩 } from './界面模式桩.js'
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ test('侧栏晚登记、替换与卸载时只保留设置 owner，原生登记�
         subscribe: (name, callback) => { listeners.set(name, callback); return () => listeners.delete(name); },
     } };
     const sandbox = { require: () => ({ createPortal() {} }), react: { useSyncExternalStore: (_subscribe, get) => get() }, h() {} };
-    vm.createContext(sandbox);
+    vm.createContext(Object.assign(sandbox, 界面模式桩));
     vm.runInContext(readFileSync(new URL('./常驻设置.js', import.meta.url), 'utf8') + '\n注册常驻设置(ctx);', Object.assign(sandbox, { ctx }));
     const original = () => 'native sidebar', native = { options: {}, component: original, store: {}, inject: {} };
     entries.set('sidebar', [native]); assert.doesNotThrow(() => listeners.get('sidebar')());

@@ -1,9 +1,12 @@
 import { stat } from 'node:fs/promises'
 import { constants } from 'node:os'
 import { resolve } from 'node:path'
-import { 名册路径, 读名册 } from '../../roster/src/index.js'
+import { 名册路径, 读名册 } from './新名册.js'
+import { 装配路径 } from '../../host/src/装配.js'
 
 const 文件签 = s => [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(':')
+/* 驾驶舱（11-13）：卡上的插件小标志照装配算，装配改了名册也要重读——签里带上装配文件的签。 */
+const 装配签 = async 项目根 => { try { return 文件签(await stat(装配路径(项目根), { bigint: true })) } catch { return '无装配' } }
 function 固定(value, seen = new WeakSet()) {
   if (!value || typeof value !== 'object' || seen.has(value)) return value
   seen.add(value)
@@ -26,7 +29,7 @@ export function 创建名册读缓存(读取 = 读名册, { maxSourceBytes = 8 *
     let 签, 字节
     try {
       const 文件 = await stat(路径, { bigint: true })
-      签 = 文件签(文件); 字节 = Number(文件.size)
+      签 = 文件签(文件) + '|' + await 装配签(项目根); 字节 = Number(文件.size)
     }
     catch (error) {
       删除(路径)
@@ -44,7 +47,7 @@ export function 创建名册读缓存(读取 = 读名册, { maxSourceBytes = 8 *
       const 值 = 固定(await 读取(项目根))
       // 读取途中若文件被替换，这份仍可作为本次快照，但不留给下一次请求。
       let 现签
-      try { 现签 = 文件签(await stat(路径, { bigint: true })) }
+      try { 现签 = 文件签(await stat(路径, { bigint: true })) + '|' + await 装配签(项目根) }
       catch (error) {
         删除(路径, 项)
         if (error.code === 'ENOENT') return null

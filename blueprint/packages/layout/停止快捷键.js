@@ -41,7 +41,8 @@ export function 安装节点停止快捷键({ host = window, doc = document, cur
     const keydown = event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing || composing || event.keyCode === 229
             || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || doc.fullscreenElement) return;
-        if (event.target?.closest?.('.xterm,[data-terminal],iframe,select,[data-approval-key],[inert],.bp-help')) return;
+        // 图纸上的 router 命令栏（11-05）：在里面按 Esc 是退出输入，不停节点。
+        if (event.target?.closest?.('.xterm,[data-terminal],iframe,select,[data-approval-key],[inert],.bp-help,.bpc-router')) return;
         const overlays = doc.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"],[data-shortcut-modal],[role="menu"],[role="listbox"],.nmenu,.bpc-running-panel,.bp-project-metrics[open],.bp-review-fullpage,[popover]:popover-open');
         if ([...overlays].some(element => !element.closest('[hidden],[inert],[aria-hidden="true"]') && element.getClientRects().length)) return;
         const target = current();

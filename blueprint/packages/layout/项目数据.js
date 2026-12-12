@@ -4,22 +4,41 @@ export const 项目状态名 = {
     get idle() { return 译('未启动'); }, get run() { return 译('正在运行'); }, get wait() { return 译('等待中'); }, get ask() { return 译('待你回应'); },
     get stop() { return 译境('状态', '停止'); }, get done() { return 译('已交回'); }, get dead() { return 译('废掉'); }, get gone() { return 译('去掉'); },
 };
-export function 项目入口状态({ projectOpen, home, currentSession, projects, snapshot }) {
+// 你在哪个项目由 Blueprint 自己记住（11-21 用户）：dsh 的当前对话短暂丢失、或一时认不出属于哪个项目时，留在记住的项目里，不弹回首页。
+// 只有你回首页，或当前对话换到了另一个项目（框架那边改记），才离开记住的那个。
+// 11-22 自由蓝图：记住的压过当前对话——新项目没有会话，打开它时 dsh 的当前对话还停在上一个项目里。
+export function 当前项目({ projects, currentSession, heldKey = '', home = false, projectOpen = false }) {
+    const found = currentSession ? projects.find(project => project.sessionIds.includes(currentSession)) : undefined;
+    const held = heldKey && !home && !projectOpen ? projects.find(project => project.key === heldKey) : undefined;
+    return held || found;
+}
+export function 项目入口状态({ projectOpen, home, currentSession, projects, snapshot, held = null }) {
     if (projectOpen) return 'draft';
+    if (!home && held) return 'workspace';
     if (!home && projects.some(project => project.blueprint && project.sessionIds.includes(currentSession))) return 'workspace';
     if (snapshot.phase === 'error') return 'error';
     if (snapshot.phase !== 'ready') return 'loading';
     return 'home';
 }
 export function 上次项目(projects, preferences) {
-    return projects.filter(project => project.blueprint && !preferences[project.key]?.archived
-        && project.sessionIds.includes(preferences[project.key]?.lastSession))
+    // 有上次的对话的，或者是你建过、打开过的项目文件夹（没有节点也算，11-22）。
+    return projects.filter(project => project.blueprint && !project.模板草稿
+        && (project.sessionIds.includes(preferences[project.key]?.lastSession) || (preferences[project.key]?.蓝图 && preferences[project.key]?.lastOpenedAt)))
         .sort((a, b) => (preferences[b.key].lastOpenedAt || b.updated) - (preferences[a.key].lastOpenedAt || a.updated))[0];
 }
 export const 路径键 = path => String(path || '').replace(/\\/g, '/').replace(/\/+$/, '');
 const 末段 = path => 路径键(path).split('/').at(-1) || 译('未命名项目');
 const 时间值 = value => typeof value === 'number' ? value : Date.parse(value) || 0;
-export function 项目列表(workspaces = [], nativeSessions = {}, catalog = []) {
+/**
+ * `记住的`（11-22 自由蓝图）：本机偏好里记下的、你建过或打开过的项目文件夹（`{ 路径, 名字, 蓝图: true, lastOpenedAt }`）。
+ * 新项目一个节点都没有、也没有会话，dsh 的工作区和会话目录都列不出它，就照这份补上，顶栏蓝图名的下拉里看得到。
+ */
+/**
+ * `蓝图项目们`（11-22，studio 的 history?要=目录）：`[{ 项目, 名字, 节点数, 在跑, 改于 }]`，项目文件夹清单，零节点的也在。
+ * `在跑`（内核里有节点在做）带到项目上，下拉那一行的绿点照它和 dsh 的运行状态。
+ * 会话行上不再有 `projectRootSession`，改带 `项目`（文件夹）：照它把会话归到项目里。
+ */
+export function 项目列表(workspaces = [], nativeSessions = {}, catalog = [], 记住的 = {}, 蓝图项目们 = []) {
     const byPath = new Map();
     for (const workspace of workspaces) {
         if (!workspace.path) continue;
@@ -30,6 +49,9 @@ export function 项目列表(workspaces = [], nativeSessions = {}, catalog = [])
     for (const row of catalog) {
         if (!row.cwd || !row.projectRootSession) continue;
         const key = 路径键(row.cwd);
+        // 大项目里建的小项目（11-22）：会话已经归在大项目那一格（studio 的 项目分组.js），不单列成一个项目。
+        const 大项目 = !byPath.has(key) && [...byPath.values()].find(item => item.workspaceId && key.startsWith(item.key + '/') && item.sessionIds.includes(String(row.id)));
+        if (大项目) { 大项目.updated = Math.max(大项目.updated, 时间值(row.lastActive), 时间值(row.createdAt)); continue; }
         let item = byPath.get(key);
         if (!item) { item = { key, name: 末段(key), path: row.cwd, sessionIds: [], updated: 0, blueprint: true }; byPath.set(key, item); }
         if (row.项目名称 && (!item.workspaceId || [末段(key), '正在理解任务…', 译('正在理解任务…')].includes(item.name)))
@@ -38,6 +60,31 @@ export function 项目列表(workspaces = [], nativeSessions = {}, catalog = [])
         if (!item.sessionIds.includes(String(row.id))) item.sessionIds.push(String(row.id));
         item.updated = Math.max(item.updated, 时间值(row.lastActive), 时间值(row.createdAt));
         if (row.名册错误) item.error = row.名册错误;
+    }
+    for (const 项 of 蓝图项目们 || []) {
+        if (!项?.项目) continue;
+        const key = 路径键(项.项目);
+        let item = byPath.get(key);
+        if (!item) { item = { key, name: 项.名字 || 末段(key), path: 项.项目, sessionIds: [], root: '', updated: 0, blueprint: true }; byPath.set(key, item); }
+        item.blueprint = true; item.在跑 = !!项.在跑; item.说明 = 项.说明 || '';
+        if (项.名字 && (!item.workspaceId || item.name === 末段(key))) item.name = 项.名字;
+        item.updated = Math.max(item.updated, 时间值(项.改于));
+    }
+    for (const row of catalog) {
+        if (!row.项目 || row.projectRootSession) continue;
+        const item = byPath.get(路径键(row.项目));
+        if (!item) continue;
+        if (!item.sessionIds.includes(String(row.id))) item.sessionIds.push(String(row.id));
+        item.updated = Math.max(item.updated, 时间值(row.lastActive), 时间值(row.createdAt));
+    }
+    for (const pref of Object.values(记住的 || {})) {
+        if (!pref?.蓝图 || !pref.路径) continue;
+        const key = 路径键(pref.路径);
+        const item = byPath.get(key);
+        // 编辑模板用的那张空白蓝图（11-24）带着 模板草稿 { 原名, 一句 }：项目列表、主页最近、启动时回到上次都不算它（蓝图名单、上次项目）。
+        const 草稿 = pref.模板草稿 && typeof pref.模板草稿 === 'object' ? { 原名: String(pref.模板草稿.原名 || ''), 一句: String(pref.模板草稿.一句 || '') } : null;
+        if (item) { item.blueprint = true; item.updated = Math.max(item.updated, 时间值(pref.lastOpenedAt)); if (草稿) item.模板草稿 = 草稿; continue; }
+        byPath.set(key, { key, name: pref.名字 || 末段(key), path: pref.路径, sessionIds: [], root: '', updated: 时间值(pref.lastOpenedAt), blueprint: true, ...(草稿 ? { 模板草稿: 草稿 } : {}) });
     }
     for (const item of byPath.values()) {
         for (const id of item.sessionIds) {
@@ -83,12 +130,13 @@ export function 项目工作(tree, status = new Map(), sessions = {}) {
             seats: [...new Set(members.map(n => n.座位名).filter(Boolean))] };
     });
 }
-// 总 seat 的分身按名册编号产生；回看旧工作或子节点的活动不能改变项目默认入口。
+// 有 Producer（0 号）的项目直接进它；旧项目仍按总 seat 的名册编号进入最新分身。
 export function 项目默认对话(tree) {
     const roots = new Set(tree?.roots || []);
-    const candidates = (tree?.nodes || []).filter(node => (node.类型 === 'helm' || (!node.parent && roots.has(node.node_id)))
-        && node.类型 !== 'dock' && 节点状态(node) !== 'gone')
-        .sort((a, b) => String(b.号).localeCompare(String(a.号), 'en', { numeric: true }));
+    const candidates = (tree?.nodes || []).filter(node => 节点状态(node) !== 'gone'
+        && (node.是Blueprint || (node.类型 !== 'dock' && (node.类型 === 'helm' || (!node.parent && roots.has(node.node_id))))))
+        .sort((a, b) => Number(!!b.是Blueprint) - Number(!!a.是Blueprint)
+            || String(b.号).localeCompare(String(a.号), 'en', { numeric: true }));
     for (const node of candidates) {
         // 已排入下一阶段的节点还没有会话；只从名册投影明确提供的会话中选择入口。
         const session = node.带们?.find(band => band.会话 && band.状态 !== 'gone')?.会话;
@@ -108,17 +156,21 @@ export function 项目进入对话(tree, ...sessions) {
     }
     return 项目默认对话(tree);
 }
-export function 筛项目(projects, { filter = 'recent', query = '', preferences = {}, details = {}, status = new Map(), sessions = {} }) {
+/** 顶栏蓝图名点开的那张单子（11-22）：只列蓝图（普通 dsh 工作区不列），最近用过的在前；搜名字和文件夹路径。 */
+export function 蓝图名单(projects, { query = '', preferences = {} } = {}) {
     const q = query.trim().toLocaleLowerCase();
-    return projects.filter(project => {
-        const pref = preferences[project.key] || {};
-        if (filter === 'archived' ? !pref.archived : pref.archived) return false;
-        if (filter === 'starred' && !pref.starred) return false;
-        if (filter === 'pending' && !项目提醒(project, status)) return false;
-        const tree = details[project.key]?.data?.lineage?.tree;
-        const labels = [project.name, ...项目工作(tree, status, sessions).flatMap(w => [w.name, w.goal]), ...project.sessionIds.map(id => sessions[id]?.title || '')];
-        return !q || labels.join(' ').toLocaleLowerCase().includes(q);
-    });
+    const 用过 = project => Math.max(时间值(preferences[project.key]?.lastOpenedAt), project.updated || 0);
+    return projects.filter(project => project.blueprint && !project.模板草稿 && (!q || [project.name, project.path].join('\n').toLocaleLowerCase().includes(q)))
+        .sort((a, b) => 用过(b) - 用过(a) || a.name.localeCompare(b.name, 'zh-CN'));
+}
+/**
+ * 那一行的小点：等你（橙）＝dsh 里有会话在等你回答（问题卡）；在做（绿）＝有会话在跑，或内核说有节点在做（`在跑`）；都没有不画点。
+ * 收件箱里待你的件数目录里还没有，等你只认问题卡。
+ */
+export function 蓝图状态(project, status = new Map()) {
+    const 等你 = 项目提醒(project, status);
+    const 在做 = project.sessionIds.filter(id => status.get(id)?.running === true).length;
+    return { 等你, 在做, 种: 等你 ? 'ask' : 在做 || project.在跑 ? 'run' : '' };
 }
 
 // 已有图纸足以识别节点；冷空会话仍打开工作文档，分身会话沿原生导航。
@@ -128,9 +180,9 @@ export function 节点文档Of(tree, sessionId) {
     if (!item) return null;
     const band = item.带们?.find(band => band.会话 === sessionId);
     return { root: tree.project, path: item.文档位 || null, title: `${item.号} ${item.名字}`, name: item.名字,
-        // 名牌上的种类按名册的节点类型（helm／dock／run）；旧图纸没有类型的按 run。
-        kind: item.类型 || 'run', id: item.号,
-        // 现在是 spark 还是 build：以 spark 开工、还在 spark 阶段或还没开始的是 spark，其余 build。
-        mode: item.开工模式 === 'spark' && (!item.阶段 || item.阶段 === 'spark') ? 'spark' : 'build',
+        // 名牌上的种类：新系统按节点种类（producer／director／designer／architect／run）；没有种类的按名册的节点类型，再没有按 run。
+        kind: item.种类 || item.类型 || 'run', id: item.号,
+        // 项目的协作模式（11-05 起只剩 co-create、solo，整个项目一种）：照协作设置里问不问——自己判断是 solo，问我是 co-create；没有协作设置就不标。
+        mode: tree?.collab?.mode,
         session: band?.有对话 === false && !item.用户草稿 ? null : sessionId, nodeSession: sessionId };
 }

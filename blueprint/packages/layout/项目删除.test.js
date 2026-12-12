@@ -4,14 +4,16 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as projectData from './项目数据.js';
 
-const source = readFileSync(new URL('../../../viewer/界面语言.js', import.meta.url), 'utf8').replace(/^export /gm, '') + '\n' + readFileSync(new URL('./项目管理.js', import.meta.url), 'utf8');
-const project = { key: '/projects/tower-defense', path: '/projects/tower-defense', name: '塔防小游戏', root: 'root-session', blueprint: true, sessionIds: ['root-session', 'child'] };
-const other = { ...project, key: '/projects/other', path: '/projects/other', name: '另一个项目', root: 'other-root', sessionIds: ['other-root'] };
+const source = readFileSync(new URL('../../../viewer/界面语言.js', import.meta.url), 'utf8').replace(/^export /gm, '') + '\n'
+    + readFileSync(new URL('./项目服务.js', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('./蓝图切换.js', import.meta.url), 'utf8');
+const project = { key: '/projects/tower-defense', path: '/projects/tower-defense', name: '塔防小游戏', root: 'root-session', blueprint: true, sessionIds: ['root-session', 'child'], updated: 2 };
+const other = { ...project, key: '/projects/other', path: '/projects/other', name: '另一个项目', root: 'other-root', sessionIds: ['other-root'], updated: 1 };
 const tick = () => new Promise(setImmediate);
-function ui({ confirmation = true, current = 'child', fail = false } = {}) {
+// 顶栏蓝图名的下拉（11-22 替掉「项目」窗）：「…」里删除。状态按调用顺序记：0 开没开、1 搜索、2 哪行的「…」开着、3 改名、4 错误、5 忙。
+function ui({ confirmation = true, current = project, fail = false } = {}) {
     const slots = [], refs = [], calls = [];
     let index = 0, refIndex = 0, chosen = confirmation, failing = fail, release;
-    const sandbox = { ...projectData, console, icon: value => value, crypto: { randomUUID: () => 'stable-delete-request' },
+    const sandbox = { ...projectData, console, crypto: { randomUUID: () => 'stable-delete-request' },
         react: { Fragment: 'Fragment', useSyncExternalStore: (subscribe, read) => read(), useState(initial) { const id = index++; if (!(id in slots)) slots[id] = initial; return [slots[id], value => { slots[id] = typeof value === 'function' ? value(slots[id]) : value; }]; },
             useRef(initial) { const id = refIndex++; return refs[id] ||= { current: initial }; }, useEffect() {}, useLayoutEffect() {} },
         h: (type, props, ...children) => ({ type, props: props || {}, children }),
@@ -19,45 +21,49 @@ function ui({ confirmation = true, current = 'child', fail = false } = {}) {
     vm.createContext(sandbox); vm.runInContext(source, sandbox);
     sandbox.confirmFixture = async target => { calls.push(['confirm', target.key]); return chosen; };
     vm.runInContext('确认项目删除 = confirmFixture;', sandbox);
-    const snapshot = { phase: 'ready', details: {}, preferences: {}, error: '' };
-    const props = { open: true, currentSession: current, projects: [project, other], snapshot, sessionStatus: new Map(), sessions: { byId: {} },
-        actions: new Proxy({}, { get: (_target, key) => value => calls.push([key, value]) }),
-        refreshBlueprintProjects: async () => {}, loadBlueprintProject: async () => {}, setBlueprintProjectPreference() {}, onClose() {},
-        trashBlueprintProject: async (target, requestId) => { calls.push(['trash', target.key, requestId]); if (release) await release; if (failing) throw new Error('回收站不可用'); return { trashed: true }; } };
-    const render = () => { index = refIndex = 0; return sandbox.BlueprintProjectManager(props); };
-    render(); slots[0] = project.key;
+    const props = { current, shown: true, projects: [project, other], preferences: {}, status: new Map(),
+        onOpen: target => calls.push(['open', target.key]), onRemoved: target => calls.push(['removed', target.key]),
+        trash: async (target, requestId) => { calls.push(['trash', target.key, requestId]); if (release) await release; if (failing) throw new Error('回收站不可用'); return { trashed: true }; } };
+    const render = () => { index = refIndex = 0; return sandbox.BlueprintSwitcher(props); };
+    render(); slots[0] = true;
     const find = (item, predicate) => !item || typeof item !== 'object' ? null : predicate(item) ? item : item.children?.flat(Infinity).map(child => find(child, predicate)).find(Boolean);
-    const button = () => find(render(), item => item.type === 'button' && item.props['aria-label'] === '删除项目');
-    return { calls, slots, button, render, find, confirm: value => { chosen = value; }, fail: value => { failing = value; }, hold: promise => { release = promise; } };
+    const more = target => find(render(), item => item.type === 'button' && item.props['aria-label'] === `「${target.name}」的更多操作`);
+    const menuItem = text => find(render(), item => item.props?.role === 'menuitem' && item.children.includes(text));
+    const remove = (target = project) => { more(target).props.onClick(); return menuItem('删除').props.onClick(); };
+    return { calls, slots, render, find, more, remove, confirm: value => { chosen = value; }, fail: value => { failing = value; }, hold: promise => { release = promise; } };
 }
 
-test('项目头部提供矩形删除入口，取消确认不会请求删除或离开当前项目', async () => {
-    const f = ui({ confirmation: false }), button = f.button();
-    assert.ok(button.props.className.includes('bpm-danger')); assert.deepEqual(button.children, ['删除']);
-    button.props.onClick(); await tick();
-    assert.deepEqual(f.calls, [['confirm', project.key]]); assert.equal(f.slots[0], project.key);
+test('每行的「…」里有存成模板、重命名和删除（给了 onStar 才有加星标）；取消确认不会请求删除、不离开当前蓝图', async () => {
+    const f = ui({ confirmation: false });
+    f.more(project).props.onClick();
+    const items = f.find(f.render(), item => item.props?.role === 'menu').children.flat(Infinity).filter(Boolean).map(item => item.children[0]);
+    assert.deepEqual(items, ['存成模板…', '重命名', '删除']);
+    f.find(f.render(), item => item.props?.role === 'menuitem' && item.children.includes('删除')).props.onClick(); await tick();
+    assert.deepEqual(f.calls, [['confirm', project.key]]); assert.equal(f.slots[0], true);
 });
 
-test('确认后只发送一次删除，完成才移除当前选择并回首页，项目管理保持打开', async () => {
+test('确认后只发送一次删除；删的是当前蓝图，完成才收起下拉、回一张空白蓝图', async () => {
     const f = ui(); let done; f.hold(new Promise(resolve => { done = resolve; }));
-    f.button().props.onClick(); f.button().props.onClick(); await tick();
-    assert.equal(f.button().props.disabled, true); assert.deepEqual(f.button().children, ['删除中…']);
+    f.remove(); f.remove(); await tick();
+    assert.equal(f.more(project).props.disabled, true, '删除进行中「…」不能再点');
     assert.deepEqual(f.calls.filter(call => call[0] === 'trash'), [['trash', project.key, 'stable-delete-request']]);
-    assert.equal(f.calls.some(call => call[0] === 'showBlueprintHome'), false);
+    assert.equal(f.calls.some(call => call[0] === 'removed'), false);
     done(); await tick();
-    assert.equal(f.slots[0], other.key);
-    assert.deepEqual(f.calls.filter(call => !['confirm', 'trash'].includes(call[0])), [
-        ['clearBlueprintNode', undefined], ['clearBlueprintSeat', undefined], ['showBlueprintHome', undefined], ['setBlueprintProjectsOpen', true] ]);
+    assert.deepEqual(f.calls.filter(call => !['confirm', 'trash'].includes(call[0])), [['removed', project.key]]);
+    assert.equal(f.slots[0], false);
 });
 
-test('删除失败保留当前项目和错误，重试使用原请求编号；删除其他项目不改变当前画布', async () => {
-    const f = ui({ fail: true, current: 'other-root' });
-    f.button().props.onClick(); await tick();
-    assert.equal(f.slots[0], project.key); assert.ok(f.slots.includes('回收站不可用'));
-    assert.equal(f.calls.some(call => call[0] === 'showBlueprintHome'), false);
-    f.fail(false); f.button().props.onClick(); await tick();
+test('删除失败留着下拉和错误，重试用原请求编号；删别的蓝图不动当前画布', async () => {
+    const f = ui({ fail: true });
+    f.remove(); await tick();
+    assert.equal(f.slots[0], true); assert.ok(f.slots.includes('回收站不可用'));
+    f.fail(false); f.remove(); await tick();
     assert.deepEqual(f.calls.filter(call => call[0] === 'trash').map(call => call[2]), ['stable-delete-request', 'stable-delete-request']);
-    assert.equal(f.calls.some(call => call[0] === 'showBlueprintHome'), false);
+    assert.deepEqual(f.calls.filter(call => call[0] === 'removed'), [['removed', project.key]]);
+    const g = ui();
+    g.remove(other); await tick();
+    assert.deepEqual(g.calls.filter(call => call[0] === 'trash').map(call => call[1]), [other.key]);
+    assert.equal(g.calls.some(call => call[0] === 'removed'), false);
 });
 
 function store() {
@@ -67,7 +73,7 @@ function store() {
     sources.workspaces = makeStore({ phase: 'ready', items: [project, other].map(p => ({ workspaceId: p.root, path: p.path, title: p.name, sessionIds: p.sessionIds })) });
     sources.nativeSessions = makeStore({ phase: 'ready', byId: {} }); sources.status = makeStore(new Map());
     const rows = [project, other].map(p => ({ id: p.root, cwd: p.path, projectRootSession: p.root }));
-    const sandbox = { ...projectData, console, icon: value => value, AbortController, URLSearchParams, structuredClone,
+    const sandbox = { ...projectData, console, AbortController, URLSearchParams, structuredClone,
         require: () => ({ createSnapshotStore: makeStore }), createBlueprintSeatDrafts: () => ({ prepare() {} }), createBlueprintModelSettings: () => ({}), createBlueprintAssistant: () => ({}),
         localStorage: { getItem: () => '{}', setItem() {} }, window: { addEventListener: (key, fn) => events.set(key, fn), removeEventListener: key => events.delete(key) },
         fetch: async (url, options) => { calls.push([url, options]);
@@ -107,7 +113,7 @@ test('确认对话框显示项目名与完整路径，默认聚焦取消；取�
     let modal;
     const makeElement = tag => ({ tag, children: [], listeners: {}, append(...children) { this.children.push(...children); }, setAttribute() {},
         addEventListener(key, fn) { this.listeners[key] = fn; }, showModal() { modal = this; }, close() {}, remove() { this.removed = true; }, focus() { this.focused = true; } });
-    const sandbox = { icon: value => value, document: { createElement: makeElement, body: { append() {} } } };
+    const sandbox = { document: { createElement: makeElement, body: { append() {} } } };
     vm.createContext(sandbox); vm.runInContext(source, sandbox);
     let result = sandbox.确认项目删除(project);
     assert.match(modal.children[0].textContent, /塔防小游戏/); assert.equal(modal.children[2].textContent, project.path);

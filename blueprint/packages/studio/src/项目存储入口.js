@@ -1,9 +1,8 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-const run = promisify(execFile)
+import { nativeFileManager, openNativePath } from '@deepseek-ai/dsh-native-command'
+// 打开文件夹交给 dsh 自带的原生命令（11-30）：macOS 是访达，Windows 是资源管理器，Linux 用 xdg-open。
 export function 项目存储HTTP(json, storage, { openFolder = async path => {
-  if (process.platform !== 'darwin') throw new Error('当前部署不支持在访达中打开')
-  await run('/usr/bin/open', [path])
+  if (nativeFileManager() === null) throw new Error('这台电脑没有可用的文件管理器，不能打开文件夹')
+  await openNativePath(path, AbortSignal.timeout(5000))
 } } = {}) {
   const value = async () => ({ ...storage.snapshot(), access: await storage.status() })
   return async (req, res) => {

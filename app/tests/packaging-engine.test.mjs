@@ -9,7 +9,6 @@ import { execFileSync } from 'node:child_process'
 import { expectedEngineVersion, expectedNodeVersion, sourceCliOptions, resolveSourceCli, prepareSourceCli, alignProfileDependencies } from '../scripts/source-cli.mjs'
 import { prepareOptions, prepareRuntime } from '../scripts/prepare.mjs'
 import { scenarioOptions, prepareScenario } from '../scripts/prepare-scenario-smoke.mjs'
-import { corePackages } from '../scripts/files.mjs'
 
 const version = '0.2.1-alpha.2'
 const appManifest = { name: 'blueprint-packaging-fixture', version: '0.1.18', dependencies: {
@@ -178,10 +177,14 @@ test('Node 安装资源缺失时给出 rebuild 命令，仍不删除现用运行
 
 test('隔离副本采用 manifest 版本与最新源码，保留依赖图且不改原运行包/profile', async t => {
   const f = await fixture(t), prepared = join(f.root, '.build/已准备引擎'), destination = join(f.root, '.build/源码隔离副本')
-  for (const name of corePackages) {
+  for (const name of ['host', 'defaults', 'studio']) {
     const path = join(f.repository, 'blueprint/packages', name, 'src/模块入口.js')
     await mkdir(dirname(path), { recursive: true }); await writeFile(path, 'export const fixture = true')
   }
+  for (const name of ['plugins/role', 'presets/default']) await mkdir(join(f.repository, 'blueprint', name), { recursive: true })
+  await writeFile(join(f.repository, 'blueprint/plugins/role/PLUGIN.md'), '插件')
+  await mkdir(join(f.repository, 'blueprint/presets/default/框架'), { recursive: true })
+  await symlink('../../../plugins/role', join(f.repository, 'blueprint/presets/default/框架/10-role'))
   await mkdir(join(f.repository, 'viewer')); await writeFile(join(f.repository, 'viewer/index.html'), '当前页面')
   await writeFile(join(f.repository, 'viewer/界面语言.js'), 'export const fixture = true')
   await writeFile(join(f.repository, 'viewer/英文.json'), '{}')

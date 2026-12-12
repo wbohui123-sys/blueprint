@@ -1,3 +1,4 @@
+import { 界面模式桩 } from './界面模式桩.js'
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -5,12 +6,12 @@ import vm from 'node:vm';
 const 界面语言 = readFileSync(new URL('../../../viewer/界面语言.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 
 function load(extra = {}) {
-    const context = vm.createContext({ icon: value => value, require: () => ({ createSnapshotStore: value => {
+    const context = vm.createContext({ ...界面模式桩, icon: value => value, require: () => ({ createSnapshotStore: value => {
         const listeners = new Set();
         return { getSnapshot: () => value, subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
             set: next => { value = next; for (const listener of listeners) listener(); } };
     } }), ...extra, react: { createContext: value => ({ value }), ...extra.react } });
-    vm.runInContext(界面语言 + '\n' + readFileSync(new URL('./工具窗口.js', import.meta.url), 'utf8').replace(/^export /gm, '') + '\n' + readFileSync(new URL('./工具栏.js', import.meta.url), 'utf8') + '\nthis.api = { latestChangesAddress, createWorkspaceTools, workspacePanelCells, planReviewIdentity, workspaceTabPages, workspaceTabVisible, revealWorkspaceToolTab, BlueprintToolPanels };', context);
+    vm.runInContext(界面语言 + '\n' + readFileSync(new URL('./工具窗口.js', import.meta.url), 'utf8').replace(/^export /gm, '') + '\n' + readFileSync(new URL('./工具栏.js', import.meta.url), 'utf8') + '\nthis.api = { latestChangesAddress, 记忆夹地址, 会话相对路径, 系统打开文件夹, 记忆夹提及, createWorkspaceTools, workspacePanelCells, planReviewIdentity, workspaceTabPages, workspaceTabVisible, revealWorkspaceToolTab, BlueprintToolPanels };', context);
     return context.api;
 }
 function context(services, overrides = {}) {
@@ -353,3 +354,97 @@ test('窗头叉关闭本窗全部页签及合并预览别名，其他工具页�
     assert.deepEqual(view.shown, [['session', 'files', false]]);
     assert.equal(renderPreviews(layout).elements.filter(item => item.props['data-tool-window'] === 'files').length, 0);
 });
+
+test('对话里的链接写的是记忆里的路径（notes/…）：项目根下没有、记忆夹里有，就开记忆夹那一份；根下有、绝对路径、本来就在记忆夹的照原样（11-18）', async () => {
+    const { 记忆夹地址 } = load();
+    const ctx = { get: name => name === 'sessions' ? { list: { getSnapshot: () => ({ byId: { 's-1': { cwd: '/项目/塔防/' } } }) } } : undefined };
+    const 有们 = new Set(['/项目/塔防/.blueprint/memory/notes/D3/开场三十秒.md', '/项目/塔防/README.md']);
+    const 有 = async 路 => 有们.has(路);
+    const 地址 = 路 => 'dsh-resource://file/session/s-1/' + 路.split('/').map(encodeURIComponent).join('/');
+    assert.equal(await 记忆夹地址(ctx, 地址('notes/D3/开场三十秒.md'), 有), 地址('.blueprint/memory/notes/D3/开场三十秒.md'));
+    assert.equal(await 记忆夹地址(ctx, 地址('README.md'), 有), null, '项目根下有就照原样');
+    assert.equal(await 记忆夹地址(ctx, 地址('notes/没有这个.md'), 有), null, '哪儿都没有：照原样开，预览自己说找不到');
+    assert.equal(await 记忆夹地址(ctx, 地址('.blueprint/memory/notes/x.md'), 有), null);
+    assert.equal(await 记忆夹地址(ctx, 'dsh-resource://file/session/s-1//项目/塔防/a.md', 有), null, '绝对路径照原样');
+    assert.equal(await 记忆夹地址(ctx, 地址('notes/D3/开场三十秒.md').replace('s-1', 's-2'), 有), null, '认不出是哪个会话就照原样');
+    assert.equal(await 记忆夹地址(ctx, 'https://example.com/a.md', 有), null);
+});
+
+test('对话里点的链接指向文件夹：先问后台是不是文件夹，是就交给系统打开（.app 启动、普通文件夹进访达）；不是、查不到、开不了照原样进预览（11-21）', async () => {
+    const { 会话相对路径, 系统打开文件夹 } = load();
+    const 地址 = 路 => 'dsh-resource://file/session/s-1/' + 路.split('/').map(encodeURIComponent).join('/');
+    assert.deepEqual({ ...会话相对路径(地址('build/mac/StellarSiege.app')) }, { session: 's-1', path: 'build/mac/StellarSiege.app' });
+    assert.deepEqual({ ...会话相对路径(地址('build/mac') + '/') }, { session: 's-1', path: 'build/mac' }, '末尾斜杠去掉');
+    assert.deepEqual({ ...会话相对路径(地址('素材/星际 塔防.md') + '?line=3') }, { session: 's-1', path: '素材/星际 塔防.md' });
+    assert.equal(会话相对路径('dsh-resource://file/session/s-1//Applications/Safari.app'), null, '绝对路径照原样');
+    assert.equal(会话相对路径(地址('../别的/x')), null);
+    assert.equal(会话相对路径('https://example.com/x.app'), null);
+    const 后台 = ({ directory = true, 开 = true, 查到 = true } = {}) => {
+        const 收到 = [];
+        const 发 = async (url, init = {}) => {
+            收到.push([url, init.method || 'GET', init.body ? JSON.parse(init.body) : null]);
+            if (url.startsWith('/studio/api/artifact-entry')) return { ok: 查到, json: async () => ({ ok: 查到, item: { directory } }) };
+            return { ok: 开, json: async () => ({ ok: 开 }) };
+        };
+        return { 发, 收到 };
+    };
+    const 位 = { session: 's-1', path: 'build/mac' };
+    let b = 后台();
+    assert.equal(await 系统打开文件夹(位, b.发), true);
+    assert.deepEqual(b.收到, [['/studio/api/artifact-entry?session=s-1&path=build%2Fmac', 'GET', null], ['/studio/api/artifact-open', 'POST', 位]]);
+    b = 后台({ directory: false });
+    assert.equal(await 系统打开文件夹(位, b.发), false, '普通文件照原样进预览');
+    assert.equal(b.收到.length, 1, '不是文件夹就不叫系统打开');
+    const 视频 = { session: 's-1', path: 'shots/d2/run.mp4' }, 收视频 = [];
+    const 发视频 = kind => async (url, init = {}) => { 收视频.push(url); return url.startsWith('/studio/api/artifact-entry') ? { ok: true, json: async () => ({ ok: true, item: { directory: false, kind, opening: kind === 'video' ? 'system' : 'preview' } }) } : { ok: true, json: async () => ({ ok: true }) }; };
+    assert.equal(await 系统打开文件夹(视频, 发视频('video')), true, '音视频交给系统播放器');
+    assert.equal(收视频.at(-1), '/studio/api/artifact-open');
+    assert.equal(await 系统打开文件夹({ session: 's-1', path: 'a.png' }, 发视频('image')), false, '图片照原样进预览');
+    b = 后台({ 查到: false });
+    assert.equal(await 系统打开文件夹(位, b.发), false);
+    assert.equal(b.收到.length, 1);
+    assert.equal(await 系统打开文件夹(位, 后台({ 开: false }).发), false);
+    assert.equal(await 系统打开文件夹(位, async () => { throw new Error('断了'); }), false);
+});
+
+test('正文行内代码写 notes/…：原生认不出就补记忆夹前缀再认；认得出的、不是 notes/ 开头的照原生（11-19）', () => {
+    const { 记忆夹提及 } = load();
+    const 写过 = new Map([['.blueprint/memory/notes/D2/vision.md', '/项目/.blueprint/memory/notes/D2/vision.md'], ['README.md', '/项目/README.md']]);
+    const 原生 = { resolve: value => 写过.has(value) ? { title: 写过.get(value) } : undefined };
+    const 提及 = 记忆夹提及(原生);
+    assert.equal(提及.resolve('notes/D2/vision.md').title, '/项目/.blueprint/memory/notes/D2/vision.md');
+    assert.equal(提及.resolve('README.md').title, '/项目/README.md');
+    assert.equal(提及.resolve('notes/D2/没写过.md'), undefined, '这一轮没写过的照旧是灰字');
+    assert.equal(提及.resolve('D2/vision.md'), undefined, '不是 notes/ 开头不补');
+    assert.equal(记忆夹提及(undefined), undefined, '这一轮什么都没写：原生给 undefined 就照传');
+});
+
+test('对话的行内代码认文件先过记忆夹那一层；卸下时还原', () => {
+    const { createWorkspaceTools } = load();
+    const effects = [];
+    const 写过 = new Set(['.blueprint/memory/notes/D3/a.md']);
+    const service = { forClosing: () => ({ resolve: value => 写过.has(value) ? { title: value } : undefined }) };
+    const 原 = service.forClosing;
+    const scope = { get: name => name === 'chatFileMentions' ? service : undefined, effect: fn => effects.push(fn()) };
+    createWorkspaceTools(context({}, { inject: (deps, fn) => { if (deps.length === 1 && deps[0] === 'chatFileMentions') fn(scope); } }));
+    assert.equal(service.forClosing({}).resolve('notes/D3/a.md').title, '.blueprint/memory/notes/D3/a.md');
+    for (const 撤 of effects) 撤?.();
+    assert.equal(service.forClosing, 原);
+});
+
+test('预览栏开文件先过记忆夹那一层：会话文件地址换过再开，别的地址直接开；卸下时还原', async () => {
+    const { createWorkspaceTools } = load({ URL, location: { href: 'http://127.0.0.1:3090/' }, fetch: async url => ({ ok: url.includes('.blueprint%2Fmemory'), status: 200 }) });
+    const 开过 = [], effects = [];
+    const dock = { openResource(a) { 开过.push(a); }, isExpanded: () => true };
+    const 原 = dock.openResource;
+    const services = { sidebarRight: dock, sessions: { list: { getSnapshot: () => ({ byId: { 's-1': { cwd: '/项目/塔防' } } }) } } };
+    const scope = { get: name => services[name], effect: fn => effects.push(fn()) };
+    createWorkspaceTools(context(services, { inject: (deps, fn) => { if (deps.length === 1 && deps[0] === 'sidebarRight') fn(scope); } }));
+    dock.openResource('https://example.com/');
+    dock.openResource('dsh-resource://file/session/s-1/notes/D3/a.md');
+    await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(开过, ['https://example.com/', 'dsh-resource://file/session/s-1/.blueprint/memory/notes/D3/a.md']);
+    for (const 撤 of effects) 撤?.();
+    assert.equal(dock.openResource, 原);
+});
+

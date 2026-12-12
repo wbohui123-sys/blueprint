@@ -42,7 +42,7 @@
 .api-field input,.api-field select{width:100%;padding:9px 10px;border:1px solid #cfcfcf;border-radius:3px;background:#fff;height:37px;min-width:0}
 .api-field input:read-only{background:#f6f6f6;color:#707070}
 .api-field .api-hint{color:#707070;font-size:11px;line-height:1.5}
-.api-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace!important;font-size:12px!important}
+.api-mono{font-family:ui-monospace,SFMono-Regular,Menlo,"Cascadia Mono",Consolas,monospace!important;font-size:12px!important}
 .api-key-wrap{display:flex;border:1px solid #cfcfcf;border-radius:3px;overflow:hidden}
 .api-key-wrap input{border:0}
 #api-dialog .api-key-eye{border:0;border-left:1px solid #e6e6e6;flex-shrink:0;border-radius:0;font-size:11px}

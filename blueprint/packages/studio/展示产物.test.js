@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 import {mkdtemp,writeFile,mkdir,symlink,rm,realpath} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {检查产物} from '../node/src/产物.js'
-import {产物引用,汇集产物,允许本机打开,打开本地产物,产物路径} from './src/产物.js'
+import {检查产物} from './src/借来的/产物.js'
+import {产物引用,汇集产物,允许本机打开,允许打开,打开本地产物,产物路径} from './src/产物.js'
 
 test('统一入口支持未知文件、目录、网页；禁止命令、越界与误用预览', async()=>{
  const root=await mkdtemp(join(tmpdir(),'artifact-'))
  try {
   await writeFile(join(root,'game.new-format'),'data');await mkdir(join(root,'工程'))
   await symlink('/etc/passwd',join(root,'outside'))
-  assert.equal((await 检查产物(root,{entry:'game.new-format'})).opening,'reveal')
+  assert.equal((await 检查产物(root,{entry:'game.new-format'})).opening,'system','认不出的类型也先交给系统，打不开再定位')
   assert.equal((await 检查产物(root,{entry:'工程'})).opening,'system')
   assert.equal((await 检查产物(root,{entry:'https://example.com/demo'})).opening,'browser')
   for(const entry of ['javascript:alert(1)','file:///etc/passwd','outside','../outside','https://user:pass@example.com'])
@@ -41,7 +41,13 @@ test('应用、启动器、办公文件与目录由用户点击后交给系统�
   for(const path of ['外部','../outside','https://example.com','file:///etc/passwd'])
    await assert.rejects(打开本地产物(root,path,'system',{platform:'darwin',launch:async()=>assert.fail('越界不能启动')}))
   await assert.rejects(打开本地产物(root,'试玩.command','exec',{platform:'darwin'}))
-  await assert.rejects(打开本地产物(root,'试玩.command','system',{platform:'linux'}),/macOS/)
+  const 退 = []
+  assert.deepEqual(await 打开本地产物(root,'报告.docx','system',{platform:'darwin',launch:async args=>{ 退.push(args); if(args[0]!=='-R') throw new Error('没有应用') }}),{revealed:true},'没有应用能开就在 Finder 里选中')
+  assert.deepEqual(退.map(args=>args[0]==='-R'?'定位':'打开'),['打开','定位'])
+  assert.deepEqual(await 打开本地产物(root,'报告.docx','system',{platform:'darwin',launch:async()=>{}}),{revealed:false})
+  await assert.rejects(打开本地产物(root,'试玩.command','system',{platform:'aix',launch:async()=>assert.fail('没有文件管理器不能启动')}),/文件管理器/)
+  await 打开本地产物(root,'工程','reveal',{platform:'win32',launch:async args=>calls.push(args)})
+  assert.deepEqual(calls.at(-1),['-R',await realpath(join(root,'工程'))],'Windows 也能定位，交给 dsh 的资源管理器')
  }finally{await rm(root,{recursive:true,force:true})}
 })
 
@@ -51,6 +57,19 @@ test('打开接口必须来自本机同源；预览网页、外部页面与缺�
  for(const headers of [{host:'127.0.0.1:3090'},{origin:'http://localhost:3090',host:'127.0.0.1:3090'},
   {origin:'https://evil.example',host:'evil.example'},{origin:'http://127.0.0.1:3090',host:'127.0.0.1:3090','sec-fetch-site':'cross-site'}])
   assert.equal(允许本机打开(headers),false)
+})
+
+test('dsh 桌面版转来的点击（没有 Origin、带 dsh 登录 cookie）照 dsh 连接服务放行；它不认的再看本机同源（11-21）',()=>{
+ const 桌面版转来={headers:{host:'127.0.0.1:51234',cookie:'dsh-auth-x=ok'}}
+ const 连接={requestRejection:req=>/dsh-auth-x=ok/.test(req.headers.cookie||'')?undefined:401}
+ assert.equal(允许本机打开(桌面版转来.headers),false,'只看 Origin 会拦下桌面版')
+ assert.equal(允许打开(桌面版转来,连接),true)
+ for(const headers of [{host:'evil.example',origin:'https://evil.example'},{host:'127.0.0.1:51234'},{host:'127.0.0.1:51234',origin:'http://localhost:51234'}])
+  assert.equal(允许打开({headers},连接),false,'外站、没登录的、跨主机名的预览页都拦')
+ assert.equal(允许打开({headers:{origin:'http://127.0.0.1:3090',host:'127.0.0.1:3090'}},连接),true,'Blueprint 自己的 App 仍按同源')
+ assert.equal(允许打开({headers:{origin:'http://127.0.0.1:3090',host:'127.0.0.1:3090'}},undefined),true)
+ assert.equal(允许打开(桌面版转来,undefined),false,'没有连接服务时不放没 Origin 的请求')
+ assert.equal(允许打开(桌面版转来,{requestRejection(){throw new Error('坏了')}}),false)
 })
 
 test('显式链接可打开项目工具临时图片，画廊仍过滤；隐藏配置与符号链接越界仍被拒绝',async()=>{
@@ -101,7 +120,7 @@ test('正文和未答问题里的链接支持应用、未知格式及目录，�
   assert.equal(app.path,'产出/游戏 demo (新版).app');assert.equal(app.opening,'system');assert.equal(app.history.length,2)
   assert.equal(app.declared,false,'正文引用不冒充工具交付回执')
   assert.equal(items.find(x=>x.path==='产出/素材目录').opening,'system')
-  assert.equal(items.find(x=>x.path==='产出/资料.new-format').opening,'reveal')
+  assert.equal(items.find(x=>x.path==='产出/资料.new-format').opening,'system')
   assert.equal(产物路径(root,root+'/产出/游戏%20demo%20(新版).app').path,'产出/游戏 demo (新版).app')
  }finally{await rm(root,{recursive:true,force:true})}
 })

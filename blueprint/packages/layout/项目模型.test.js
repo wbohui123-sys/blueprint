@@ -15,7 +15,7 @@ function controller() {
 const model = (id, ids, defaultEffort) => ({ provider: 'fixture', model: id,
     reasoning: { efforts: ids.map(id => ({ id, name: id.toUpperCase(), description: '原生说明 ' + id })), defaultEffort } });
 
-test('按模型声明呈现原始档位、说明与默认值，不以最高档代替未声明的默认值', () => {
+test('新项目优先 High，不支持 High 时使用模型声明的默认值', () => {
     const { select, control } = controller();
     control.setModel(model('custom', ['small', 'deep'], 'small'));
     assert.deepEqual(select.children.map(o => o.textContent), ['模型默认 · SMALL', 'SMALL', 'DEEP']);
@@ -23,7 +23,8 @@ test('按模型声明呈现原始档位、说明与默认值，不以最高档�
     assert.equal(control.value(), 'small');
     control.setModel(model('no-default', ['low', 'high']));
     assert.equal(select.children[0].textContent, '模型默认');
-    assert.equal(control.value(), undefined);
+    assert.equal(select.value, 'high');
+    assert.equal(control.value(), 'high');
 });
 
 test('同模型刷新保留有效手选；模型切换或档位移除回到当前 dsh 默认', () => {
@@ -47,7 +48,7 @@ test('无能力、错误默认值及提交期间都不捏造可发送的档位',
     assert.equal(control.value(), undefined);
     assert.match(hint.textContent, /模型默认/);
     control.setModel(model('known', ['high'], 'missing'));
-    assert.equal(control.value(), undefined);
+    assert.equal(control.value(), 'high');
     control.setBusy(true);
     control.setModel(model('another', ['max'], 'max'));
     assert.equal(select.disabled, true);

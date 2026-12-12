@@ -1,0 +1,221 @@
+/* 人文夜间：阅读与清单保持连续暗面，灰字和细线负责层次；菜单、输入与选中项局部提亮。 */
+
+/* 连接模型 / 子 Agent 引导：弹层单独浮起，步骤与底栏留在同一平面。 */
+html[data-blueprint-soft-night] .bp-connect{background:rgb(0 0 0 / .64)}
+html[data-blueprint-soft-night] body .bp-connect .bp-connect-panel{background:var(--skin-raised);border-color:var(--skin-control);box-shadow:var(--bp-shadow-window)}
+html[data-blueprint-soft-night] .bp-connect :is(.bp-connect-steps,.bp-connect-foot){background:transparent;border-color:var(--skin-line)}
+html[data-blueprint-soft-night] body .bp-connect :is(.bp-connect-key input,.bp-connect-input){background:var(--skin-inset);color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bp-connect :is(.bp-connect-key input,.bp-connect-input):hover{border-color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bp-connect :is(.bp-connect-key input,.bp-connect-input):focus-visible{border-color:var(--skin-focus);outline-color:var(--skin-focus)}
+html[data-blueprint-soft-night] .bp-connect .bp-connect-input[readonly]{background:var(--skin-soft);color:var(--skin-secondary)}
+html[data-blueprint-soft-night] body .bp-connect .bp-connect-service{background:transparent;color:var(--skin-ink)}
+html[data-blueprint-soft-night] body .bp-connect .bp-connect-service:hover{background:var(--skin-hover)}
+html[data-blueprint-soft-night] body .bp-connect :is(.bp-connect-x,.bp-connect-eye):hover{background:var(--skin-hover);color:var(--skin-ink)}
+html[data-blueprint-soft-night] body .bp-connect .bp-connect-button{background:transparent;color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bp-connect .bp-connect-secondary:hover:not(:disabled){background:var(--skin-hover)}
+html[data-blueprint-soft-night] body .bp-connect .bp-connect-link{background:transparent;color:var(--skin-secondary);border-color:transparent}
+html[data-blueprint-soft-night] .bp-connect .bp-connect-link:hover:not(:disabled){color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-connect-problem{background:var(--st-stop-paper);border-color:var(--st-stop-line);color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bp-connect :is(.bp-connect-steps [aria-current=step] .bp-connect-step-no,.bp-connect-done-mark){background:var(--skin-primary);border-color:var(--skin-primary);color:var(--skin-on-primary)}
+
+/* 主操作沿用人文模式的成对主色与前景，禁用态沿用原件的语义。 */
+html[data-blueprint-soft-night] :is(.bp-connect .bp-connect-primary,.bp-review-actions .bp-review-primary,.bps-primary,.bps-page .bp-sk-primary,.bp-switcher-save button.is-primary,.bp-tsave-float>.bp-tsave-button,.bpx-c-compose[data-own] .bpx-c-send){background:var(--skin-primary);border-color:var(--skin-primary);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] :is(.bp-connect .bp-connect-primary,.bp-review-actions .bp-review-primary,.bps-primary,.bps-page .bp-sk-primary,.bp-switcher-save button.is-primary,.bp-tsave-float>.bp-tsave-button,.bpx-c-compose[data-own] .bpx-c-send):hover:not(:disabled){background:var(--skin-primary-hover);border-color:var(--skin-primary-hover);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] :is(.bp-connect .bp-connect-primary,.bp-review-actions .bp-review-primary,.bps-primary,.bps-page .bp-sk-primary,.bp-switcher-save button.is-primary,.bp-tsave-float>.bp-tsave-button,.bpx-c-compose[data-own] .bpx-c-send):disabled{background:var(--skin-soft);border-color:var(--skin-line);color:var(--skin-disabled);opacity:1;cursor:default}
+html[data-blueprint-soft-night] .bp-tsave-float>.bp-tsave-button[aria-expanded=true]{background:var(--skin-primary-hover);color:var(--skin-on-primary)}
+
+/* 方案审核、问卷和材料预览。图片、视频和网页本身不作反色处理。 */
+html[data-blueprint-soft-night] .bp-review-card{background:var(--skin-reading);color:var(--skin-ink);border-color:var(--skin-line);border-left-color:var(--st-wait-rail)}
+html[data-blueprint-soft-night] .bp-review-head{background:transparent}
+html[data-blueprint-soft-night] :is(.bp-review-fullpage,.bp-review-fullpage .bp-review-card,.bp-review-document){background:var(--skin-reading);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-review-fullpage .bp-review-footer{background:var(--skin-reading)}
+html[data-blueprint-soft-night] .bp-review-feedback textarea{background:var(--skin-inset);color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bp-review-actions button{background:transparent;color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bp-review-actions button:hover:not(:disabled){background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bp-review-error{color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bp-question-persistent [data-question-key]>section{background:var(--skin-reading);border-color:var(--skin-line);border-left-color:var(--st-ask-rail)}
+html[data-blueprint-soft-night] .bp-question-persistent [data-question-key] header{background:transparent;color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-question-material-row a{color:var(--skin-link)}
+html[data-blueprint-soft-night] .bp-question-material-row a:hover{color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-question-material-links>button:hover{background:var(--skin-hover);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-question-media-dialog{background:var(--skin-raised);color:var(--skin-ink);border-color:var(--skin-control);box-shadow:var(--bp-shadow-window)}
+html[data-blueprint-soft-night] .bp-question-media-dialog::backdrop{background:rgb(0 0 0 / .72)}
+html[data-blueprint-soft-night] .bp-question-media-dialog>:is(header,footer){background:transparent;border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bp-question-media-body{background:var(--skin-reading)}
+html[data-blueprint-soft-night] .bp-question-media-dialog>header button{background:transparent;color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bp-question-media-dialog>header button:hover{background:var(--skin-hover)}
+
+/* 节点、座位与帮助以阅读底连续排版，清单只保留细分隔。 */
+html[data-blueprint-soft-night] :is(.bp-node-doc,.bps-page,.bps-avatar-start,.bp-help-status,.bp-help-hello){background:var(--skin-reading);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bni-items{background:transparent;border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bni-error{color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bps-error{color:var(--st-stop-ink);border-color:var(--st-stop-line)}
+html[data-blueprint-soft-night] .bp-sk-page>.bps-error{color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bp-seat-plate{background:transparent;color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bps-folio-file:hover,
+html[data-blueprint-soft-night] .bps-folio-file[aria-expanded=true]{background:var(--skin-soft)}
+html[data-blueprint-soft-night] .bp-help-status[role=alert]{color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bp-top .bp-help-entry{color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bp-top .bp-help-entry:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--skin-hover);color:var(--skin-ink)}
+
+/* 工作总览：修掉浅色行悬浮，当前行仍由本列的状态色指示。 */
+html[data-blueprint-soft-night] .brl-column h3{background:transparent}
+html[data-blueprint-soft-night] .brl-index-row{background:var(--skin-reading);color:var(--skin-ink);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .brl-index-row:hover{background:var(--skin-hover);border-color:var(--brl-accent)}
+html[data-blueprint-soft-night] .brl-index-row[aria-current=true]{background:var(--skin-selected);border-color:var(--brl-accent)}
+
+/* 蓝图切换、重命名和模板保存：浮层有实底，主操作避免白字叠浅底。 */
+html[data-blueprint-soft-night] .bp-frame .bp-project-entry{color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-frame .bp-project-entry:is(:hover,[aria-expanded=true]){background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bp-project-entry small{color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bp-frame .bp-blueprint-name{border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bp-frame .bp-blueprint-name[aria-expanded=true]{background:var(--skin-raised);border-color:var(--skin-control);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-frame .bp-blueprint-name small{color:var(--skin-muted)}
+html[data-blueprint-soft-night] :is(.bp-switcher,.bp-tsave){background:var(--skin-raised);color:var(--skin-ink);border-color:var(--skin-control);box-shadow:var(--bp-shadow-menu)}
+html[data-blueprint-soft-night] :is(.bp-switcher-search,.bp-switcher-foot){background:transparent}
+html[data-blueprint-soft-night] .bp-switcher-menu{background:var(--skin-raised);border-color:var(--skin-control);box-shadow:var(--bp-shadow-menu)}
+html[data-blueprint-soft-night] .bp-switcher-row[data-current]{background:var(--skin-selected)}
+html[data-blueprint-soft-night] .bp-switcher-save{background:transparent}
+html[data-blueprint-soft-night] .bp-switcher-save label{color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bp-switcher-save p{color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bp-switcher-save p[role=alert]{color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] :is(.bp-switcher-save input,.bp-switcher-save select,.bp-switcher-rename input){background:var(--skin-inset);color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bp-switcher-save button:hover:not(:disabled){background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bp-frame .bp-tsave-title{color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-tsave-float{background:var(--skin-raised);border-color:var(--skin-control);box-shadow:var(--bp-shadow-menu)}
+html[data-blueprint-soft-night] .bp-tsave-float>button{background:transparent;color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-tsave-float>button+button{border-left-color:var(--skin-control)}
+
+/* 项目目录、删除确认是 body 下的独立 dialog，同样适配。 */
+html[data-blueprint-soft-night] :is(.bp-storage-dialog,.bpm-delete-dialog){background:var(--skin-raised);color:var(--skin-ink);border-color:var(--skin-control);box-shadow:var(--bp-shadow-window)}
+html[data-blueprint-soft-night] :is(.bp-storage-dialog,.bpm-delete-dialog)::backdrop{background:rgb(0 0 0 / .64)}
+html[data-blueprint-soft-night] :is(.bp-storage-dialog input,.bp-project-storage-field .bp-storage-path,.bp-storage-settings .bp-storage-path,.bpm-delete-dialog .bpm-delete-path){background:var(--skin-inset);color:var(--skin-secondary);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bp-storage-dialog input{color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-storage-error{color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bpm-button.bpm-danger{background:transparent;color:var(--st-stop-ink);border-color:var(--st-stop-line)}
+html[data-blueprint-soft-night] .bpm-button.bpm-danger:hover{background:var(--st-stop-paper);border-color:var(--st-stop-rail)}
+
+/* 外部 Codex / Claude Code 对话、工具原文及自绘输入框。 */
+html[data-blueprint-soft-night] .bpx-page{background:var(--skin-reading);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpx-c-head{background:transparent}
+html[data-blueprint-soft-night] .bpx-c-bubble{background:var(--skin-soft);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpx-c-tool pre{background:var(--skin-inset);color:var(--skin-secondary)}
+html[data-blueprint-soft-night] :is(.bpx-error,.bpx-c-tool[data-bad]>summary){color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bpx-c-bad{background:var(--st-stop-paper);border-color:var(--st-stop-rail);color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bpx-c-compose[data-own] .bpx-c-add{background:transparent;color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpx-c-compose[data-own] :is(.bpx-c-add,.bpx-c-trigger):hover:not(:disabled){background:var(--skin-hover);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpx-c-file{background:var(--skin-soft);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpx-c-file i{background:var(--skin-inset);color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpx-c-compose .bpx-m-menu{background:var(--skin-raised);color:var(--skin-ink);box-shadow:0 0 0 1px var(--skin-control),var(--bp-shadow-menu)}
+html[data-blueprint-soft-night] .bpx-c-compose[data-own] :is(.bpx-m-cell,.bpx-m-option):hover{background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bp-project-metrics .bpx-c-quota-name{color:var(--skin-muted)}
+
+/* 工具窗只管家具。终端 ANSI、diff、媒体和浏览器网页仍由其内容自己显示。 */
+html[data-blueprint-soft-night] :is(.bp-tool-panel,.bp-tool-content,.bp-tool-native){background:var(--skin-reading);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-tool-panel{border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bp-tool-head{background:var(--skin-reading);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bp-tool-head button:hover{background:var(--skin-hover);color:var(--skin-ink)}
+
+/* 媒体编辑器收进 @scope(.bpm) 后仍自带白板令牌：在宿主重绑一次，
+   让当前和以后沿语义令牌写的内部组件都随人文夜间。 */
+html[data-blueprint-soft-night] .bpm{
+  color-scheme:dark;
+  --canvas:var(--skin-reading);--paper:var(--skin-reading);--surface:var(--skin-reading);
+  --workspace:var(--skin-reading);--frame:var(--skin-reading);--section:var(--skin-line);--chip:var(--skin-hover);
+  --canvas-overlay-fill:rgb(0 0 0 / .64);
+  --header-fill:var(--skin-top);--header-ink:var(--skin-ink);--header-muted:var(--skin-muted);--header-line:var(--skin-line);--header-hover:var(--skin-hover);
+  --anchor-fill:var(--skin-reading);--anchor-hover:var(--skin-hover);--anchor-muted:var(--skin-secondary);
+  --hairline:var(--skin-line);--line-strong:var(--skin-control);
+  --ink:var(--skin-ink);--ink-2:var(--skin-secondary);--ink-3:var(--skin-muted);
+  --sys-fill:var(--skin-spine);--sys-border:var(--skin-control);--sys-ink:var(--skin-spine-ink);--sys-head:var(--skin-reading);--sys-muted:var(--skin-muted);
+  --brand-border:var(--skin-control);--selection-line:var(--skin-focus);
+  --bad-fill:var(--skin-soft);--bad-line:var(--skin-control);--bad-ink:var(--skin-ink);--bad-solid:var(--skin-primary);--bad-solid-ink:var(--skin-on-primary);
+  --tag-ctx:var(--skin-panel);--tag-msg:var(--skin-soft);--tag-tool:var(--skin-raised);--tag-line:var(--skin-line);
+  --pass:var(--skin-st-done-ink);--pass-tint:var(--skin-st-done-paper);
+  --edge-live:var(--skin-wire);--edge-plan:var(--skin-line);--edge-dead:var(--skin-disabled);--edge-goal:var(--skin-muted);
+  --grid-minor:var(--skin-grid-minor);--grid-major:var(--skin-grid);
+  --st-run-rail:var(--skin-st-run-rail);--st-run-paper:var(--skin-st-run-paper);--st-run-line:var(--skin-st-run-line);--st-run-ink:var(--skin-st-run-ink);
+  --st-done-rail:var(--skin-st-done-rail);--st-done-paper:var(--skin-st-done-paper);--st-done-line:var(--skin-st-done-line);--st-done-ink:var(--skin-st-done-ink);
+  --st-wait-rail:var(--skin-st-wait-rail);--st-wait-paper:var(--skin-st-wait-paper);--st-wait-line:var(--skin-st-wait-line);--st-wait-ink:var(--skin-st-wait-ink);
+  --st-idle-rail:var(--skin-st-idle-rail);--st-idle-paper:var(--skin-st-idle-paper);--st-idle-line:var(--skin-st-idle-line);--st-idle-ink:var(--skin-st-idle-ink);
+  --st-ask-rail:var(--skin-st-ask-rail);--st-ask-paper:var(--skin-st-ask-paper);--st-ask-line:var(--skin-st-ask-line);--st-ask-ink:var(--skin-st-ask-ink);
+  --st-stop-rail:var(--skin-st-stop-rail);--st-stop-paper:var(--skin-st-stop-paper);--st-stop-line:var(--skin-st-stop-line);--st-stop-ink:var(--skin-st-stop-ink);
+  --st-dead-rail:var(--skin-st-dead-rail);--st-dead-paper:var(--skin-st-dead-paper);--st-dead-line:var(--skin-st-dead-line);--st-dead-ink:var(--skin-st-dead-ink);
+}
+html[data-blueprint-soft-night] .bpm #api-dialog{color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpm #api-dialog button{background:transparent;color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bpm #api-dialog button:hover:not(:disabled){background:var(--skin-hover);border-color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-primary{background:var(--skin-primary);color:var(--skin-on-primary);border-color:var(--skin-primary)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-primary:hover:not(:disabled){background:var(--skin-primary-hover);border-color:var(--skin-primary-hover);color:var(--skin-on-primary)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(input,select,textarea):where(:not([type=checkbox]):not([type=radio])){background:var(--skin-inset);color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bpm #api-dialog input:read-only:not([type=checkbox]):not([type=radio]){background:var(--skin-soft);color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(input,textarea)::placeholder{color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(button,input,select,textarea):focus-visible{outline:2px solid var(--skin-focus);outline-offset:2px}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-primary:disabled{background:var(--skin-soft);border-color:var(--skin-line);color:var(--skin-disabled);opacity:1;cursor:default}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(input,select,textarea):disabled{background:var(--skin-soft);border-color:var(--skin-line);color:var(--skin-disabled)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(input[type=checkbox],input[type=radio]){accent-color:var(--skin-focus)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(.api-close,.api-connection,.api-model-remove){background:transparent}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(.api-close,.api-connection,.api-model-remove):hover:not(:disabled){background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(.api-model-remove,.api-preset small,.api-field .api-hint,.api-model summary,.api-side-note,.api-empty){color:var(--skin-muted)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(.api-sidebar-top label,.api-connection-detail,.api-badge,.api-media-operations legend,.api-advanced summary,.api-status,.api-welcome p){color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-model-options .api-field label{color:var(--skin-secondary)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(.api-connection-card,.api-model,.api-picker-list){background:var(--skin-reading);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-connection-card[data-selected=true]{background:var(--skin-selected);border-color:var(--skin-focus);box-shadow:inset 2px 0 var(--skin-focus)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(.api-section,.api-footer,.api-saved-actions,.api-picker-row,.api-badge,.api-side-note){border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(.api-key-wrap,.api-empty){border-color:var(--skin-control)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-key-eye{border-left-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(.api-welcome-mark,.api-picker,.api-notice){background:transparent;color:var(--skin-secondary);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-delete-confirm{background:var(--st-stop-paper);color:var(--st-stop-ink);border-color:var(--st-stop-line)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-dot{background:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-dot.hollow{background:transparent;box-shadow:inset 0 0 0 1px var(--skin-control)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-status[data-error=true]{color:var(--st-stop-ink)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-danger{background:transparent;color:var(--st-stop-ink);border-color:var(--st-stop-line)}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-danger:hover:not(:disabled){background:var(--st-stop-paper);color:var(--st-stop-ink);border-color:var(--st-stop-rail)}
+
+/* 软件 / Skill / 专家 / 子代理沿用新版清单，不改它们的密度。 */
+html[data-blueprint-soft-night] .bpa-page{background:var(--skin-reading);color:var(--skin-ink)}
+html[data-blueprint-soft-night] :is(.bp-sk-top,.bpa-head,.bpa-save){background:var(--skin-reading);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] :is(.bp-sk-detail,.bpa-card){background:transparent;border-color:var(--skin-line)}
+html[data-blueprint-soft-night] :is(.bp-sk-search,.bp-sk-body,.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select,.bpa-pick select,.bpa-steps li.bpa-when textarea){background:var(--skin-inset);color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] :is(.bp-sk-search,.bp-ms-edit input,.bp-ms-edit textarea,.bpa-steps li.bpa-when textarea)::placeholder{color:var(--skin-muted)}
+html[data-blueprint-soft-night] :is(.bp-review-feedback textarea,.bp-switcher-save input,.bp-switcher-save select,.bp-switcher-rename input,.bp-storage-dialog input,.bp-sk-search,.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select,.bpa-pick select,.bpa-steps li.bpa-when textarea):focus-visible{outline:2px solid var(--skin-focus);outline-offset:1px;border-color:var(--skin-focus)}
+html[data-blueprint-soft-night] :is(.bp-connect .bp-connect-input,.bp-connect .bp-connect-key input,.bp-review-feedback textarea,.bp-switcher-save input,.bp-switcher-save select,.bp-storage-dialog input,.bp-sk-search,.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select,.bpa-pick select,.bpa-steps li.bpa-when textarea):disabled{background:var(--skin-soft);border-color:var(--skin-line);color:var(--skin-disabled)}
+html[data-blueprint-soft-night] .bpa-steps li.bpa-when.bpa-off textarea{background:var(--skin-soft);color:var(--skin-disabled)}
+html[data-blueprint-soft-night] .bp-ms-block{background:transparent;border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bp-ms-pick{background:var(--skin-raised);border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bp-ms-pick ul{border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bp-ms-page .bp-ms-pick li button{background:transparent}
+html[data-blueprint-soft-night] .bp-ms-page .bp-ms-pick li button:hover:not(:disabled){background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bps-page :is(.bp-sk-scenarios button[aria-pressed=true],.bp-ms-level button[aria-selected=true]){background:var(--skin-primary);color:var(--skin-on-primary);border-color:var(--skin-primary)}
+
+/* 新页面继续使用人文家具的轮廓；不把行清单整体改成一张张独立大卡。 */
+html[data-blueprint-soft-night] :is(.bp-switcher,.bp-switcher-menu,.bp-tsave,.brl-index-row,.bpa-card,.bp-sk-add,.bp-ms-pick){border-radius:8px}
+html[data-blueprint-soft-night] .bp-switcher-search{border-radius:7px 7px 0 0}
+html[data-blueprint-soft-night] .bp-switcher-foot{border-radius:0 0 7px 7px}
+html[data-blueprint-soft-night] .bp-tsave-float{border-radius:8px}
+html[data-blueprint-soft-night] .bp-tsave-float>button:first-child{border-radius:7px 0 0 7px}
+html[data-blueprint-soft-night] .bp-tsave-float>button:last-of-type{border-radius:0 7px 7px 0}
+html[data-blueprint-soft-night] :is(.bp-storage-dialog,.bpm-delete-dialog,.bp-question-media-dialog){border-radius:12px}
+html[data-blueprint-soft-night] .bp-question-media-dialog>header{border-radius:11px 11px 0 0}
+html[data-blueprint-soft-night] .bp-question-media-dialog>footer{border-radius:0 0 11px 11px}
+html[data-blueprint-soft-night] body .bp-connect .bp-connect-panel{border-radius:12px!important}
+html[data-blueprint-soft-night] .bp-connect-steps{border-radius:11px 11px 0 0}
+html[data-blueprint-soft-night] .bp-connect-foot{border-radius:0 0 11px 11px}
+html[data-blueprint-soft-night] body .bp-connect :is(.bp-connect-key input,.bp-connect-input,.bp-connect-button,.bp-connect-eye,.bp-connect-x){border-radius:6px!important}
+html[data-blueprint-soft-night] .bp-connect .bp-connect-link{border-radius:0!important}
+html[data-blueprint-soft-night] :is(.bp-connect-services,.bp-connect-problem,.bp-review-feedback textarea,.bp-ms-block,.bp-sk-body,.bpx-c-file,.bpx-c-tool pre){border-radius:6px}
+html[data-blueprint-soft-night] .bp-connect-services>li:first-child .bp-connect-service{border-radius:5px 5px 0 0!important}
+html[data-blueprint-soft-night] .bp-connect-services>li:last-child .bp-connect-service{border-radius:0 0 5px 5px!important}
+html[data-blueprint-soft-night] .bp-review-fullpage .bp-review-card{border-radius:0}
+html[data-blueprint-soft-night] .bpx-c-bubble{border-radius:12px 12px 3px 12px}
+html[data-blueprint-soft-night] .bpx-c-compose[data-own] :is(.bpx-c-add,.bpx-c-send){border-radius:7px}
+html[data-blueprint-soft-night] :is(.bps-button,.bps-page button,.bpa-page button,.bp-review-actions button,.bp-switcher-save button,.bp-switcher-save input,.bp-switcher-save select,.bp-switcher-rename input,.bp-storage-dialog input,.bp-sk-search,.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select,.bpa-pick select,.bpa-steps li.bpa-when textarea,.bp-question-media-dialog>header button){border-radius:6px}
+html[data-blueprint-soft-night] :is(.bp-storage-line button,.bp-storage-dialog button){border-radius:6px!important}
+html[data-blueprint-soft-night] .bps-page .bp-sk-row{border-radius:0}
+html[data-blueprint-soft-night] .bpa-page .bpa-switch{border-radius:6px}
+html[data-blueprint-soft-night] .bpa-switch span{border-radius:3px}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(button,input,select,textarea,.api-connection-card,.api-key-wrap,.api-model){border-radius:6px}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-key-wrap input{border-radius:5px 0 0 5px}
+html[data-blueprint-soft-night] .bpm #api-dialog .api-key-eye{border-radius:0 5px 5px 0}
+html[data-blueprint-soft-night] .bpm #api-dialog :is(.api-connection,.api-model-remove,.api-close){border-radius:0}
+html[data-blueprint-soft-night] :is(.bp-connect,.bp-review-card,.bp-question-media-dialog,.bp-storage-dialog,.bpm-delete-dialog,.bp-switcher,.bp-tsave,.bpx-c-compose[data-own],.bps-page,.bpa-page) :is(button,input,textarea,select,a,summary):focus-visible{outline-color:var(--skin-focus)}

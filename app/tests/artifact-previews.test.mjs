@@ -31,7 +31,7 @@ function fixture(items, previewFetch) {
     setAttribute(name, value) {this[name]=value}
   }
   const body=new Element('body'), document={body,createElement:tag=>new Element(tag)}
-  const observed=new Set(), requests=[], revoked=[], objects=[], observers=[], opened=[]
+  const observed=new Set(), requests=[], materialRequests=[], revoked=[], objects=[], observers=[], opened=[]
   class Observer {
     constructor(callback) {this.callback=callback; observers.push(this)}
     observe(node) {observed.add(node)}
@@ -51,6 +51,7 @@ function fixture(items, previewFetch) {
           ok:true,headers:{get:()=> 'image/png'},blob:async()=>parsed.searchParams.get('path'),
         }
       }
+      if(parsed.pathname === '/studio/api/materials') materialRequests.push(parsed)
       return {ok:true,json:async()=>({ok:true,items,total:items.length,offset:0,limit:60,path:''})}
     }})
   vm.runInContext(materialSource+'\n'+gallerySource+'\n'+chatCardSource, context)
@@ -65,7 +66,7 @@ function fixture(items, previewFetch) {
   }
   const walk = node => [node,...node.children.flatMap(walk)]
   const nodes = (host,cls) => walk(host).filter(node=>node.className.split(' ').includes(cls))
-  return {body,pane,gallery,chat,requests,revoked,objects,opened,nodes,observers,context,
+  return {body,pane,gallery,chat,requests,materialRequests,revoked,objects,opened,nodes,observers,context,
     visible() {for(const observer of observers) observer.callback([...observed].map(target=>({target,isIntersecting:true})))}}
 }
 
@@ -99,6 +100,24 @@ test('文件廊与生成的对话长条读取相同图片、视频、网页、�
     chat.dispose(); f.gallery.dispose()
     assert.equal(f.revoked.length,f.objects.length)
   }
+})
+
+test('材料列表中的应用包点击封面或打开均打开原件，普通目录仍进入目录浏览', async () => {
+  const application={...item('playable','导出/Outpost 7.app'),directory:true,opening:'system'}
+  const folder={...item('file','导出/普通目录'),directory:true,opening:'system'}
+  const f=fixture([application,folder])
+  await settle()
+  const [appTile,folderTile]=f.nodes(f.pane,'artifact-tile')
+  f.nodes(appTile,'artifact-tile-preview')[0].onclick()
+  f.nodes(appTile,'artifact-button').find(node=>node.textContent==='打开').onclick()
+  await settle()
+  assert.deepEqual(f.opened,[application.path,application.path])
+  assert.equal(f.materialRequests.length,1,'应用包不触发目录读取')
+  f.nodes(folderTile,'artifact-button').find(node=>node.textContent==='打开').onclick()
+  await settle()
+  assert.equal(f.materialRequests.at(-1).searchParams.get('path'),folder.path)
+  assert.deepEqual(f.opened,[application.path,application.path])
+  f.gallery.dispose()
 })
 
 test('文件廊和多个独立对话卡总共最多读取三个预览，卸载一处不会取消其他卡', async () => {

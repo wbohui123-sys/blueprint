@@ -1,0 +1,21 @@
+{
+  "name": "@blueprint/platform",
+  "version": "0.0.0",
+  "private": true,
+  "description": "驾驶舱的几页：左窗「插槽」「任务」，全局设置里的「底座」「预设」（读写 /studio/api/platform）。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@blueprint/layout"
+      ]
+    }
+  }
+}

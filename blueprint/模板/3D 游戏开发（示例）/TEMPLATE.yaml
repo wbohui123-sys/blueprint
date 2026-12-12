@@ -1,0 +1,52 @@
+name: 3D 游戏开发（示例）
+summary: 想做一个 3D 小游戏：先把玩法做成立，再定美术风格、做模型
+nodes:
+  - key: N0
+    name: plan
+    type: 专家
+    master: plan
+    description: 和你弄清想做个什么样的 3D 游戏、做给谁玩、先做到哪一步，再定怎么分工
+  - key: N4
+    name: 故事与世界观
+    type: 专家
+    master: spark
+    description: 故事大纲，任务小传
+    after: N0
+  - key: N2
+    name: 美术设计
+    type: 普通
+    description: 美术风格、概念图、视觉规范
+    after: N0
+  - key: N5
+    name: 角色建模
+    type: codex
+    after: N2
+  - key: N6
+    name: 地图绘制
+    type: codex
+    after: N2
+  - key: N3
+    name: 3D 建模
+    type: 专家
+    master: Blender 建模（案例）
+    description: 角色、场景、道具的 3D 模型
+    after: N6
+  - key: N9
+    name: UI 界面
+    type: codex
+    after: N2
+  - key: N1
+    name: 玩法设计
+    type: 普通
+    description: 玩法、规则、关卡、数值
+    after: N0
+  - key: N7
+    name: 流程设计
+    type: 普通
+    description: 成长机制，过程，游戏曲线
+    after: N1
+  - key: N8
+    name: 数值设计
+    type: 普通
+    description: 难度，爽感，可玩性
+    after: N7

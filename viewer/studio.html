@@ -29,18 +29,14 @@
   --sys-head:#F0F0F0; --sys-muted:#C7C7C7;
   --brand-border:#171717; --selection-line:#171717;
   --topbar-h:44px; --tabs-h:32px; --trace-head-h:32px;
-  /* ===== 节点状态的七组令牌（「节点状态灯」定稿 · 2026-08-28）=====
-     色相只有三个：翡翠族＝系统自己在推进 · 暖族＝要你动手 · 碳黑＝结束了；
-     中性族无色相。实色只出现在 20px 的状态条上，纸面全都离白不远 ——
-     一屏看过去仍然是白的，但每一块颜色都是干净的。
-     **身份不再有色相**：色相从「不变的身份」手里收回来，全给了「会变的状态」。 */
-  --st-run-rail:#14A177;  --st-run-paper:#FFFFFF;  --st-run-line:#171717;
-  --st-done-rail:#62B294; --st-done-paper:#EAF4EF; --st-done-line:#C9E0D6;
-  --st-wait-rail:#E9A100; --st-wait-paper:#FFF7E2; --st-wait-line:#EFC24E;
-  --st-idle-rail:#B4B4B4; --st-idle-paper:#E4E4E4; --st-idle-line:#B4B4B4;
-  --st-ask-rail:#F2601C;  --st-ask-paper:#FFF0E6;  --st-ask-line:#F59A66;
-  --st-stop-rail:#D64535; --st-stop-paper:#FFF0EE; --st-stop-line:#F0897C;
-  --st-dead-rail:#3C424A; --st-dead-paper:#22252A; --st-dead-line:#363B41;
+  /* 工作清单、图纸、对话共用状态色。纸面留白，文字与小图标取深色。 */
+  --st-run-rail:#8FDDBD;  --st-run-paper:#FFFFFF;  --st-run-line:#171717;  --st-run-ink:#0B2820;
+  --st-done-rail:#14A177; --st-done-paper:#EAF4EF; --st-done-line:#C9E0D6; --st-done-ink:#183D2D;
+  --st-wait-rail:#E9A100; --st-wait-paper:#FFF7E2; --st-wait-line:#EFC24E; --st-wait-ink:#3A2600;
+  --st-idle-rail:#B4B4B4; --st-idle-paper:#E4E4E4; --st-idle-line:#B4B4B4; --st-idle-ink:#393E3A;
+  --st-ask-rail:#F2601C;  --st-ask-paper:#FFF0E6;  --st-ask-line:#F59A66;  --st-ask-ink:#3A1400;
+  --st-stop-rail:#D64535; --st-stop-paper:#FFF0EE; --st-stop-line:#F0897C; --st-stop-ink:#110300;
+  --st-dead-rail:#3C424A; --st-dead-paper:#22252A; --st-dead-line:#363B41; --st-dead-ink:#A7AFB7;
   /* ===== 家具自己的「坏了 / 要你看一眼」—— **无色相** =====
      颜色是节点状态的，家具一分不占。它靠明度、线宽说话：
      正常文字 --ink-2，坏了的 --bad-ink（墨到底）；正常边线 --hairline，坏了的
@@ -57,8 +53,8 @@
   --edge-live:#B8B8B8; --edge-plan:#C8C8C8; --edge-dead:#4F4F4F;
   --edge-goal:#8A8A8A;
   --grid-minor:rgba(23,23,23,.035); --grid-major:rgba(23,23,23,.075);
-  --font-ui:-apple-system,system-ui,"PingFang SC",sans-serif;
-  --font-mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --font-ui:-apple-system,system-ui,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,"Cascadia Mono",Consolas,monospace;
   /* stream.css 要的四个别名(对话流渲染器用的那几个)。
      色令牌两边同名,只有纸、两族字面、基线律在这边叫别的名字。 */
   --paper:var(--canvas);
@@ -607,39 +603,6 @@ body.side-off #side,body.side-off #vsplit{display:none}
 #np-host #np-attachment-note.bad{color:var(--bad-ink)}
 /* 模型与坐标属于项目设置；创建操作独立在底部，不混在同一行。 */
 #np-host .np-settings{display:flex;flex-direction:column;gap:16px;padding-top:16px;border-top:1px solid var(--hairline)}
-#np-host .np-settings:has(>.np-skills-header){gap:8px}
-#np-host .np-skills-header{display:flex;align-items:center}
-#np-host .np-skills-summary{cursor:pointer;color:var(--ink-2);font:12px/20px var(--font-ui)}
-#np-host .np-skills-panel[open]{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px}
-#np-host .np-skills-panel[open]::details-content{display:contents}
-#np-host .np-skills-panel[open]>.np-skills-summary{display:list-item;margin-right:12px}
-#np-host .np-skills-panel[open]>:not(summary):not(.np-skills-actions){grid-column:1/-1}
-#np-host .np-skills-count{margin-left:12px;font:11px/18px var(--font-mono);color:var(--ink-3)}
-#np-host .np-skills-hint{margin:0;font:12px/18px var(--font-ui);color:var(--ink-3)}
-#np-host .np-skills-hint:empty{display:none}
-#np-host .np-skills-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0}
-#np-host .np-skills-actions button{min-height:28px;padding:3px 8px;font-size:11px}
-#np-host .np-skills-group{margin-top:4px}
-#np-host .np-skills-group-heading{display:flex;align-items:center;gap:8px;margin:0 0 8px;font:600 12px/20px var(--font-ui);color:var(--ink-2)}
-#np-host .np-skills-group-count{font:11px/18px var(--font-mono);color:var(--ink-3)}
-#np-host .np-skills-empty{margin:0;padding:12px;border:1px dashed var(--hairline);font:12px/18px var(--font-ui);color:var(--ink-3)}
-#np-host .np-skills-empty[hidden]{display:none}
-#np-host .np-skills-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:6px}
-#np-host .np-skill-row{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--hairline);background:var(--canvas);cursor:pointer;min-width:0}
-#np-host .np-skill-row:hover{border-color:var(--ink-3)}
-#np-host .np-skill-row:has(input:checked){border-color:var(--ink-2);background:var(--chip)}
-#np-host .np-skill-row:has(input:focus-visible){outline:2px solid var(--selection-line);outline-offset:-2px}
-#np-host .np-skill-row input{flex:none;margin:3px 0 0;accent-color:var(--ink)}
-#np-host .np-skill-copy{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
-#np-host .np-skill-heading{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:8px}
-#np-host .np-skill-name{font:600 13px/20px var(--font-ui);color:var(--ink)}
-#np-host .np-skill-id{font:10px/16px var(--font-mono);color:var(--ink-3)}
-#np-host .np-skill-description{font:12px/18px var(--font-ui);color:var(--ink-2)}
-#np-host .np-skill-condition{margin-top:5px;padding-top:6px;border-top:1px solid var(--hairline);font:11px/17px var(--font-ui);color:var(--ink-3)}
-#np-host .np-skill-types{display:flex;flex-wrap:wrap;gap:8px}
-#np-host .np-skill-type{min-height:32px;padding:5px 10px;font:600 13px/20px var(--font-ui);color:var(--ink);background:var(--surface);border:1px solid var(--line-strong)}
-#np-host .np-skill-type[aria-pressed="true"]{color:var(--surface);background:var(--ink);border-color:var(--ink)}
-#np-host .np-skill-type:focus-visible{outline:2px solid var(--selection-line);outline-offset:-2px}
 #np-host .np-model-row{display:flex;align-items:center;gap:8px;min-width:0}
 #np-host .np-model-row button{flex:none}
 #np-host #np-model,#np-host #np-effort{-webkit-appearance:none;appearance:none;border-radius:0;
@@ -1169,8 +1132,6 @@ body.side-off #side,body.side-off #vsplit{display:none}
 <script src="artifacts.js"></script>
 <script src="materials.js"></script>
 <script src="preview.js"></script>
-<script src="project-presets.js"></script>
-<script src="project-skills.js"></script>
 <script src="project-reasoning.js"></script>
 <script src="project-attachments.js"></script>
 <script src="native-terminal.js"></script>
@@ -1436,8 +1397,6 @@ function buildFlow(){
             <div class="np-dial" id="np-dial-Mode"></div>
           </div>
         </div>
-
-        <div class="np-settings" id="np-skills"></div>
 
         <div class="np-f" id="np-brief">
           <label class="np-k" for="np-desc">Brief</label>
@@ -1820,18 +1779,25 @@ async function 打开文件链接(会话, 位, 来源){
 }
 
 async function 打开产物(item, reveal = false){
-  if(reveal || ['system','reveal'].includes(item.opening) || (!item.opening && ['playable','slides','office'].includes(item.kind))) {
+  if(reveal || ['system','reveal'].includes(item.opening) || (item.opening !== 'browser' && ['audio','video'].includes(item.kind))
+    || (!item.opening && ['playable','slides','office'].includes(item.kind))) {
     const locate = reveal || item.opening === 'reveal';
     try {
       const response = await fetch(locate ? 'api/artifact-reveal' : 'api/artifact-open', {
         method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({session:item.session, path:item.path})});
       const result = await response.json();
-      toast(result.ok ? locate ? 译('已在 Finder 中定位') : 译('已交给系统打开') : result.message || 译('打开失败'));
+      toast(result.ok ? locate ? 译('已在 Finder 中定位') : result.revealed ? 译('电脑上没有能打开它的应用，已在文件夹里选中它') : 译('已交给系统打开') : result.message || 译('打开失败'));
     } catch { toast(译('打开失败，请确认 Blueprint 服务已更新并连接')); }
     return;
   }
   if(item.url) { window.open(item.url, '_blank', 'noopener,noreferrer'); return; }
-  if(item.opening === 'browser') { window.open(预览网址(item.session, item.path), '_blank', 'noopener'); return; }
+  if(item.opening === 'browser') {
+    /* dsh 桌面版的页面是 dsh-app://，拼不出能开的预览网页地址；那就交给电脑上的浏览器，不报打不开（11-22）。 */
+    let 址 = null;
+    try { 址 = new URL(预览网址(item.session, item.path), location.href); } catch { 址 = null; }
+    if(址 && /^https?:$/.test(址.protocol)) { window.open(址.href, '_blank', 'noopener'); return; }
+    return 打开产物({...item, opening:'system'});
+  }
   if(item.kind === 'document') 开文件('项目', item.path, item.session);
   else 开预览(item.session, item.path);
 }
@@ -3899,9 +3865,14 @@ async function 全启(){
     if(!d?.ok || d.lineage?.root !== 项目){ 话.push(译('读不出当前项目，未启动节点')); return; }
     const T = d.lineage.tree;
     const 单 = new Set(((T && T.全启 && T.全启.要叫) || []).map(String));
-    if(!单.size){ 话.push(译('没有停着、还没交付的节点')); return; }
     const 表 = await 会话表(项目);
-    if(!表){ 话.push(译('读不出当前项目的会话表，未启动节点')); return; }
+    if(!表){ 话.push(单.size ? 译('读不出当前项目的会话表，未启动节点') : 译('没有停着、还没交付的节点')); return; }
+    /* 交给 Codex／Claude Code 的 Worker 没有会话，下面那一遍「继续」叫不到它们：按过停、Blueprint 重起过的由这一条各重新开一次（11-18）。
+       和节点一样，项目范围确认了（会话表读得出）才发。 */
+    const 外 = await rpc('project.startExternalRuns', {projectSessionId: 项目}, null, true);
+    const 外开 = (外.ok && 外.value?.started || []).length;
+    if(外开) 话.push(译('重新开了 {n} 个交给 Codex／Claude Code 的 Worker', {n: 外开}));
+    if(!单.size){ if(!外开) 话.push(译('没有停着、还没交付的节点')); return; }
     const 跑着 = [...单].filter(id => (表.get(id) || {}).在跑);
     const 要叫 = [...单].filter(id => 表.has(id) && !表.get(id).在跑);
     let 成 = 0, 败 = 0, 等 = 0;
@@ -5266,7 +5237,6 @@ function openNewProject(){
   npMsg('');
   if(window.npShowPath) window.npShowPath();
   if(window.npLoadModels) window.npLoadModels();
-  if(window.npLoadSkills) window.npLoadSkills();
   document.getElementById('np-name').focus();
   $log.scrollTop = 0;
   /* 左边换成了新项目那一个节点 —— 把它摆到视野正中（上一个项目拖到哪儿跟它无关） */
@@ -5296,32 +5266,27 @@ function 今天(){
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 function 坐标行(挡们){
-  return 坐标表.map((条, i) => `${条.名}: ${挡们[i].名}（${挡们[i].说}）`).join('｜');
+  return 坐标表.map((条, i) => `${条.名}: ${挡们[i].名}${挡们[i].说 ? `（${挡们[i].说}）` : ''}`).join('｜');
 }
 
 /* ================= 坐标:几根横条 =================
    每一根是**同一个量的几个停点**,一行一根:带框的分段条 ＋ 右边那一句话(样式见 .np-dial 那一段)。
-   **这些话是用户的原话,一个字都不许改写**:它直接进第一句话里给 Blueprint 看,
-   改写它就是替用户重新表态一次。
+   右边那句是给人挑的时候看的说明,不进第一句话:拨到哪一挡,建项目时记在 0 号那一行(quality、stageMode),
+   Blueprint 从机器条读(11-06;原来整句拼进第一句话,会被当成用户说过的话)。
    品质选项在这张表，协作选项由 prompt 包的协作模式目录提供。
    HTML 里留两个空壳(壳子按 id 找,加条要补一个 <div class="np-dial" id="np-dial-X">)。
    ⚠️ `名` 一处三用:小标题 · 壳子 id 的后半截 · 第一句话里那段坐标。
    改名字就得连 HTML 里那个 id 一起改,不然 造条() 找不到壳子。
-   `档` ＝ 这个项目的全局思考强度(reasoningEffort)。2026-10-02 品质改为 high / max / ultra：
-   high 沿用原有标准；max 与 ultra 默认启用最高思考档，模型区可手动选择其他支持的档位。
+   `档` ＝ 这个项目的全局思考强度(reasoningEffort)。2026-11-04（Tension Flow）品质改成两档：
+   efficiency 效率优先（思考 high）；quality 成果优先（默认启用最高思考档），模型区可手动选择其他支持的档位。
    品质名不直接冒充供应商的思考档位。建完之后树上「全局」那一行照样能再改。 */
 const 坐标表 = [
-  {名:'Quality', key:'studio-quality-4', 默认:1,
-   迁移:[
-     {key:'studio-quality-3', 挡:{high:'high', ultra:'max', max:'ultra'}},
-     {key:'studio-坐标-品质', 挡:['high', 'high', 'ultra']},
-   ], 挡:[
-    {名:'high', 档:'high', get 说(){ return 译('消耗中等、以行业一般水平为标准'); }},
-    {名:'max', 档:'max', get 说(){ return 译('以顶级品质为标准，优先投入关键环节，追求最高性价比'); }},
-    {名:'ultra', 档:'max', get 说(){ return 译('在宽松但有限的预算下，以人类世界顶级品质为标准'); }},
+  {名:'Quality', key:'studio-quality-5', 默认:0, 挡:[
+    {名:'efficiency', get 显示名(){ return 译('效率优先'); }, 档:'high', get 说(){ return 译('保证效率的同时做到好品质'); }},
+    {名:'quality', get 显示名(){ return 译('成果优先'); }, 档:'max', get 说(){ return 译('保证好品质的同时兼顾效率'); }},
   ]},
-  /* 协作频率目录由后端从 prompt 包读取：spark、build、solo（十 55），默认第一项。旧选择按含义迁移（co-create 改名 build）。 */
-  {名:'Mode', key:'studio-mode-5', 默认:0, 挡:[], 迁移:[]},
+  /* 协作频率目录由后端从 prompt 包读取：co-create、solo，默认第一项。 */
+  {名:'Mode', key:'studio-mode-5', 默认:0, 挡:[]},
 ];
 
 /** 把一根条长在 宿主 里。返回 () => 当前那一挡。
@@ -5339,22 +5304,12 @@ function 造条(宿主, 条, 随){
   const 话 = 宿主.querySelector('.np-say');
   const 当前 = () => 条.挡[Number((钮们.find(x => x.checked) || {}).value)] || 条.挡[条.默认];
   const 画 = () => {
-    话.textContent = 当前().说;
+    话.textContent = 当前().说 || '';
     if(随) 随(当前());
   };
-  /* 按挡名记住选择。品质更名时按原投入含义迁移：有限资源 → max，不限投入 → ultra；
-     协作模式按原参与含义迁移，兼容旧下标后也改存挡名。无记录或无效记录保留默认值。 */
-  let 记 = mem.get(条.key);
-  if(记 == null && 条.迁移){
-    for(const 来源 of 条.迁移){
-      const 旧 = mem.get(来源.key);
-      if(旧 == null) continue;
-      记 = Object.hasOwn(来源.挡, 旧) ? 来源.挡[旧] : null;
-      break;
-    }
-  }
-  const 记钮 = 钮们.find(x => 条.挡[Number(x.value)].名 === 记)
-    || (!条.迁移 && 记 != null && /^\d+$/.test(记) ? 钮们[Number(记)] : null);
+  /* 按挡名记住选择；无记录或无效记录保留默认值。 */
+  const 记 = mem.get(条.key);
+  const 记钮 = 钮们.find(x => 条.挡[Number(x.value)].名 === 记);
   if(记钮){ 记钮.checked = true; mem.set(条.key, 当前().名); }
   宿主.onchange = () => { mem.set(条.key, 当前().名); 画(); };
   画();
@@ -5370,26 +5325,17 @@ function 造条(宿主, 条, 随){
   const projectReasoning = window.BlueprintProjectReasoning(effortSel, {
     hint: document.getElementById('np-effort-hint'), memory: mem,
   });
-  const projectSkills = window.BlueprintProjectSkills(document.getElementById('np-skills'), {
-    withTypes: true, initialType: 'custom',
-  });
   const projectAttachments = window.BlueprintProjectAttachments({
     host: document.getElementById('np-brief'), input: desc,
     picker: document.getElementById('np-files'), add: document.getElementById('np-attach'),
     tray: document.getElementById('np-attachments'), note: document.getElementById('np-attachment-note'),
   });
-  window.npLoadSkills = projectSkills.load;
-  if(S.at.在 === 'draft') void projectSkills.load();
   go.disabled = true;
   document.getElementById('np-cancel').onclick = closeNewProject;
   const 目录 = await fetch('api/collaboration-modes').then(r => r.json());
   if(!目录.ok || !Array.isArray(目录.modes) || !目录.modes.length) throw new Error(译('协作频率目录读不出来'));
   const 模式条 = 坐标表.find(x => x.名 === 'Mode');
   模式条.挡 = 目录.modes.map(m => ({名:m.id, 显示名:m.label, 说:m.description, 引导:m.guide}));
-  const 旧模式 = Object.fromEntries(目录.modes.flatMap(m => (m.aliases || []).map(a => [a,m.id])));
-  旧模式.solo = 'solo';
-  for(const [i,name] of ['execute','co-create','solo'].entries()) 旧模式[i] = 旧模式[name];
-  模式条.迁移 = [{key:'studio-mode-4', 挡:旧模式}, {key:'studio-mode-3', 挡:旧模式}];
   /* 坐标那几根条:一根一个空壳,内容全由 造条() 生。
      加第四根条 ＝ 坐标表 里加一行 + HTML 里补一个空壳,这儿不用动。
      **带 引导 的那一挡顺手换掉描述框的提示** —— 这里不问「是哪根条」,
@@ -5475,12 +5421,10 @@ function 造条(宿主, 条, 随){
     const 名字 = name.value.trim(), 描述 = desc.value.trim();
     if(!名字){ npMsg(译('先给它起个名字 —— 这个名字就是文件夹名'), true); name.focus(); return; }
     if(!描述){ npMsg(译('描述不能空 —— 空描述等于又开了一个空对话,那正是这一版要去掉的'), true); desc.focus(); return; }
-    if(!projectSkills.ready()){ npMsg(译('skill 名单尚未读取，请重新读取后创建项目'), true); return; }
     if(!projectAttachments.ready()){ npMsg(译('请等待附件读取完成，或移除读取失败的附件'), true); return; }
 
-    const 技能 = projectSkills.values();
     const 附件 = projectAttachments.values();
-    go.disabled = true; projectSkills.setBusy(true); projectAttachments.setBusy(true); projectReasoning.setBusy(true);
+    go.disabled = true; projectAttachments.setBusy(true); projectReasoning.setBusy(true);
     const controls = [name, desc, modelSel, document.getElementById('np-cancel'), ...form.querySelectorAll('.np-seg input')];
     controls.forEach(control => control.disabled = true);
     npMsg(译('正在保存 Brief、建文件夹、开座位…'));
@@ -5495,9 +5439,8 @@ function 造条(宿主, 条, 随){
     const 挑的模型 = pick ? {provider:pick.provider, model:pick.model} : undefined;
     const 档 = projectReasoning.value();
     const r = await fetch('api/project', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({名字, 挡们, 描述, 技能, 附件, 日期: 今天(), 坐标行: 坐标行(当前挡),
+      body: JSON.stringify({名字, 挡们, 描述, 附件, 日期: 今天(), 坐标行: 坐标行(当前挡),
                             ...(挑的模型 ? {模型: 挑的模型} : {}), ...(档 ? {档} : {})})}).then(x=>x.json()).catch(e=>({ok:false, message:译('后端不在：')+String(e)}));
-    projectSkills.setBusy(false);
     projectAttachments.setBusy(false); controls.forEach(control => control.disabled = false);
     projectReasoning.setBusy(false);
     if(!r.ok){ go.disabled = false; npMsg(r.message || 译('没建成'), true); return; }
@@ -5505,7 +5448,6 @@ function 造条(宿主, 条, 随){
     const sid = String(r.value.sessionId);
     go.disabled = false;
     name.value = ''; desc.value = '';
-    projectSkills.reset();
     projectAttachments.reset();
 
     /* 建成了 ＝ 这个坐标从「还没建」变成一个真项目。**先把视线搬过去再说话**,

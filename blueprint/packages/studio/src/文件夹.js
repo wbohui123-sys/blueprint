@@ -1,6 +1,6 @@
 import { readdir, realpath } from 'node:fs/promises'
 import { resolve, relative, sep } from 'node:path'
-import { 允许预览路径 } from '../../node/src/产物.js'
+import { 允许预览路径 } from './借来的/产物.js'
 
 /** 只读根内一个目录的直属条目。后代的数量、深度和读取权限不影响这一层。 */
 export async function 列目录(root, position = '') {

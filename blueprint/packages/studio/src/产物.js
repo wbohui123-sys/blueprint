@@ -2,10 +2,12 @@
 import { open, realpath, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { resolve, relative, extname, basename, sep, isAbsolute } from 'node:path'
-import { 检查产物, 网页入口, 允许产物路径, 允许预览路径, 文本产物扩展名 } from '../../node/src/产物.js'
-import { execFile } from 'node:child_process'
-import { 展开工具调用 } from '../../node/src/通用工具.js'
-import { 是上下文消息, 工具调用Of, 工具结果Of, 工具结果失败 } from '../../context/src/消息协议.js'
+import { 检查产物, 网页入口, 允许产物路径, 允许预览路径, 文本产物扩展名 } from './借来的/产物.js'
+import { nativeFileManager, openNativeAssociatedPath, revealNativePath } from '@deepseek-ai/dsh-native-command'
+import { 展开工具调用 } from './借来的/杂项.js'
+import { 是上下文消息, 工具调用Of, 工具结果Of, 工具结果失败 } from './借来的/消息协议.js'
+/** 跑命令的工具：Mac、Linux 上叫 bash，Windows 上叫 pwsh（11-30）。 */
+const 命令工具 = name => name === 'bash' || name === 'pwsh'
 
 const 类型 = new Map(Object.entries({
   image: 'png jpg jpeg gif webp svg avif bmp',
@@ -64,7 +66,7 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
     const effective = 展开工具调用(name, args)
     name = effective.name; args = effective.arguments
     const parsed = argsOf(args)
-    const directory = name === 'bash' && typeof parsed.workdir === 'string' ? resolve(cwd, parsed.workdir) : cwd
+    const directory = 命令工具(name) && typeof parsed.workdir === 'string' ? resolve(cwd, parsed.workdir) : cwd
     calls.set(id, { name, args: parsed, cwd: directory })
     // 提问还在等用户回答时，也展示其中明确引用的文件，不等待 tool/result。
     if (emitReferences && name === 'ask_user_question') {
@@ -114,8 +116,15 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
       for (const path of call.args.files) if (typeof path === 'string')
         add(path, ev, b.toolCallId, '交付入口', undefined, true, existsSync(resolve(call.cwd, path)) ? call.cwd : root)
     }
+    if (materials && (call.name === 'next' || call.name === 'finish') && Array.isArray(call.args.items_done)
+        && !call.args.wrong_stage && !/这一问记作 Q\d+|用户刚说了话/.test(textOf(b.content))) {
+      for (const item of call.args.items_done) {
+        quoted(item?.result, ev, b.toolCallId, '引用', call.cwd)
+        quoted(item?.look, ev, b.toolCallId, '引用', call.cwd)
+      }
+    }
     const a = call.args
-    const directory = ['bash','job_output'].includes(call.name) && typeof d.meta?.cwd === 'string' && isAbsolute(d.meta.cwd) ? d.meta.cwd : call.cwd
+    const directory = ['bash','pwsh','job_output'].includes(call.name) && typeof d.meta?.cwd === 'string' && isAbsolute(d.meta.cwd) ? d.meta.cwd : call.cwd
     if (materials) {
       const body = textOf(b.content)
       if (['read','read_image','read_audio','read_video'].includes(call.name)) {
@@ -132,11 +141,17 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
             time:timeOf(ev.time), source:call.name === 'web_fetch' ? '读取网页' : '检索候选', title:new URL(url).hostname})
         }
       }
-      if (['bash','job_output'].includes(call.name)) {
+      if (['bash','pwsh','job_output'].includes(call.name)) {
         quoted(body, ev, b.toolCallId, '输出引用', directory)
-        for (const line of body.split('\n')) if (/^(?:素材\/|\.blueprint-(?:tmp|evidence)\/)/.test(line.trim()) || line.trim().startsWith(root + '/'))
+        for (const line of body.split('\n')) if (/^(?:素材\/|\.blueprint-(?:tmp|evidence)\/)/.test(line.trim()) || line.trim().startsWith(root + '/') || line.trim().startsWith(root + sep))
           add(line.trim(), ev, b.toolCallId, '输出引用', undefined, false, directory)
       }
+    }
+    // media_call 出的图、视频、音频（落在 素材/AI生成）：回执里 files 的每一个当写出的文件，出一个就在那一步下面摆卡、文件廊跟着多一项
+    // （11-26 用户：「能不能他生一张就能看一张，文件廊就同步？」——原来要等模型在话里点名才认）。异步任务查回来的回执一样认。
+    if (call.name === 'media_call') {
+      try { for (const file of JSON.parse(textOf(b.content))?.files || []) if (typeof file?.path === 'string') add(file.path, ev, b.toolCallId, '写入', undefined, true, root) }
+      catch { /* 回执不是 JSON（出错说明）就不认 */ }
     }
     if (call.name === 'render_page') {
       try { add(JSON.parse(textOf(b.content)).path, ev, b.toolCallId, '写入', undefined, false, root) } catch { /* 只收成功截图回执 */ }
@@ -147,7 +162,7 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
       add(resolved || a.file_path || a.path || a.位置, ev, b.toolCallId,
         call.name === 'read_image' ? '查看' : call.name === 'preview' ? '展示' : '写入', undefined, false, call.cwd, a.file_path || a.path || a.位置 || resolved)
     }
-    if (call.name === 'bash' || call.name === 'job_output') {
+    if (命令工具(call.name) || call.name === 'job_output') {
       // 只收回执里明确出现且实际存在的路径，不解析 shell 程序来猜它写了什么。
       for (const line of textOf(b.content).split('\n')) {
         for (const m of line.matchAll(/(?:^|[\s`'"·])([^\s`'"<>（）]+\.(?:png|jpe?g|gif|webp|svg|avif|md|markdown|html?|pdf|pptx?|docx?|xlsx?|mp4|webm|mp3|wav|command))(?=$|[\s`'"（）:,])/gi))
@@ -185,7 +200,7 @@ export function 定位产物引用(root, refs, input, { seq, callId } = {}, even
       return typeof value === 'string' ? [value] : []
     })
     if (inputs.some(value => normalize(value) === wanted)) candidate = 产物路径(root, input, {
-      cwd: effective.name === 'bash' && typeof a.workdir === 'string' ? resolve(cwd, a.workdir) : cwd,
+      cwd: 命令工具(effective.name) && typeof a.workdir === 'string' ? resolve(cwd, a.workdir) : cwd,
       any: true, includeTemporary: true, includeEvidence: true,
     })?.path
   }
@@ -240,7 +255,16 @@ export async function 安全产物文件(root, path, { preview = false } = {}) {
   return file
 }
 
-/** 打开动作只接收本机同源点击，不让预览网页跨源触发宿主应用。 */
+/** 打开、定位只接本机 Blueprint 页面的点击，不让预览网页、外面的网站触发宿主应用。
+ *  先照 dsh 自己「用其他应用打开」的做法问连接服务（requestRejection：Host/Origin 关口＋dsh 登录 cookie）：
+ *  dsh 桌面版转发请求时删掉 Origin、换上自己的登录 cookie，只看 Origin 会把桌面版的点击全拦下（11-21 点 Finder 报「只允许本机 Blueprint 页面打开文件」）。
+ *  没有连接服务、或它不认的（Blueprint 自己的 App 用 blueprint_session），再看是不是本机同源。 */
+export function 允许打开(req, connection) {
+  if (typeof connection?.requestRejection === 'function') {
+    try { if (connection.requestRejection(req) === undefined) return true } catch { /* 照同源检查 */ }
+  }
+  return 允许本机打开(req.headers || {})
+}
 export function 允许本机打开(headers) {
   try {
     const origin = new URL(headers.origin)
@@ -249,17 +273,25 @@ export function 允许本机打开(headers) {
   } catch { return false }
 }
 
-/** 相当于用户双击入口；路径单独传参，不经 shell，不接受附加命令。 */
+/** 相当于用户双击入口；路径单独传参，不经 shell，不接受附加命令。
+ *  打开、定位都交给 dsh 自带的原生命令（dsh-native-command）：macOS 是 Finder，Windows 是资源管理器，Linux 开所在文件夹（11-21）。 */
+const 原生打开 = args => {
+  const signal = AbortSignal.timeout(5000)
+  return args[0] === '-R' ? revealNativePath(args[1], signal) : openNativeAssociatedPath(args[0], signal)
+}
 export async function 打开本地产物(root, path, action, {
   platform = process.platform,
-  launch = args => new Promise((done, fail) => execFile('/usr/bin/open', args, {timeout:5000}, err => err ? fail(err) : done())),
+  launch = 原生打开,
 } = {}) {
   if (!['system','reveal'].includes(action)) throw new Error('不支持的打开方式')
-  if (platform !== 'darwin') throw new Error('系统打开与定位目前仅支持本机 macOS')
+  if (nativeFileManager({platform}) === null) throw new Error('这台机器没有可用的文件管理器，不能交给系统打开或定位')
   const artifact = await 检查产物(root, {entry:path, opening:action}, {includeTemporary:true, includeEvidence:true})
   if (网页入口(artifact.path)) throw new Error('请选择项目内文件或目录')
   const full = await 安全产物文件(root, artifact.path)
-  await launch(action === 'reveal' ? ['-R', full] : [full])
+  if (action === 'reveal') { await launch(['-R', full]); return { revealed: true } }
+  // 电脑上没有能开它的应用时不报「打不开」，退一步在 Finder／资源管理器里选中它（11-22 用户：「不应该出现打不开的情况」）。
+  try { await launch([full]); return { revealed: false } }
+  catch { await launch(['-R', full]); return { revealed: true } }
 }
 
 /** 列表只收节点做了、看了、拿给人看的：搜索结果里的候选网址、系统叫醒话里的路径不算；

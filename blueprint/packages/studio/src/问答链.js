@@ -1,8 +1,6 @@
-import { 恢复回答正文 } from '../../roster/src/问答.js'
+import { 恢复回答正文 } from './借来的/问答.js'
 import { randomUUID } from 'node:crypto'
-import { 读名册 } from '../../roster/src/index.js'
-import { 读人工审核 } from '../../node/src/人工审核.js'
-import { 自动问答回答, 自动审核回答, 自动选择, 是自动回答 } from '../../node/src/回答.js'
+import { 读名册 } from './新名册.js'
 
 /** 查看只消除提醒，问题及原答复口继续保留；已读随原问题一起恢复。 */
 export function 标记提醒已读(session, rpcIds, { pending, 持久问题, 写问答, send }) {
@@ -25,28 +23,26 @@ export function 标记提醒已读(session, rpcIds, { pending, 持久问题, 写
 }
 
 export function 接问答链(ctx, event, kind, deps) {
-  const { 自动回答, 自动批准, 我是谁, 写问答, 持久问题, pending, 答复口, send, 送恢复回答, 记用户回答 } = deps
+  // 节点的提问都等用户答（co-create／solo 11-22 撤了）；权限审批由系统放行一次（`自动批准`）。
+  const { 自动批准, 我是谁, 写问答, 持久问题, pending, 答复口, send, 送恢复回答, 记用户回答 } = deps
   const 问话的错 = (message, code) => Object.assign(new Error(message), { name: 'UserQuestionError', code })
     ctx.on(event, async function (request, next) {
-      if (kind === 'question') {
-        const answer = await 自动回答(ctx, request)
-        if (answer) return answer
-      }
-      if (kind === 'approval') {
-        const outcome = await 自动批准?.(ctx, request)
-        if (outcome) return outcome
-      }
-      const rpcId = `studio-ask-${randomUUID()}`
       const session = String(request.agent?.session?.id || request.agent?.id || '')
+      const 项目根 = () => request.agent?.session?.header?.cwd || ctx.sessions.get(session)?.header?.cwd
+      const 先答 = async () => kind === 'approval' ? 自动批准?.(ctx, request) : null
+      const 当场 = await 先答()
+      if (当场) return 当场
+      const rpcId = `studio-ask-${randomUUID()}`
       const frame = kind === 'approval'
         ? { type: 'blueprint.ask', kind, rpcId, session, approvalId: rpcId, toolName: request.toolName,
             ...(request.callId ? { callId: String(request.callId) } : {}),
             ...(request.reason ? { reason: request.reason } : {}) }
+        // 问题照原样送到界面，选项能点也能打字（11-10 他放开 11-09 的一律问答）。
         : { type: 'blueprint.ask', kind, rpcId, session, questions: request.questions || [] }
 
       let record = null
       if (kind === 'question') {
-        const cwd = request.agent?.session?.header?.cwd || ctx.sessions.get(session)?.header?.cwd
+        const cwd = 项目根()
         if (cwd && await 我是谁(ctx, session)) {
           record = { root: String(cwd), frame }
           写问答(record.root, record)
@@ -67,7 +63,6 @@ export function 接问答链(ctx, event, kind, deps) {
           if (kind !== 'question' || !record || !记用户回答) return
           if (record.answer && JSON.stringify(record.answer) !== JSON.stringify(value)) throw new Error('回答已保存，请重试原回答')
           record.answer = value
-          if (是自动回答(value)) record.automatic = true
           写问答(record.root, record)
           await 记用户回答(record, value)
         }
@@ -118,9 +113,9 @@ export function 接问答链(ctx, event, kind, deps) {
           原信号.addEventListener('abort', 断了, { once: true })
         }
 
-        // 先登记再核对一次：solo 开关可能在第一次读取之后打开，不能漏掉恰好新挂起的审核。
+        // 先登记再核对一次：solo 可能在第一次读取之后打开，不能漏掉恰好新挂起的提问和权限审批。
         Promise.resolve().then(async () => {
-          const answer = kind === 'question' ? await 自动回答(ctx, request) : await 自动批准?.(ctx, request)
+          const answer = await 先答()
           return answer || next()
         }).then(async (v) => {
           /* 链尾的兜底不是答复:approval 兜底回 'unavailable';user-questions 兜底抛 NO_PROVIDER(落进下面那个空分支)。 */
@@ -134,43 +129,6 @@ export function 接问答链(ctx, event, kind, deps) {
     }, { prepend: true })
   }
 
-/**
- * 协作设置改了以后（协 7）处理本项目已挂起的问题和审核；用户已保存的回答保留。
- * 方案审核看表：那个节点不再勾「计划给我审」就替它通过；别的问题和权限，这一阶段改成自己判断（不等人）才替。
- */
-export async function 通过项目待审核(root, { rootOf, pending, 持久问题, 答复口, 写问答, 送恢复回答 }) {
-  let approved = 0
-  const warnings = []
-  const frames = new Map([...pending, ...[...持久问题].map(([id, record]) => [id, record.frame])])
-  for (const [rpcId, frame] of frames) {
-    try {
-      const record = 持久问题.get(rpcId)
-      let owner = record?.root
-      if (!owner) { try { owner = await rootOf(frame.session) } catch { continue } }
-      if (owner !== root) continue
-      if (record?.answer) {
-        if (record.automatic && !答复口?.has(rpcId)) { await 送恢复回答(record); approved++ }
-        continue
-      }
-      const 审 = await 读人工审核(root), 名册 = await 读名册(root), row = 名册?.rows.find(r => r.session === frame.session)
-      if (frame.kind === 'approval' ? 审.enabled : !frame.questions?.length || !frame.questions.every(q => 自动选择(名册, row, q, 审.enabled))) continue
-      // 读取设置时用户也可能刚答完；只处理此刻仍挂着、尚无回答的原问题。
-      if (record && (持久问题.get(rpcId) !== record || record.answer)) continue
-      const answer = frame.kind === 'approval' ? 'allowed-once' : 审.enabled ? 自动审核回答(frame.questions) : 自动问答回答(frame.questions)
-      if (!answer) continue
-      if (record) record.automatic = true
-      const port = 答复口.get(rpcId)
-      if (port) await port.答(answer)
-      else if (record) {
-        record.answer = answer
-        写问答(root, record)
-        await 送恢复回答(record)
-      } else continue
-      approved++
-    } catch (error) { warnings.push(error.message || String(error)) }
-  }
-  return { approved, warnings }
-}
 
 /** 回答原调用已终止的问题：以用户消息递交，固定 requestId 由 dsh 去重。 */
 export async function 答复接手会话(record) {

@@ -63,7 +63,7 @@ window.MaterialBrowser = function ({host, session, view = 'used', scope = 'branc
       const stamp = JSON.stringify([path, data.offset, data.total, data.items, 当前语言()]);
       if(painted === stamp) return;
       clear(); painted = stamp;
-      for(const item of data.items) grid.append(renderCard(item, false, item.directory ? () => browse(item.path) : undefined));
+      for(const item of data.items) grid.append(renderCard(item, false, item.directory && item.kind !== 'playable' ? () => browse(item.path) : undefined));
       if(data.offset) paging.append(button(译('上一页'), () => {offset = Math.max(0, offset - limit); load();}));
       if(data.more) paging.append(button(译('下一页'), () => {offset += limit; load();}));
     } catch(error) {

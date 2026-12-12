@@ -1,0 +1,240 @@
+// 图纸（自由蓝图 11-22）：最上面一排是各个第一个节点，并排；每个节点后面接的排在它下面一排，照序从左往右；父卡对着下面那一排居中。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { 台树, 排台树, 台树规格, 柔和台树规格, 层次, 连下面, 类型字, 方案节点号, 节点叫法, 收起树, 后面几个Of } from './台树.js';
+
+const 尺 = { 宽: () => 200, 高: () => 86 };
+const 节 = (编号, 上一层 = null, 序 = 0, extra = {}) => ({ 编号, 类型: '普通', 名字: '名' + 编号, 描述: '做' + 编号, 上一层, 序, 下一层们: [], 状态: '没开始', 会话: null, ...extra });
+const 后台树 = 们 => ({ 根们: 们.filter(n => !n.上一层).map(n => n.编号), 节点们: Object.fromEntries(们.map(n => [n.编号, n])) });
+/** 游戏（N1）后面接美术 N2、建模 N3（序反着给）；美术后面接 boss N4；另有一个根 N5。 */
+const 例 = () => 台树(后台树([节('N1'), 节('N3', 'N1', 1, { 类型: '专家', 大师: '建模大师' }), 节('N2', 'N1', 0, { 类型: 'codex' }), 节('N4', 'N2'), 节('N5', null, 1)]));
+
+test('后台的 { 根们, 节点们 } 折成显示树：一种卡、一条带（描述、状态），渲染器不自己画线', () => {
+  const t = 例();
+  assert.deepEqual(t.根们, ['N1', 'N5']);
+  assert.deepEqual(t.roots, ['N1', 'N2', 'N4', 'N3', 'N5'], '渲染器认的 roots 是全部卡，照树的先后');
+  const n3 = t.nodes.find(n => n.node_id === 'N3');
+  assert.deepEqual([n3.种类, n3.类型, n3.大师, n3.上一层, n3.带们[0].一行, n3.带们[0].状态], ['node', '专家', '建模大师', 'N1', '做N3', 'idle']);
+  assert.ok(t.nodes.every(n => !n.children.length && n.parent === null));
+  assert.equal(类型字['claude-code'], 'Claude Code');
+  assert.equal(类型字.普通, 'agent');
+  assert.equal(台树(后台树([节('N1', null, 0, { 类型: 'plan' })])).nodes[0].类型, '普通', 'plan 不再是一种类型（11-22 晚）');
+});
+
+test('状态只照后台给的五个字（段二 2.7）折成状态带；认不出的按没开始；认不出的类型按普通；上一层不在图上的当根', () => {
+  const 五 = ['没开始', '在做', '等你', '停了', '交了'];
+  const 折 = 台树(后台树(五.map((状态, i) => 节('N' + (i + 1), null, i, { 状态 }))));
+  assert.deepEqual(折.nodes.map(n => n.带们[0].状态), ['idle', 'run', 'ask', 'stop', 'done']);
+  assert.deepEqual(折.nodes.map(n => n.节点状态), 五, '渲染器照它写第二行右边的状态字');
+  const raw = { ...后台树([节('N1', null, 0, { 会话: 's1', 状态: '在做' }), 节('N2', 'N9', 0, { 类型: '乱写', 状态: '等节点' }), 节('N3', null, 1, { 状态: '乱写' })]),
+    总管: { 编号: 'N1', 会话: 's1', 状态: '在做' } };
+  const t = 台树(raw);
+  assert.equal(t.nodes[0].带们[0].状态, 'run');
+  assert.equal(t.nodes[1].状态, '等节点', '段五加回：它放的一件交给了第一个节点、还没回');
+  assert.equal(t.nodes[1].带们[0].状态, 'wait');
+  assert.equal(t.nodes[1].等谁, 'N1', '等的是 树.总管（最上面一排第一个节点），卡上写「等 N1」');
+  assert.equal(t.nodes[2].状态, '没开始', '认不出的按没开始');
+  assert.equal(t.总管.编号, 'N1', '树.总管 照原样带着，收件箱贴在它下面');
+  assert.equal(t.nodes[1].类型, '普通');
+  assert.deepEqual(t.根们, ['N1', 'N2', 'N3']);
+  assert.deepEqual(台树(t).nodes.map(n => n.node_id), ['N1', 'N2', 'N3'], '折过的再折一次不变');
+  assert.equal(台树(t).nodes[1].等谁, 'N1');
+});
+
+test('层次：每个节点后面的照序排，根们照序排；连下面带上整棵子树', () => {
+  const { 根们, 下 } = 层次(例().nodes);
+  assert.deepEqual(根们.map(n => n.node_id), ['N1', 'N5']);
+  assert.deepEqual(下.get('N1').map(n => n.node_id), ['N2', 'N3']);
+  assert.deepEqual(连下面(例().nodes, 'N2'), ['N2', 'N4']);
+  assert.deepEqual(连下面(例().nodes, 'N1'), ['N1', 'N2', 'N4', 'N3']);
+});
+
+test('排图：根们在最上面一排并排；后面的在下一排、照序从左往右；父对着下一排居中；同一深度的卡在同一排', () => {
+  const { 顶, 左, 列缝, 层距, 根缝, 加号缝, 加号边 } = 台树规格, 留 = 加号缝 + 加号边;
+  const 果 = 排台树(例().nodes, 尺);
+  const { pos } = 果;
+  assert.equal(pos.N1.y, 顶);
+  assert.equal(pos.N5.y, 顶, '几个根在同一排');
+  assert.equal(pos.N2.y, 顶 + 86 + 层距);
+  assert.equal(pos.N4.y, 顶 + 2 * (86 + 层距));
+  assert.ok(pos.N2.x < pos.N3.x, '序 0 的在左');
+  assert.equal(pos.N3.x - (pos.N2.x + 200), 列缝, 'N3 只和 N2 让开一个列缝：N2 后面那一排的加号在下一排，碍不着 N3（11-26 贴紧排）');
+  assert.equal(pos.N1.x + 100, Math.round((pos.N2.x + pos.N3.x + 200) / 2), '父对着下面那一排居中');
+  assert.equal(pos.N2.x, 左);
+  assert.equal(pos.N5.x, 左 + (200 * 2 + 列缝 + 留) + 根缝, '第二棵树在第一棵整棵（连那一排末尾加号的位置）的右边');
+  assert.equal(pos.N4.x, pos.N2.x, '只有一个后面的：上下对齐');
+});
+
+test('线：每个父到它后面的一根竖着的直角线，在两排正中拐弯', () => {
+  const 果 = 排台树(例().nodes, 尺);
+  assert.deepEqual(果.线们.map(l => [l.从, l.到, l.竖]).sort(), [['N1', 'N2', true], ['N1', 'N3', true], ['N2', 'N4', true]]);
+  assert.ok(果.线们.every(l => l.折距 === 台树规格.层距 / 2));
+  assert.deepEqual(果.框们, [], '没有区框（渲染器靠有框们认出这是宿主排的）');
+});
+
+test('根那一排最右边旁边一个加号；空图没有（画布在中间画）', () => {
+  const 果 = 排台树(例().nodes, 尺);
+  assert.equal(果.根加号.x, 果.pos.N5.x + 200 + 台树规格.加号缝);
+  assert.equal(果.根加号.y, 台树规格.顶 + (86 - 18) / 2);
+  const 空 = 排台树([], 尺);
+  assert.equal(空.根加号, null);
+  assert.deepEqual(空.pos, {});
+  assert.deepEqual(空.组们, []);
+});
+
+test('组们（拖放用）：根们一组，每个有后面的节点一组，带着那一排的上下沿和左右范围', () => {
+  const 果 = 排台树(例().nodes, 尺);
+  const 组 = Object.fromEntries(果.组们.map(g => [String(g.上一层), g]));
+  assert.deepEqual(组.null.们, ['N1', 'N5']);
+  assert.deepEqual(组.N1.们, ['N2', 'N3']);
+  assert.deepEqual([组.N1.x0, 组.N1.x1, 组.N1.y, 组.N1.h], [果.pos.N2.x, 果.pos.N3.x + 200, 果.pos.N2.y, 86]);
+  assert.equal(组.N3, undefined, '没有后面的不成组');
+});
+
+test('柔和工作台只放宽缝，连线关系不变', () => {
+  const 普通 = 排台树(例().nodes, 尺), 柔和 = 排台树(例().nodes, 尺, 柔和台树规格);
+  assert.deepEqual(柔和.线们.map(l => [l.从, l.到]), 普通.线们.map(l => [l.从, l.到]));
+  assert.ok(柔和.pos.N3.x - 柔和.pos.N2.x > 普通.pos.N3.x - 普通.pos.N2.x);
+});
+
+test('待定的分工方案（段二）：方案里的节点按接在的位置画成灰的，排在同一层真节点后面；再折一次不重复', () => {
+  const raw = { ...后台树([节('N1'), 节('N2', 'N1')]), 方案们: [{ 号: 'F1', 提的: 'N1', 节点们: [
+    { 键: 'a', 名字: '美术', 类型: 'codex', 描述: '重做模型' }, { 键: 'b', 名字: 'boss', 类型: '普通', 接在: 'a' }, { 键: 'c', 名字: '炮塔', 类型: '专家', 大师: '建模', 接在: 'N2' }] }] };
+  const t = 台树(raw);
+  const 灰 = t.nodes.filter(n => n.灰);
+  assert.deepEqual(灰.map(n => [n.node_id, n.上一层, n.方案, n.键]), [
+    [方案节点号('F1', 'a'), 'N1', 'F1', 'a'], [方案节点号('F1', 'b'), 方案节点号('F1', 'a'), 'F1', 'b'], [方案节点号('F1', 'c'), 'N2', 'F1', 'c']]);
+  assert.equal(灰[0].带们[0].一行, '重做模型');
+  assert.equal(台树(t).nodes.length, t.nodes.length, '折过的再折一次不重复');
+  const 果 = 排台树(t.nodes, 尺);
+  assert.ok(果.pos[方案节点号('F1', 'a')].x > 果.pos.N2.x, '灰的排在同一层真节点后面');
+  assert.equal(果.pos[方案节点号('F1', 'b')].y, 果.pos[方案节点号('F1', 'c')].y, '同一深度同一排');
+});
+
+test('方案里改已有节点（11-25）：带「改」的项不画新灰卡，被改的那张写改完的样子、标待改；方案没了再折一次恢复原样', () => {
+  const raw = { ...后台树([节('N1'), 节('N2', 'N1')]), 方案们: [{ 号: 'F2', 提的: 'N1', 节点们: [
+    { 键: 'g', 改: 'N2', 名字: '说书人', 类型: '专家', 大师: 'spark', 描述: '讲世界观' }, { 键: 'h', 名字: '关卡', 类型: '普通', 接在: 'g' }] }] };
+  const t = 台树(raw);
+  assert.deepEqual(t.nodes.filter(n => n.灰).map(n => [n.键, n.上一层]), [['h', 'N2']], '只画新建的那张；接在改的那项＝接在被改的节点后面');
+  const 改 = t.nodes.find(n => n.node_id === 'N2');
+  assert.deepEqual([改.待改, 改.名字, 改.类型, 改.大师, 改.带们[0].一行, 节点叫法(改)], ['F2', '说书人', '专家', 'spark', '讲世界观', 'spark']);
+  assert.equal(台树(t).nodes.length, t.nodes.length, '再折一次不重复');
+  assert.equal(台树(t).nodes.find(n => n.node_id === 'N2').名字, '说书人', '方案还在：再折一次还是待改');
+  const 回 = 台树({ ...t, 方案们: [] }).nodes.find(n => n.node_id === 'N2');
+  assert.deepEqual([回.待改, 回.名字, 回.类型, 回.大师], [undefined, 节('N2', 'N1').名字 || '', '普通', ''], '方案取消：恢复原样');
+});
+
+test('横排（工具条上切）：根们在最左边一列竖着排，每棵树从左往右；父对着右边那一列居中；线右边出左边进', () => {
+  const 规格 = { ...台树规格, 方向: '横' };
+  const 果 = 排台树(例().nodes, 尺, 规格);
+  const { pos } = 果;
+  assert.equal(果.方向, '横');
+  assert.equal(pos.N1.x, pos.N5.x, '几个根在同一列');
+  assert.ok(pos.N5.y > pos.N1.y, '第二棵树在第一棵下面');
+  assert.equal(pos.N2.x, pos.N1.x + 200 + 72, '后面的在右边一列');
+  assert.ok(pos.N2.y < pos.N3.y, '序 0 的在上');
+  assert.equal(pos.N1.y + 43, Math.round((pos.N2.y + pos.N3.y + 86) / 2), '父对着右边那一列居中');
+  assert.ok(果.线们.every(l => !l.竖 && l.折距 === 36));
+  assert.equal(果.根加号.x, pos.N5.x + Math.round((200 - 18) / 2), '根那一列最下面一个的下方');
+  const 组 = Object.fromEntries(果.组们.map(g => [String(g.上一层), g]));
+  assert.deepEqual([组.N1.交起, 组.N1.深起], [pos.N2.y, pos.N2.x]);
+});
+
+test('卡顶叫法：agent、plan、自定义节点只写它那一类的名字（11-30）、Codex、Claude Code', () => {
+  assert.deepEqual([{ 类型: '普通' }, { 类型: '专家', 大师: 'plan' }, { 类型: '专家', 大师: '建模大师' }, { 类型: 'codex' }, { 类型: 'claude-code' }].map(n => 节点叫法(n)),
+    ['agent', 'plan', '建模大师', 'Codex', 'Claude Code']);
+});
+
+test('卡下面贴东西（总管的收件箱）：竖排同一层顶对齐，下一层让开', () => {
+  const t = 台树(后台树([节('N1'), 节('N2', null, 1), 节('N3', 'N2')]));
+  const 尺 = { 宽: () => 200, 高: n => n.node_id === 'N2' ? 88 + 120 : 88, 本高: () => 88 };
+  const 果 = 排台树(t.nodes, 尺, 台树规格);
+  assert.equal(果.pos.N1.y, 果.pos.N2.y, '同一层顶对得上');
+  assert.ok(果.pos.N3.y >= 果.pos.N2.y + 88 + 120, '下一层在收件箱下面');
+  // 11-27：线从卡下边出，分叉横线落在收件箱下面、两排正中，不从收件箱里横穿。
+  const 线 = 果.线们.find(l => l.到 === 'N3'), 横 = 果.pos.N2.y + 88 + 线.折距;
+  assert.ok(横 > 果.pos.N2.y + 88 + 120, '分叉在收件箱下面');
+  assert.equal(横, Math.round((果.pos.N2.y + 88 + 120 + 果.pos.N3.y) / 2), '在两排正中');
+});
+
+test('横排：第一个节点卡下面贴着收件箱，卡还是按本身的高对着后面那一张居中（线不拐），下一棵树在收件箱下面', () => {
+  const t = 台树(后台树([节('N1'), 节('N2', 'N1'), 节('N3', null, 1)]));
+  const 尺 = { 宽: () => 200, 高: n => n.node_id === 'N1' ? 88 + 120 : 88, 本高: () => 88 };
+  const 果 = 排台树(t.nodes, 尺, { ...台树规格, 方向: '横' });
+  assert.equal(果.pos.N1.y, 果.pos.N2.y, '只有一个后面的：上下对齐、线是直的');
+  assert.ok(果.pos.N3.y >= 果.pos.N1.y + 88 + 120, '下一棵树让开收件箱');
+});
+
+test('父卡对着后面那张卡对齐，后面那张自己还接着节点（带加号）也一样；横排竖排都是', () => {
+  const t = 台树(后台树([节('N1'), 节('N2', 'N1'), 节('N3', 'N2'), 节('N4', 'N2', 1)]));
+  const 尺 = { 宽: () => 200, 高: n => n.node_id === 'N1' ? 88 + 120 : 88, 本高: () => 88 };
+  const 横 = 排台树(t.nodes, 尺, { ...台树规格, 方向: '横' });
+  assert.equal(横.pos.N1.y, 横.pos.N2.y, '横排：N1 和 N2 上下对齐');
+  const 竖 = 排台树(t.nodes, { 宽: () => 200, 高: () => 88 }, 台树规格);
+  assert.equal(竖.pos.N1.x, 竖.pos.N2.x, '竖排：N1 和 N2 左右对齐');
+});
+
+test('每个有后面节点的卡，它后面那一排最后一个旁边一个加号（加同一层的），对着那一排居中', () => {
+  const 果 = 排台树(例().nodes, 尺), { 加号缝, 加号边 } = 台树规格;
+  const 按 = Object.fromEntries(果.组加号们.map(加 => [加.上一层, 加]));
+  assert.deepEqual(Object.keys(按).sort(), ['N1', 'N2']);
+  assert.equal(按.N1.x, 果.pos.N3.x + 200 + 加号缝);
+  assert.equal(按.N1.y, 果.pos.N3.y + Math.round((86 - 加号边) / 2));
+  assert.equal(按.N2.x, 果.pos.N4.x + 200 + 加号缝);
+  assert.ok(按.N2.y > 果.pos.N3.y + 86, 'N2 那一排的加号在 N3 下面一排，碰不到它');
+});
+
+test('贴紧排（11-26）：兄弟只和前面那些在同一层真正占着的地方让开，不被后面几列铺开的树撑远；该让的照样让开', () => {
+  // 横排：N1 后面接 N2（没有后面的）、N3；N3 → N5 → 四个（N6…N9，N7 后面再接两个）。
+  const 们 = [节('N1'), 节('N2', 'N1', 0), 节('N3', 'N1', 1), 节('N5', 'N3'),
+    节('N6', 'N5', 0), 节('N7', 'N5', 1), 节('N8', 'N5', 2), 节('N9', 'N5', 3), 节('N10', 'N7', 0), 节('N11', 'N7', 1)];
+  const 规格 = { ...台树规格, 方向: '横' }, 缝 = 规格.行缝 ?? 16, { 加号缝, 加号边 } = 规格;
+  const { pos, 组加号们 } = 排台树(台树(后台树(们)).nodes, 尺, 规格);
+  assert.equal(pos.N3.y - (pos.N2.y + 86), 缝, 'N2 贴着 N3 上面，不让到 N6 上面去');
+  assert.ok(pos.N6.y < pos.N2.y, 'N3 后面的树在后面几列往上铺，越过 N2 的高度也没关系（不在同一列）');
+  assert.equal(pos.N8.y - (pos.N7.y + 86), 缝, 'N8 贴着 N7 下面，不让到 N11 下面去');
+  assert.ok(pos.N11.y + 86 > pos.N8.y, 'N7 后面那两个往下铺到 N8 那一高度，N8 也不用让');
+  const 撞 = (a, b) => pos[a].x === pos[b].x && pos[a].y < pos[b].y + 86 && pos[b].y < pos[a].y + 86;
+  const 号们 = 们.map(n => n.编号);
+  for (const a of 号们) for (const b of 号们) if (a < b) assert.ok(!撞(a, b), `${a} 和 ${b} 不重叠`);
+  for (const 加 of 组加号们) for (const b of 号们)
+    assert.ok(!(加.x >= pos[b].x && 加.x < pos[b].x + 200 && 加.y < pos[b].y + 86 && pos[b].y < 加.y + 加号边), `${加.上一层} 那一排的加号不压在 ${b} 上`);
+  const 加7 = 组加号们.find(加 => 加.上一层 === 'N7');
+  assert.ok(加7.y >= pos.N11.y + 86 + 加号缝 - 1, 'N7 那一排末尾的加号照样留着地方');
+});
+
+test('方案里删的一项（11-26）：不画新灰卡；那张真卡连后面整片画成待删、最上面那张记待删根；方案没了再折一次就是原样', () => {
+  const 树 = { 根们: ['N1'], 节点们: {
+    N1: { 编号: 'N1', 类型: '普通', 名字: '总', 上一层: null, 序: 0, 状态: '交了' },
+    N2: { 编号: 'N2', 类型: '普通', 名字: '美术', 描述: '画图', 上一层: 'N1', 序: 0, 状态: '没开始' },
+    N3: { 编号: 'N3', 类型: '普通', 名字: '贴图', 上一层: 'N2', 序: 0, 状态: '没开始' },
+    N4: { 编号: 'N4', 类型: '普通', 名字: '关卡', 上一层: 'N1', 序: 1, 状态: '没开始' } },
+    方案们: [{ 号: 7, 提的: 'N1', 节点们: [{ 键: '删:N2', 删: 'N2', 名字: '美术' }, { 键: '新1', 名字: '音效', 类型: '普通', 描述: '配音' }] }] };
+  const 折 = 台树(树), 卡 = id => 折.nodes.find(n => n.node_id === id);
+  assert.deepEqual(折.nodes.filter(n => n.灰).map(n => n.名字), ['音效'], '删的项不画新卡');
+  assert.deepEqual(['N1', 'N2', 'N3', 'N4'].map(id => 卡(id).待删 ?? null), [null, '7', '7', null], 'N2 和接在它后面的 N3 待删');
+  assert.equal(卡('N2').待删根, true); assert.equal(卡('N3').待删根, undefined);
+  assert.equal(卡('N2').名字, '美术', '只加标记不改字');
+  const 再折 = 台树({ ...折, 方案们: [] }), 回 = id => 再折.nodes.find(n => n.node_id === id);
+  assert.deepEqual(['N2', 'N3'].map(id => [回(id).待删, 回(id).待删根]), [[undefined, undefined], [undefined, undefined]], '方案取消后恢复');
+  assert.equal(再折.nodes.some(n => n.灰), false);
+});
+
+test('方案里新建的灰卡写后台发好的编号（11-26「标号与节点高度固定」）；旧方案没号就空着', () => {
+  const 树 = { 根们: ['N1'], 节点们: { N1: { 编号: 'N1', 类型: '普通', 名字: '总', 上一层: null, 序: 0, 状态: '交了' } },
+    方案们: [{ 号: 3, 提的: 'N1', 节点们: [{ 键: '地图', 编号: 'N15', 名字: '地图', 类型: '普通' }, { 键: '怪', 名字: '怪', 类型: '普通', 接在: '地图' }] }] };
+  const 灰 = 台树(树).nodes.filter(n => n.灰);
+  assert.deepEqual(灰.map(n => [n.键, n.号]), [['地图', 'N15'], ['怪', '']]);
+  assert.equal(台树(台树(树)).nodes.find(n => n.键 === '地图').号, 'N15', '再折一次照旧');
+});
+
+test('收起（11-28）：收起的卡后面整棵不画（连后面的后面），卡自己留着；后面几个照整棵数', () => {
+  const t = 例();
+  assert.deepEqual([...后面几个Of(t.nodes)], [['N2', 1], ['N1', 3]]);
+  const 收 = 收起树(t, new Set(['N1']));
+  assert.deepEqual(收.nodes.map(n => n.node_id), ['N1', 'N5']);
+  assert.deepEqual(收.roots, ['N1', 'N5']);
+  assert.deepEqual(收起树(t, new Set(['N2'])).nodes.map(n => n.node_id).sort(), ['N1', 'N2', 'N3', 'N5']);
+  assert.equal(收起树(t, new Set()), t, '没收起就是原来那份');
+  assert.equal(收起树(t, new Set(['N4'])), t, '收起没有后面的卡不变');
+});

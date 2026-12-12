@@ -735,18 +735,18 @@ try {
   assert.equal(saved.ok, true, JSON.stringify(saved))
   let streamError
   // ── 一、独立应用核对：工单阶段 2 那条链 ──────────────────────────────────────
-  const created = await runtime.api('/api/project', { 名字: projectNames.toolchain, 描述: projectRequests.toolchain, 模型: { provider: 'smoke', model: testModel }, 技能: ['impeccable'], 坐标行: 坐标行Of('toolchain') })
+  const created = await runtime.api('/api/project', { 名字: projectNames.toolchain, 描述: projectRequests.toolchain, 模型: { provider: 'smoke', model: testModel }, 坐标行: 坐标行Of('toolchain') })
   assert.equal(created.ok, true, JSON.stringify(created))
   const projectRoot = join(data, '项目', projectNames.toolchain)
   const rosterPath = join(projectRoot, '系统文档/任务.db')
   const initialRoster = readRoster(rosterPath)
   streamTask = answerTestQuestions(runtime, initialRoster.rows[0].session).catch(error => { if (!streamController.signal.aborted) streamError = error })
-  const skillOptions = await runtime.api(`/api/skills?session=${initialRoster.rows[0].session}`)
+  const skillOptions = await runtime.api('/api/skills')
   assert.equal(skillOptions.ok, true)
   assert.deepEqual(节点本体技能名, [], '阶段页由选择机插入，技能目录里没有节点本体页')
   for (const page of ['orient', 'what', 'execute']) assert.ok(!skillOptions.行们.some(skill => skill.名 === page), `${page} 不再是 skill`)
   assert.ok(!skillOptions.行们.some(skill => skill.名 === 'how'), '取材评估入口已退役')
-  assert.equal((await runtime.api('/api/skills', { session: initialRoster.rows[0].session, 名: 'how', 开: true })).ok, false, '不能通过项目开关重新开启 how')
+  assert.equal((await runtime.api('/api/skills', { 名: 'how', 开: true })).ok, false, '不能通过开关重新开启 how')
   // 限流冷却约 10 秒，加上三个阶段和三次选择机，给足时间。
   await waitFor(async () => {
     if (streamError) throw streamError
@@ -845,7 +845,7 @@ try {
   const rootSession = roster.rows[0].session
 
   // ── 二、策略与纸条：spark 交方案、开座位、交给座位、纸条与回条、交齐叫醒、交回并进母节点 ───────────
-  const strategic = await runtime.api('/api/project', { 名字: strategyProjectName, 描述: projectRequests.strategy, 模型: { provider: 'smoke', model: testModel }, 技能: ['impeccable'], 坐标行: 坐标行Of('strategy') })
+  const strategic = await runtime.api('/api/project', { 名字: strategyProjectName, 描述: projectRequests.strategy, 模型: { provider: 'smoke', model: testModel }, 坐标行: 坐标行Of('strategy') })
   assert.equal(strategic.ok, true, JSON.stringify(strategic))
   const strategicRoot = join(data, '项目', strategyProjectName)
   await waitFor(async () => {
@@ -941,7 +941,7 @@ try {
 
   // ── 三、留给后面的圈：plan 写 later，execute 交回 ──────────────────────────────
   const phased = await runtime.api('/api/project', { 名字: continuationProjectName, 描述: continuationRequest,
-    模型: { provider: 'smoke', model: testModel }, 技能: ['impeccable'], 坐标行: 坐标行Of('continuation') })
+    模型: { provider: 'smoke', model: testModel }, 坐标行: 坐标行Of('continuation') })
   assert.equal(phased.ok, true, JSON.stringify(phased))
   const phasedRoot = join(data, '项目', continuationProjectName)
   await waitFor(async () => {
@@ -1069,7 +1069,7 @@ try {
   // ── 五、重启：未回答的方案审核跨重启保留，默认内容退役，历史与材料冷恢复 ───────────────
   // 提问卡拆了（协议 2.18），挂得住的问题只剩程序经 userQuestions 送审的方案：co-create 项目以 spark 开工，next 交方案就送审。
   holdQuestions = true
-  const paused = await runtime.api('/api/project', { 名字: projectNames.restart, 描述: projectRequests.restart, 模型: { provider: 'smoke', model: testModel }, 技能: ['impeccable'], 坐标行: 坐标行Of('restart') })
+  const paused = await runtime.api('/api/project', { 名字: projectNames.restart, 描述: projectRequests.restart, 模型: { provider: 'smoke', model: testModel }, 坐标行: 坐标行Of('restart') })
   assert.equal(paused.ok, true)
   await waitFor(() => !!heldQuestion)
   assert.ok(heldQuestion.questions.length === 1 && heldQuestion.questions[0].id.startsWith('blueprint-plan-review:0:') && heldQuestion.questions[0].intent?.kind === 'plan-review', '挂起的是 spark 方案的审核')

@@ -1,0 +1,348 @@
+/* Shell and drawing share navy chrome, cool white paper and blue-grey rules. */
+html[data-blueprint-engineering-skin] body {
+  --bp-engineering-panel:#eaf2f9;
+  --bp-engineering-edge:#a4bbd0;
+  --bp-engineering-register:#476a8c;
+  --bp-shadow-menu:0 3px 6px #142e4a12,0 14px 28px -12px #142e4a40;
+  --bp-shadow-window:0 1px 2px #142e4a16,0 14px 35px -14px #142e4a4d;
+  color-scheme:light;
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-top {
+  border-block-end-color:#54789c;
+  box-shadow:0 1px 0 #edf5fd73,0 3px 8px #18385821;
+}
+[data-blueprint-engineering-skin] .bp-brand [data-logo-guides] {
+  opacity:.23;
+}
+[data-blueprint-engineering-skin] .bp-top :is(.bp-brand,.bp-project-entry) {
+  border-inline-end:1px solid #ffffff24;
+}
+[data-blueprint-engineering-skin] .bp-top :is(.bp-project-entry,.bp-tools>button,.bp-help-entry,.bp-entry-settings button[aria-haspopup],.bp-project-metrics summary):is(:hover:not(:disabled),:focus-visible,[aria-expanded=true]) {
+  color:#fff;
+  background:#294766;
+}
+[data-blueprint-engineering-skin] .bp-top .bp-tools {
+  border-inline-start:1px solid #ffffff24;
+}
+[data-blueprint-engineering-skin] .bp-top .bp-blueprint-name {
+  padding:3px 9px 3px 10px;
+  border:1px solid #496989;
+  border-inline-start:3px solid #92bce0;
+  background:#2a455f;
+  color:#f0f6fc;
+  font-size:12px;
+}
+[data-blueprint-engineering-skin] .bp-top :is(.bp-project-metric>span,.bp-project-metric small) {
+  color:#b4c6d9;
+}
+[data-blueprint-engineering-skin] .bp-top .bp-project-metric b {
+  color:#fff;
+  font-variant-numeric:tabular-nums;
+}
+[data-blueprint-engineering-skin] .bp-top .bp-project-metrics[open] summary {
+  background:#294766;
+}
+[data-blueprint-engineering-skin] .bp-top :is(.bp-project-entry,.bp-tools>button,.bp-help-entry,.bp-entry-settings button[aria-haspopup],.bp-project-metrics summary):focus-visible {
+  outline:2px solid #b4d7f7;
+  outline-offset:-3px;
+}
+
+/* Tools use an instrument header and a quiet reading surface. */
+[data-blueprint-engineering-skin] .bp-frame .bp-left {
+  --bp-shadow-card:var(--bp-shadow-window);
+  --bp-shadow-card-lifted:0 2px 7px #152e4a22,0 18px 36px -10px #162f4b5c;
+}
+[data-blueprint-engineering-skin] .bp-frame :is(.bp-win,.bp-tool-panel,.bp-project-metrics-detail,.bp-auto-stop-panel) {
+  border-color:var(--bp-engineering-edge);
+}
+[data-blueprint-engineering-skin] .bp-frame :is(.bp-pane-head,.bp-win-head,.bp-tool-head) {
+  background:var(--bp-engineering-panel);
+  border-block-end-color:var(--bp-engineering-edge);
+}
+[data-blueprint-engineering-skin] .bp-frame :is(.bp-win-head,.bp-tool-head) {
+  box-shadow:inset 0 2px 0 var(--bp-engineering-register);
+}
+[data-blueprint-engineering-skin] .bp-frame :is(.bp-rail,.bp-logo-space) {
+  background:#eff5fa;
+  border-color:var(--bp-line);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-logo-toggle {
+  background:#243e5b;
+  color:#f7fbff;
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-rail button {
+  border-block-end:1px solid var(--bp-line);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-rail button[data-on] {
+  color:var(--skin-action);
+  background:#dce9f6;
+  box-shadow:inset 3px 0 var(--skin-action);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-left[data-side=r] .bp-rail button[data-on] {
+  box-shadow:inset -3px 0 var(--skin-action);
+}
+[data-blueprint-engineering-skin] .bp-frame :is(.bp-view-tool[data-on],.bp-win-tab[data-on],.bp-tool-page[data-active]) {
+  background:var(--bp-surface);
+  color:var(--skin-action);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-win-tab[data-on] {
+  box-shadow:inset 0 -2px 0 var(--skin-action);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-tool-page[data-active]::after {
+  background:var(--skin-action);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-node-plate:not([data-empty]) {
+  padding-inline-start:0;
+  border:1px solid var(--bp-engineering-edge);
+  background:var(--bp-surface);
+  color:var(--bp-ink);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-node-plate i {
+  align-self:stretch;
+  display:grid;
+  place-items:center;
+  padding:0 8px;
+  background:#243e5b;
+  color:#f7fbff;
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-node-plate em {
+  color:var(--bp-secondary);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-node-plate> :not(:first-child) {
+  border-color:var(--bp-line);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-node-plate i+* {
+  border-inline-start:0;
+  margin-inline-start:0;
+}
+
+/* Give exchanges readable margins and preserve the operational bands in the composer. */
+[data-blueprint-engineering-skin] .bp-chat-body [data-chat-flow] {
+  --dsh-chat-flow-gap:14px;
+}
+[data-blueprint-engineering-skin] .bp-chat-body div:has(>[data-chat-flow]):has(>[data-chat-turn-spacer]) {
+  padding-inline:clamp(15px,4%,26px);
+}
+[data-blueprint-engineering-skin] .bp-chat-body [data-chat-flow-kind=user] [class*="_bubble"] {
+  padding:10px 14px;
+  border:1px solid var(--bp-line);
+  border-inline-start:2px solid var(--bp-engineering-register);
+  border-radius:2px;
+  background:#edf4fb;
+}
+[data-blueprint-engineering-skin] .bp-chat-body [data-chat-flow-kind=assistant-step] [class*="_markdown"] {
+  font:14px/1.75 var(--bp-font-ui);
+}
+[data-blueprint-engineering-skin] .bp-chat-body [data-composer-seat] {
+  padding:10px 12px 12px;
+  border-block-start:1px solid var(--bp-line);
+  background:#f2f7fc;
+}
+[data-blueprint-engineering-skin] .bp-chat-body [data-composer-card] {
+  border-color:var(--bp-engineering-edge);
+  border-radius:3px;
+  background:var(--bp-surface);
+}
+[data-blueprint-engineering-skin] .bp-chat-body [data-composer-card]:focus-within {
+  border-color:var(--bp-focus);
+  box-shadow:0 0 0 2px #d6e6f6;
+}
+
+/* Project start is an aligned work surface with a separate recent-project register. */
+[data-blueprint-engineering-skin] .bp-start-home {
+  background-image:
+    linear-gradient(var(--skin-grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--skin-grid) 1px,transparent 1px),
+    linear-gradient(var(--skin-grid-minor) 1px,transparent 1px),
+    linear-gradient(90deg,var(--skin-grid-minor) 1px,transparent 1px);
+  background-size:96px 96px,96px 96px,24px 24px,24px 24px;
+}
+[data-blueprint-engineering-skin] .bp-start-home .bp-home-network {
+  opacity:.18;
+}
+[data-blueprint-engineering-skin] .bp-home-content {
+  max-width:1000px;
+  display:grid;
+  grid-template-columns:minmax(0,.92fr) minmax(0,1.12fr);
+  align-items:start;
+  column-gap:clamp(22px,4vw,58px);
+  row-gap:26px;
+  padding:clamp(20px,3.5vw,42px);
+  border:1px solid var(--bp-engineering-edge);
+  border-block-start:3px solid var(--bp-engineering-register);
+  background:var(--bp-surface);
+  box-shadow:0 0 0 5px #dce8f350,var(--bp-shadow-window);
+}
+[data-blueprint-engineering-skin] .bp-home-heading {
+  margin:0;
+  text-align:start;
+}
+[data-blueprint-engineering-skin] .bp-home-heading h1 {
+  color:var(--bp-ink);
+  font:650 clamp(25px,2.85vw,39px)/1.14 var(--bp-font-ui);
+  text-wrap:balance;
+  letter-spacing:-.04em;
+}
+[data-blueprint-engineering-skin] .bp-home-heading .bp-entry-kicker {
+  margin:0 0 14px;
+  color:#335b83;
+  letter-spacing:.11em;
+}
+[data-blueprint-engineering-skin] .bp-home-heading .bp-home-chinese {
+  margin-block-start:15px;
+  color:var(--bp-secondary);
+  font:400 14px/1.7 var(--bp-font-ui);
+  letter-spacing:0;
+}
+[data-blueprint-engineering-skin] :is(.bp-home-start,.bp-home-form) {
+  width:100%;
+  max-width:none;
+  margin:0;
+}
+[data-blueprint-engineering-skin] .bp-home-form #np-host .np-request-input {
+  border-color:var(--bp-engineering-edge);
+  box-shadow:0 2px 0 #dce9f4;
+}
+[data-blueprint-engineering-skin] .bp-home-form #np-host .np-request-input:focus-within {
+  border-color:var(--bp-focus);
+  outline-color:var(--bp-focus);
+}
+[data-blueprint-engineering-skin] .bp-home-form #np-host #np-go {
+  color:white;
+  background:var(--skin-action);
+  border-color:var(--skin-action);
+}
+[data-blueprint-engineering-skin] .bp-home-form #np-host #np-go:hover:not(:disabled) {
+  background:var(--skin-action-hover);
+}
+[data-blueprint-engineering-skin] .bp-start-home .bp-entry-recent {
+  grid-column:1 / -1;
+  max-width:none;
+  margin:0;
+  padding-top:14px;
+  border-block-start:1px solid var(--bp-line);
+}
+[data-blueprint-engineering-skin] .bp-start-home .bp-entry-project-list {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));
+  gap:1px;
+  padding:1px;
+  background:var(--bp-line);
+}
+[data-blueprint-engineering-skin] .bp-start-home .bp-entry-project+.bp-entry-project {
+  border:0;
+}
+[data-blueprint-engineering-skin] .bp-start-home .bp-entry-project {
+  min-height:58px;
+  border:0;
+  background:var(--bp-surface);
+}
+[data-blueprint-engineering-skin] .bp-start-home .bp-entry-project:hover {
+  background:#edf4fb;
+}
+[data-blueprint-engineering-skin] .bp-start-home .bp-entry-project-icon {
+  background:#eaf2fa;
+}
+[data-blueprint-engineering-skin] .bp-entry-project-meta {
+  font-family:var(--bp-font-mono);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-switcher {
+  border-color:var(--bp-engineering-edge);
+}
+[data-blueprint-engineering-skin] .bp-frame .bp-skin-option:has(:checked) {
+  box-shadow:inset 0 -2px 0 var(--bp-focus);
+}
+@media(max-width:760px) {
+  [data-blueprint-engineering-skin] .bp-home-content {
+    grid-template-columns:minmax(0,1fr);
+    row-gap:20px;
+    padding:20px;
+  }
+  [data-blueprint-engineering-skin] .bp-start-home .bp-entry-project-list {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+
+/* Preview uses the same status strip, dependency junction and node headings as the drawing. */
+.bp-skin-preview[data-engineering-blueprint] {
+  background-image:
+    linear-gradient(var(--skin-grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--skin-grid) 1px,transparent 1px),
+    linear-gradient(var(--skin-grid-minor) 1px,transparent 1px),
+    linear-gradient(90deg,var(--skin-grid-minor) 1px,transparent 1px);
+  background-size:24px 24px,24px 24px,6px 6px,6px 6px;
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-bar::after {
+  content:"";
+  position:absolute;
+  inset:6px auto auto 9%;
+  width:26%;
+  height:4px;
+  background:#d8e9f8;
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-panel {
+  inset:22px auto 8px 6%;
+  width:23%;
+  border:1px solid var(--skin-line);
+  background:var(--skin-surface);
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-panel::after {
+  top:7px;
+  left:14%;
+  width:68%;
+  height:2px;
+  box-shadow:0 6px var(--skin-line),0 12px var(--skin-line);
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-graph {
+  inset:22px 6% 8px 35%;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:repeat(2,13px);
+  align-content:center;
+  gap:7px 14px;
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-graph::before {
+  top:calc(50% - 10px);
+  left:calc(50% - 2px);
+  width:9px;
+  height:21px;
+  border:1px solid var(--skin-wire);
+  border-right:0;
+  background:none;
+  transform:none;
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-graph::after {
+  content:"";
+  position:absolute;
+  inset:1px 4px auto 0;
+  height:5px;
+  background:linear-gradient(90deg,#e0ecf8 0 25%,#14A177 25% 28%,#e0ecf8 28% 57%,#E9A100 57% 60%,#e0ecf8 60%);
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-graph i {
+  grid-column:2;
+  width:100%;
+  height:13px;
+  transform:none;
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-graph i::after {
+  content:"";
+  position:absolute;
+  inset:3px 3px auto;
+  height:2px;
+  background:var(--skin-ink);
+  box-shadow:0 4px var(--skin-line);
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-graph i:first-child {
+  grid-column:1;
+  grid-row:1 / span 2;
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-graph i:first-child::before {
+  content:"";
+  position:absolute;
+  inset:5px -9px auto auto;
+  width:8px;
+  height:1px;
+  background:var(--skin-wire);
+}
+.bp-skin-preview[data-engineering-blueprint] .bp-skin-preview-graph i:last-child {
+  border-left-color:#D64535;
+}

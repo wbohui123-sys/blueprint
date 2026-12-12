@@ -23,8 +23,6 @@
     "smoke:storage-permissions": "electron scripts/project-storage-permissions-smoke.cjs",
     "smoke:workbench": "npm run prepare:runtime && electron scripts/workbench-smoke.cjs",
     "smoke:render": "electron scripts/render-smoke.cjs",
-    "smoke:skills": "npm run prepare:runtime && node scripts/project-skills-smoke.mjs",
-    "smoke:presets": "electron scripts/project-presets-smoke.cjs",
     "smoke:brief": "npm run prepare:runtime && electron scripts/project-attachments-smoke.cjs",
     "smoke:nodes": "electron scripts/nodes-smoke.cjs",
     "smoke:ask": "electron scripts/ask-smoke.cjs",

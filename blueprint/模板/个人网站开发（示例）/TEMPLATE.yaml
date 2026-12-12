@@ -1,0 +1,50 @@
+name: 个人网站开发（示例）
+summary: ""
+nodes:
+  - key: N0
+    name: 个人网站开发
+    type: 专家
+    master: plan
+  - key: N9
+    name: 产品算法
+    type: 专家
+    master: plan
+    after: N0
+  - key: N1
+    name: 网站前端
+    type: 专家
+    master: spark
+    after: N0
+  - key: N5
+    name: UI 设计
+    type: codex
+    after: N1
+  - key: N6
+    name: 人机交互设计
+    type: 专家
+    master: spark
+    after: N1
+  - key: N2
+    name: 网站后端
+    type: 专家
+    master: spark
+    after: N0
+  - key: N3
+    name: 账户系统设计
+    type: 专家
+    master: spark
+    after: N2
+  - key: N4
+    name: 核心系统架构
+    type: codex
+    after: N2
+  - key: N8
+    name: 数据监控
+    type: 专家
+    master: spark
+    after: N4
+  - key: N7
+    name: 付费系统
+    type: 专家
+    master: spark
+    after: N2

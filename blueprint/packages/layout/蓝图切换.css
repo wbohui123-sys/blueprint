@@ -1,0 +1,85 @@
+/* 顶栏上的文字钮（切到 dsh、连接模型、蓝图名）共用一个底样（11-22 从撤掉的项目窗样式搬来）。 */
+.bp-frame .bp-project-entry{flex:none;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:6px;margin:0;min-width:0;height:40px;padding:0 12px;border:0;border-radius:0;background:transparent;color:#F5F7FA;font:600 14px var(--bp-font-ui);cursor:pointer;-webkit-app-region:no-drag}
+.bp-frame .bp-project-entry:hover,.bp-frame .bp-project-entry[aria-expanded=true]{background:#252B33}
+.bp-project-entry svg{width:19px;height:19px;display:block}.bp-project-entry small{font:11px var(--bp-font-mono);padding-left:7px;color:#C0C7D0}
+
+/* 顶栏的蓝图名：一枚细边框的钮，点开时反白；名字长了截断。 */
+.bp-switcher-wrap{position:relative;flex:0 1 auto;min-width:0;display:flex;align-items:center;margin:0 8px;-webkit-app-region:no-drag}
+.bp-frame .bp-blueprint-name{flex:0 1 auto;min-width:0;max-width:360px;height:28px;gap:8px;padding:0 10px;border:1px solid #3A4048;font:500 13px/26px var(--bp-font-ui)}
+.bp-frame .bp-blueprint-name[aria-expanded=true]{background:var(--bp-surface);color:var(--bp-ink);border-color:var(--bp-surface)}
+.bp-frame .bp-blueprint-name:disabled{cursor:default}
+.bp-blueprint-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-frame .bp-blueprint-name small{flex:none;padding:0;color:#8B939D;font:11px var(--bp-font-ui)}
+.bp-blueprint-caret{flex:none;width:5px;height:5px;margin:0 1px 3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
+.bp-blueprint-name[aria-expanded=true] .bp-blueprint-caret{margin:3px 1px 0;transform:rotate(-135deg)}
+
+/* 点开的单子：白底、墨色 1px 边、直角行；搜、行、底下两枚一样宽的钮。 */
+.bp-switcher{box-sizing:border-box;position:absolute;top:calc(100% + 9px);left:0;z-index:2;width:min(420px,calc(100vw - 32px));max-height:min(560px,calc(100vh - 72px));display:flex;flex-direction:column;background:var(--bp-surface);color:var(--bp-ink);border:1px solid var(--bp-ink);box-shadow:0 10px 30px rgba(0,0,0,.12);font:12.5px/1.4 var(--bp-font-ui);cursor:default;-webkit-app-region:no-drag}
+.bp-switcher *,.bp-switcher *::before,.bp-switcher *::after{box-sizing:border-box}
+.bp-switcher-search{flex:none;display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-bottom:1px solid var(--bp-line);color:var(--bp-muted)}
+.bp-switcher-search:focus-within{box-shadow:inset 0 -1px 0 var(--bp-ink)}
+.bp-switcher-search input{flex:1;min-width:0;height:28px;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--bp-ink);font:inherit}
+.bp-frame .bp-switcher-search input:focus-visible{outline:0}
+.bp-switcher-error{flex:none;margin:0;padding:8px 12px;border-bottom:1px solid var(--bp-line);color:var(--st-stop-ink,#8B3E36);overflow-wrap:anywhere;white-space:pre-wrap}
+.bp-switcher-list{flex:1 1 auto;min-height:0;margin:0;padding:0;overflow:auto;list-style:none}
+.bp-switcher-row{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 32px;border-bottom:1px solid var(--bp-line)}
+.bp-switcher-row[data-current]{background:var(--bp-soft)}
+.bp-switcher-open{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:10px;min-width:0;height:44px;margin:0;padding:0 4px 0 12px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+button.bp-switcher-open:hover:not(:disabled){background:var(--bp-hover)}
+.bp-switcher-open:disabled{cursor:default;opacity:.6}
+.bp-switcher-dot{display:block;width:7px;height:7px}
+.bp-switcher-dot[data-state=run]{background:var(--st-run-rail,#14A177)}
+.bp-switcher-dot[data-state=ask]{background:var(--st-ask-rail,#F2601C)}
+.bp-switcher-name{min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.bp-switcher-name b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-switcher-name small{color:var(--bp-muted);font:10.5px/1.4 var(--bp-font-mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-switcher-note{color:var(--bp-muted);font-size:11px;white-space:nowrap}
+.bp-switcher-note[data-state=ask]{color:var(--st-ask-ink,#9A4A1D)}
+.bp-switcher-rename input{min-width:0;height:28px;padding:0 8px;border:1px solid var(--bp-control);background:var(--bp-surface);color:var(--bp-ink);font:inherit;grid-column:2/-1}
+.bp-switcher-more{width:32px;margin:0;padding:0;border:0;background:transparent;color:var(--bp-muted);font:14px/1 var(--bp-font-ui);cursor:pointer}
+.bp-switcher-more:hover:not(:disabled),.bp-switcher-more[aria-expanded=true]{background:var(--bp-hover);color:var(--bp-ink)}
+.bp-switcher-more:disabled{cursor:default;opacity:.4}
+.bp-switcher-menu{position:absolute;top:calc(100% - 4px);right:4px;z-index:3;min-width:120px;display:flex;flex-direction:column;padding:4px 0;background:var(--bp-surface);border:1px solid var(--bp-line);box-shadow:var(--bp-shadow-menu)}
+.bp-switcher-menu button{height:30px;margin:0;padding:0 14px;border:0;background:transparent;color:var(--bp-ink);font:inherit;text-align:left;cursor:pointer}
+.bp-switcher-menu button:hover{background:var(--bp-hover)}
+.bp-switcher-menu .bp-switcher-danger{color:var(--st-stop-ink,#9B4037)}
+.bp-switcher-empty{padding:18px 12px;color:var(--bp-muted);text-align:center}
+.bp-switcher-foot{flex:none;display:grid;grid-template-columns:1fr 1fr}
+.bp-switcher-foot button{display:flex;align-items:center;justify-content:center;gap:6px;height:38px;margin:0;padding:0 10px;border:0;background:transparent;color:var(--bp-ink);font:inherit;white-space:nowrap;cursor:pointer}
+.bp-switcher-foot button+button{border-left:1px solid var(--bp-line)}
+.bp-switcher-foot button:hover:not(:disabled){background:var(--bp-hover)}
+.bp-switcher-foot button:disabled{cursor:default;color:var(--bp-disabled)}
+.bp-switcher-foot b{font:400 14px/1 var(--bp-font-mono)}
+
+/* 删除确认框：说清是把整个文件夹移进系统回收站。 */
+.bpm-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:6px 10px;border:1px solid var(--bp-line);background:var(--bp-surface);color:var(--bp-ink);font:12px/1.5 var(--bp-font-ui);text-decoration:none;white-space:nowrap;cursor:pointer}
+.bpm-button:hover{background:var(--bp-hover)}
+.bpm-button.bpm-danger{color:#9B4037;border-color:#DCC4C0}.bpm-button.bpm-danger:hover{background:#FFF2EF;border-color:#AD665C}
+.bpm-delete-dialog{box-sizing:border-box;width:min(460px,calc(100vw - 32px));padding:24px;border:1px solid var(--bp-control,#B3BBC6);border-radius:0;background:var(--bp-surface,#fff);color:var(--bp-ink,#20252C);box-shadow:0 20px 70px #1C25352B;font:13px/1.7 var(--bp-font-ui,sans-serif)}
+.bpm-delete-dialog::backdrop{background:#1B24342E}.bpm-delete-dialog h2{margin:0 0 14px;font-size:17px;font-weight:600}.bpm-delete-dialog p{margin:10px 0}.bpm-delete-dialog .bpm-delete-path{padding:10px 12px;border:1px solid var(--bp-line,#D9DEE7);font:11px/1.7 monospace;overflow-wrap:anywhere}
+.bpm-delete-dialog .bpm-form-actions{display:flex;margin-top:22px;justify-content:flex-end;gap:8px}
+
+/* 存成模板那一小块（11-23）：挂在那一行下面，和单子同样的直角、细线；字段一行一个。 */
+.bp-switcher-save{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;margin:0;padding:10px 12px 12px 30px;border-top:1px solid var(--bp-line,#dde2e7);background:var(--bp-surface,#fff)}
+.bp-switcher-save label{display:flex;flex-direction:column;gap:4px;margin:0;font-size:11px;color:var(--bp-ink-2,#5f5f5f)}
+.bp-switcher-save input,.bp-switcher-save select{box-sizing:border-box;width:100%;height:28px;margin:0;padding:0 8px;border:1px solid var(--bp-line,#d6d6d6);border-radius:4px;background:var(--bp-surface,#fff);color:var(--bp-ink,#171717);font:12px var(--bp-font-ui,system-ui)}
+.bp-switcher-save p{margin:0;font-size:11px;line-height:1.45;color:var(--bp-ink-3,#8a8a8a)}
+.bp-switcher-save p[role=alert]{color:var(--st-stop-ink,#a33)}
+.bp-switcher-save>div{display:flex;justify-content:flex-end;gap:6px}
+.bp-switcher-save button{height:26px;margin:0;padding:0 10px;border:1px solid var(--bp-line,#d6d6d6);border-radius:0;background:var(--bp-surface,#fff);color:var(--bp-ink,#171717);font:12px var(--bp-font-ui,system-ui);cursor:pointer}
+.bp-switcher-save button.is-primary{border-color:var(--bp-ink,#171717);background:var(--bp-ink,#171717);color:#fff}
+.bp-switcher-save button:disabled{opacity:.5;cursor:default}
+
+/* 编辑模板那张蓝图（11-24）：顶栏左边一行「新建模板／修改模板」；右下角浮着「返回主页」「保存模板」，点保存往上展开一小块。 */
+.bp-frame .bp-tsave-title{flex:none;display:flex;align-items:center;height:40px;margin:0 8px;padding:0 4px;color:#F5F7FA;font:600 14px var(--bp-font-ui)}
+.bp-tsave-float{position:absolute;right:16px;bottom:16px;z-index:40;display:flex;align-items:stretch;border:1px solid var(--bp-ink,#171717);background:var(--bp-surface,#fff);box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.bp-tsave-float>button{height:40px;margin:0;padding:0 18px;border:0;border-radius:0;background:var(--bp-surface,#fff);color:var(--bp-ink,#171717);font:600 13px var(--bp-font-ui,system-ui);cursor:pointer}
+.bp-tsave-float>button+button{border-left:1px solid var(--bp-ink,#171717)}
+.bp-tsave-float>.bp-tsave-button{background:var(--bp-ink,#171717);color:#fff}
+.bp-tsave-float>.bp-tsave-button[aria-expanded=true]{background:#3a3a3a}
+.bp-tsave-float>button:hover{background:var(--bp-hover,#f2f2f2)}
+.bp-tsave-float>.bp-tsave-button:hover{background:#2b2b2b}
+.bp-tsave-float>button:focus-visible{outline:2px solid var(--bp-ink,#171717);outline-offset:2px}
+.bp-tsave{position:absolute;bottom:calc(100% + 8px);right:-1px;z-index:41;width:320px;padding:12px;border:1px solid var(--bp-ink,#171717);box-shadow:0 10px 30px rgba(0,0,0,.12);color:var(--bp-ink,#171717);font:12.5px/1.4 var(--bp-font-ui,system-ui);cursor:default}
+/* 缩放钮在右下角时（左窗停在左边），往上让一格，不压在两枚钮下面。 */
+.bp-frame:has(.bp-tsave-float) .bpc[data-panel-side=l] .bpc-tools{bottom:72px}

@@ -1,6 +1,9 @@
 import { 译 } from '../../../viewer/界面语言.js';
 // 新建项目前查模型能不能用：只读 studio 连接清单（/studio/api/connections），不碰 Key 本身。
 // 判据是「非媒体、active、key.configured」；模型目录没有 Key 也是满的，不能拿来判断。
+// 12-02 Windows 上撞出来：dsh 新版可以「登录 DeepSeek 账号」用模型（连接 deepseek-account），不走 API Key、也不在这份可管理的清单里，
+// 清单只认填了 Key 的，账号登录了也一直亮「连接模型」、帮助打不开。所以 dsh 报出有可用模型的连接（routable）里，只要有一条不在清单里，也算接好了；
+// 账号没登录时它没有模型，dsh 不报它。
 export const 默认服务商 = 'deepseek-official';
 export const DEEPSEEK_KEY_PAGE = 'https://platform.deepseek.com/api_keys';
 export const DEEPSEEK_TOP_UP_PAGE = 'https://platform.deepseek.com/top_up';
@@ -33,7 +36,8 @@ export function 对话连接(list) {
 }
 export const 连接可用 = row => !!row && row.kind !== 'media' && !!row.active && !!row.key?.configured;
 // 首页那行提示：有任何一条能用的对话连接就算接好了。
-export const 模型就绪 = list => 对话连接(list).some(连接可用);
+export const 清单外可用 = list => { const 管的 = new Set(对话连接(list).map(row => row.id)); return (Array.isArray(list?.routable) ? list.routable : []).some(id => !管的.has(id)); };
+export const 模型就绪 = list => 对话连接(list).some(连接可用) || 清单外可用(list);
 export const 找连接 = (list, provider) => 对话连接(list).find(row => row.id === provider) || null;
 export const 是DeepSeek = row => !!row && (row.native === true || row.id === 默认服务商 || row.preset === 'deepseek' || /(^|\.)deepseek\.com$/.test(主机(row.baseURL)));
 

@@ -34,6 +34,8 @@
 
 节点需要回答问题或确认操作时，通过 macOS 通知中心发出提示音和系统提醒，显示项目与节点；点击通知打开对应节点的 Chat。App 在前台或正在查看提问节点时，新问题仍会提醒；桌面版使用系统提示音，浏览器版使用页面提示音。窗口关闭后仍能接收，应用退出后停止接收。打开节点即清除该节点已有的角标和通知，无须先回答；问题和操作确认仍保留，查看不等于答复或批准。已读状态随原问题保存，重启与重连不重复提醒。启动时未查看事项合为一条提醒，Dock 角标显示未查看数量。第一次收到系统授权提示时选择允许；也可从 Blueprint 菜单选择“发送测试通知”或“打开通知设置”。
 
+打开 App 时先出现启动页，只有 Logo 和“一张蓝图，掌控全局”，内部服务准备好后主界面在同一位置换上；启动失败时启动页先关掉，再显示出错说明。
+
 App 每次打开都停在项目首页，不自动进入上次的项目；首页内容在窗口中居中。
 
 macOS 的关闭、最小化和全屏按钮在顶栏左上，Logo 与其余顶栏内容向右让出这块位置；拖动顶栏空白处移动窗口，Logo 和按钮照常点击。桌面外壳在页面根元素设 `data-blueprint-desktop`，不设 dsh 的 `data-platform`（后者表示 dsh 官方桌面壳，会要求它的键盘桥接）。
@@ -44,11 +46,11 @@ macOS 的关闭、最小化和全屏按钮在顶栏左上，Logo 与其余顶栏
 
 从 Finder 启动也搜索当前用户的 `~/.local/bin` 与 `~/.npm-global/bin`，内置 Node 优先；不继承外部 `NODE_PATH` 或 `NODE_OPTIONS`。项目命令的 uv 缓存、下载的 Python 和 matplotlib 配置放在各自项目的临时目录，素材搜索不会自行恢复已被隔离的系统代理。
 
-文件、搜索、命令、问答和节点协作使用内置引擎。新建项目的 Skills 区通过办公、游戏、设计、视频、小说、3D、文档七个任务类型按钮直接搭配技能，悬停可看工作目标；每类都有自己的组合。展开后分为「已选技能」与「未选技能」两组，勾选或取消让卡片在两组之间移动，数量同步更新；支持全选、清空与恢复默认。名称与原 skill ID 同行，下方保留短用途和依赖条件；调整入口与批量操作同行，项目保存状态放在顶行。初始不选任务类型，沿用全局默认；切换类型替换组合，切回办公也应用其独立组合，重复点击当前类型保留手动调整。「恢复默认」返回全局默认并取消类型高亮，切换类型不改 Brief。选择对所有节点生效，正文仍按需读取。粗略估计、经验粗评、取材评估与实际执行的 skill 属于节点本体，始终可读，不在可选 Skills 面板里；校准定稿通过 strategy 完成。项目内的 skill 面板可随时调整本项目选择，保存在 `系统文档/技能.json`；没有单独选择的旧项目沿用全局开关，未打开项目时的开关决定新项目默认值。
+文件、搜索、命令、问答和节点协作使用内置引擎。技能不用选：所有项目、所有节点看到同一份技能目录（每个技能一行名字和用途），用到哪个再读正文；新建项目表单和项目左窗都没有技能选择。要彻底关掉某个技能，在它的 SKILL.md 开头写 `disable-model-invocation: true`（官方 Office 技能记在数据目录的 `默认官方技能.json`）。粗略估计、经验粗评、取材评估与实际执行的 skill 属于节点本体，始终可读；校准定稿通过 strategy 完成。
 
-skill 面板区分已启用和当前条件：缺少程序、媒体 API 配置、尚未接入的能力分别说明原因与下一步。模型每步重新检查，只收到本项目已启用且满足条件的 skill；安装依赖或修改 API 后不需重启。依赖目录在 `prompt/能力依赖.json`，新增同类能力只需声明条件。命令检查确认可执行文件存在，服务检查确认配置与 Key 来源，不代表已经实测版本、网络或生成效果。
+技能要的程序或服务没准备好时，它不进目录；节点每步收到一段「能力环境」，写明每个技能条件满不满足、缺什么、怎么补。模型每步重新检查，只收到开着且满足条件的 skill；安装依赖或修改 API 后不需重启。依赖目录在 `prompt/能力依赖.json`，新增同类能力只需声明条件。命令检查确认可执行文件存在，服务检查确认配置与 Key 来源，不代表已经实测版本、网络或生成效果。
 
-办公与文档预设包含官方 Word、Excel、PowerPoint 技能，使用随包 Python 与 LibreOffice Kit；源码版从 bundle 的实际目录定位资源。办公预设同时负责资料取得、多格式读取、数据处理与图表说明。游戏预设同时提供 Godot 2D／3D 工程和随工程分发的 Phaser 网页 2D 游戏；3D 预设提供 Godot 实时场景与 Three.js 网页模型展示，技能摘要按交付环境区分用途。小说预设分别处理章节材料与叙事状态、作者文风与改稿对照。视频预设提供本地 HTML 时间轴动画，完整 MP4 导出和音轨混合尚未接入。文档预设负责办公材料读取、数据与图表、可编辑 PPTX 和报告排版，沿用原 `more` 类型 id。设计资料统一保留 OpenDesign，界面评审与打磨使用 Impeccable，并提供素材复用。共享工具供多个情境复用同一入口；旧项目选择中的 `ui-ux-pro-max`、`explainroo` 分别按 `open-design`、`html-video` 读取，重复入口撤下，原来的辅助资源保留。
+官方 Word、Excel、PowerPoint 技能使用随包 Python 与 LibreOffice Kit；源码版从 bundle 的实际目录定位资源。Godot 技能覆盖 2D／3D 工程，Phaser 做随工程分发的网页 2D 游戏，Three.js 做网页模型展示，技能摘要按交付环境区分用途。小说技能分别处理章节材料与叙事状态、作者文风与改稿对照。HTML 时间轴动画只做本地播放，完整 MP4 导出和音轨混合尚未接入。设计资料统一保留 OpenDesign，界面评审与打磨使用 Impeccable。`ui-ux-pro-max`、`explainroo` 的入口已撤下，原来的辅助资源保留。
 
 ImageMagick、FFmpeg、uv、Poppler 等仍需对应外部程序。交互式浏览器和控制其他桌面 App 尚未接入，现版不推荐启动外部 Chrome、Playwright 或 Peekaboo，也不引导用户授予整机操控权限。内置预览、媒体播放与网页截图不需要屏幕录制或辅助功能权限。可用性检查保留用户 skill 开关，不修改项目、API Key 或项目隔离。
 
@@ -72,7 +74,7 @@ ImageMagick、FFmpeg、uv、Poppler 等仍需对应外部程序。交互式浏�
 
 项目有两张机器维护的地图：节点总表和素材检索目录。前者显示谁在做什么、纸条往来，后者从素材组的说明卡片查入口，组内通过缩略拼版、视频抽帧、工程文件树和文档标题目录找原件。取素材的活由 run 节点照请求做完交回。
 
-节点在自己的 Git 空间里做产物：主仓库在 `作品/`，其他节点的 worktree 在 `作品空间/`。机器创建空间，派出新节点前和交回时各提交一次；合并通过普通 Git 操作完成。从等待或阶段成果报告醒来时，原生压缩后端按四段文档、未回纸条与入口重建 context；工作中 context 太大时，保留最新文档、历史续工摘要和最近完整步骤。原始会话仍可查看。系统规则改动后需重启源码服务；安装版需要重新打包更新。
+节点在自己的 Git 空间里做产物：主仓库在 `作品/`，其他节点的 worktree 在 `作品空间/`。机器创建空间，派出新节点前和交回时各提交一次；合并通过普通 Git 操作完成。节点的 context 一直往下走，醒来不重建；快满时照 dsh 默认把前段压成摘要、保留最近原文，压完再摆一份节点当时的情况。原始会话仍可查看。系统规则改动后需重启源码服务；安装版需要重新打包更新。
 
 `create_worktree` 采用官方服务，从当前 Git checkout 的本地提交创建自主分支并进入 `.agents/worktrees/<名称>/`；需要 Git 2.45 或以上。它不复制未提交修改，不替代正式节点空间或交回提交。需要纳入正式成果的内容沿普通 Git 操作整合。当前目录保存在原生会话中，检出目录消失时回到原项目；工作树的普通产物可展示、预览和截图，Git 管理文件与隐藏配置不提供网页预览。
 
@@ -115,8 +117,6 @@ npm --prefix app run smoke:render
 
 `smoke:render` 验证内置浏览器的真实 PNG、相对资源、持续连接、外部资源代理及取消清理；CI 在干净安装环境中运行这两项桌面核对，浏览器随构建提供。
 
-已有项目运行时，可用 `node app/scripts/prepare-scenario-smoke.mjs` 在新目录准备固定引擎的隔离副本，再以 `BLUEPRINT_SMOKE_RUNTIME=<输出目录>` 运行 `node app/scripts/project-skills-smoke.mjs`。它使用临时数据与模拟模型核对七类项目的技能选择，不改变正在使用的运行包；不要在此时执行会重建原运行包的 `smoke:skills`。
-
 固定新版源码回归可用 `app/node_modules/node/bin/node --import './app/scripts/native-node-protocol-check.mjs?register' --test blueprint/packages/<包>/*.test.js`，它使用 App 依赖而不改现用 profile。`node app/scripts/source-profile-check.mjs` 只在临时目录检查源码装配。
 
 系统全局 `dsh` 与 Blueprint 引擎独立升级。源码入口 `./dsh` 按本文件夹 `package.json` 的引擎版本选择 CLI，并使 profile 依赖指向同一引擎；全局版本不匹配时使用按版本隔离的 `app/.build/source-cli-<版本>/`；解析本身只读，`./dsh` 在实际启动时显式对齐 profile 依赖。缓存缺失时运行 `npm --prefix app run prepare:cli` 安装固定版本。桌面版仍由生产依赖和锁文件决定引擎版本。
@@ -131,7 +131,7 @@ npm --prefix app run smoke:render
 | 设置 | App 自有原生 profile、bundle 默认层与个人 patch；模型连接、默认模型、媒体连接与重试策略经 `config-editor/settings` 保存。旧 settings 导入保留备份，媒体连接使用稳定的 `blueprint-media` Config 行。 |
 | 会话与等待 | v3→v4 只读冷迁移保留旧等待记录及迁移后的名称；新等待只使用原生 Inbox 和 blocked 轮尾，不再写扩展事件，session-events 补丁已撤下。输入身份、claim 间隙、停止与阶段报告走官方纯投影；新版 Jobs 使用 SessionId 和 settled 订阅。 |
 | 多模态 | 图片保留原生附件和预算卸载；精简版补丁仅补音视频与并行图片的工具归属，按精确版本选取。音视频直接输入目前仅支持 OpenAI Completions，其他协议明确拒绝。 |
-| 当前目录与工作树 | 官方 workingDirectory 与 worktrees 服务，共用源码／App 工具接线。文件、搜索、命令及专用文件工具采用当前目录；项目身份、技能选择、归档和正式 Git 成果仍按原项目定位。 |
+| 当前目录与工作树 | 官方 workingDirectory 与 worktrees 服务，共用源码／App 工具接线。文件、搜索、命令及专用文件工具采用当前目录；项目身份、归档和正式 Git 成果仍按原项目定位。 |
 | Claude Code 与 Codex | 官方 external activation 与两种独立启动工具，继承当前目录或指定工作树。原生 manager 管理取消、清理和完成通知；启动回执保留提供方、编号和实际目录。它们目前是一次性执行，不能恢复同一外部会话或收续聊；正式节点的责任、纸条与成果管理继续由 Blueprint 承担。 |
 | 持续终端 | 官方 `terminals/terminal-bash/tool-terminal` 提供六个 Agent 工具，保留 shell／REPL，后台发送复用 Jobs。用户 Terminal 页沿独立 `terminalController` 和官方 React-free `ClientTerminals`，支持输入、尺寸、多个标签与同宿主重连屏幕恢复。 |
 | 程序工具 | 官方 PTC 的 `run_code`、SDK 与已有 Node runtime 已完成 Blueprint 提示、内部调用、阶段报告和成果／材料协同；内部结果只作持久展示，模型只收程序最终输出与原生追加背景。默认仍采用原生工具与按需目录，产品模式入口和通用 Workflow 尚未开放。 |
@@ -165,7 +165,7 @@ Blueprint 自己的源码以 GNU AGPL-3.0（仅第 3 版）发布，全文见 `L
 
 `npm run smoke:context` 用隐藏浏览器核对节点文档更新的默认折叠、原文展开与实时／历史一致，不调用模型或读取屏幕。
 
-节点 preset 的原生压缩后端是 `@blueprint/node/compaction`，默认 `thresholdTokens: 300000`，由原生 tokenMeter 实际测量。中途压缩保留近期 `retainTokens: 40000` 的原文，边界扩展到完整步骤；历史续工摘要通过原生 LLM 服务生成，上限 `summaryMaxTokens: 8192`。`app/runtime/backend.mjs` 按各包的 `package.json` exports 解析入口与子路径，独立宿主也能加载该后端；实现与部署接线见 node 包和共用的 `blueprint/agent.cordis.yml`。
+节点 preset 的压缩照 dsh standard，只挂 `@deepseek-ai/dsh-compaction-basic`，用它的默认配置（2026-11-08 起，原 `@blueprint/node/compaction` 撤了）。`app/runtime/backend.mjs` 按各包的 `package.json` exports 解析入口与子路径；部署接线见共用的 `blueprint/agent.cordis.yml`。
 
 原生冷读优化固定于 `0.2.1-alpha.2`：`native-read-patch.mjs` 核对并安装 `native-read-0.2.1-alpha.2.patch`，源码启动、CLI 准备与 App 资源准备共用。补丁合并同时进行的历史目录观察，以最多 16 份会话头并行读取、按原顺序校验与返回；会话头按文件身份记住，每次列举仍逐个 stat、身份一变即重读；目录与按 ID 查账本并行探，`list()` 用同一次观察算语料版本。迁移前后的子会话成员与正文版本校验保留。调用者独立取消，全部退出才取消共享扫描；原错误、重复 ID 检查与只读行为不变。版本或补丁接缝不合则停止安装，资源清单记录补丁签。
 
