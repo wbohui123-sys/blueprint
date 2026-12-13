@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const 同路径 = (甲, 乙) => relative(甲, 乙) === ''
 function 在下面(根, 路径) {
@@ -100,10 +101,41 @@ export async function 运行WindowsAgent(范围, argv, ACL, 保护 = 禁止写�
   }
 }
 
+const ACL包 = '@deepseek-ai/dsh-sandbox-windows-acl'
+
+function 从DSH解析ACL(入口) {
+  const require = createRequire(入口)
+  try { return require.resolve(ACL包) } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error
+  }
+  try {
+    return createRequire(require.resolve('@deepseek-ai/dsh-sandbox-local')).resolve(ACL包)
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error
+    return null
+  }
+}
+
+export async function 加载WindowsACL(宿主入口, 资源目录 = process.resourcesPath) {
+  // 桌面 DSH 将沙箱放在应用内，CLI 则从当前宿主的依赖树取。
+  const 入口们 = [资源目录 && join(资源目录, 'app.asar', 'dsh', 'package.json'), 宿主入口]
+  for (const 入口 of 入口们) {
+    if (!入口 || !isAbsolute(入口)) continue
+    const ACL路径 = 从DSH解析ACL(入口)
+    if (ACL路径) return import(pathToFileURL(ACL路径).href)
+  }
+  // 源码环境和既有独立桌面构建可以从自身依赖解析。
+  try { return await import(ACL包) } catch (error) {
+    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error
+    throw new Error('找不到 DeepSeek Harness 的 Windows 沙箱组件。请使用带 Windows 沙箱的 DSH 运行 Pi 节点。', { cause: error })
+  }
+}
+
 if (process.argv[1] && 同路径(fileURLToPath(import.meta.url), resolve(process.argv[1]))) {
   try {
-    const ACL = await import('@deepseek-ai/dsh-sandbox-windows-acl')
-    process.exitCode = await 运行WindowsAgent(JSON.parse(process.argv[2]), process.argv.slice(3), ACL)
+    const 范围 = JSON.parse(process.argv[2])
+    const ACL = await 加载WindowsACL(范围.宿主入口)
+    process.exitCode = await 运行WindowsAgent(范围, process.argv.slice(3), ACL)
   } catch (error) {
     console.error('Windows Agent 沙箱启动失败：' + (error instanceof Error ? error.message : String(error)))
     process.exitCode = 127

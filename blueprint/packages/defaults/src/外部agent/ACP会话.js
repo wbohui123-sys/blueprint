@@ -109,7 +109,7 @@ function ACP进程(Agent, 根, 编号, { 试跑 = false, 分叉 = false, 目录�
     if (WindowsPi) {
       const 可写目录 = 试跑 ? [] : [范围.根, 会话目录]
       spec = {
-        ...WindowsAgent进程(spec, { 项目: 范围.根, 可写目录, 临时目录, 禁写目录: 试跑 ? [] : 范围.禁 }),
+        ...WindowsAgent进程(spec, { 项目: 范围.根, 可写目录, 临时目录, 禁写目录: 试跑 ? [] : 范围.禁, 宿主入口: process.argv[1] }),
         退出后: code => {
           try { if (code === 0) 私有配置.保存续期() } finally { 清理() }
         },

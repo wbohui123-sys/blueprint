@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { WindowsAgent进程 } from './src/外部agent/WindowsAgent进程.js'
-import { 运行WindowsAgent } from './src/外部agent/WindowsAgent启动.mjs'
+import { 加载WindowsACL, 运行WindowsAgent } from './src/外部agent/WindowsAgent启动.mjs'
 
 async function 临时范围(t) {
   const 根 = await realpath(await mkdtemp(join(tmpdir(), 'Blueprint Windows ACL -')))
@@ -47,6 +47,21 @@ test('Windows Agent 管道启动原样传递 argv 和沙箱范围', async t => {
   assert.deepEqual(spec.argv.slice(3), argv)
   assert.deepEqual(spec.env, { EXTRA: '保留', TEMP: '共享目录' })
   assert.equal(spec.退出后, 退出后)
+})
+
+test('Windows ACL 从 DSH 自己的依赖树加载，单独安装 Blueprint 不需要装一份', async t => {
+  const { 临时目录 } = await 临时范围(t)
+  const 宿主入口 = join(临时目录, 'dsh.js')
+  const 沙箱本地包 = join(临时目录, 'node_modules', '@deepseek-ai', 'dsh-sandbox-local')
+  const ACL目录 = join(沙箱本地包, 'node_modules', '@deepseek-ai', 'dsh-sandbox-windows-acl')
+  await mkdir(ACL目录, { recursive: true })
+  await writeFile(join(沙箱本地包, 'index.js'), '')
+  await writeFile(join(ACL目录, 'package.json'), JSON.stringify({ type: 'module', main: './index.js' }))
+  await writeFile(join(ACL目录, 'index.js'), 'export const 来源 = "DSH";')
+
+  const spec = WindowsAgent进程({ argv: ['node.exe'] }, { 项目: 临时目录, 宿主入口 })
+  assert.equal(JSON.parse(spec.argv[2]).宿主入口, 宿主入口)
+  assert.equal((await 加载WindowsACL(宿主入口)).来源, 'DSH')
 })
 
 test('Windows ACL 先保护系统文档再启动，使用精确的目录和 SID，子进程退出后清理', async t => {
