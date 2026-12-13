@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { 开信息库, 关信息库, 节点Of, 开节点, 事件们, 改外部, 记项目信息 } from './src/index.js'
 import { 写子代理开关 } from './src/外部agent/开关.js'
-import { 程序覆盖 } from './src/外部agent/程序.js'
+import { 外部环境, 程序覆盖 } from './src/外部agent/程序.js'
 import { 外部worker设置, 是外部worker, 外部执行者Of, 开工外部worker, 停外部worker, 外部worker在跑, 外部worker清单, 分类, 节点的模型 } from './src/外部agent/外部worker.js'
 import { 解析过程记录 } from './src/外部agent/过程.js'
 
@@ -18,6 +18,18 @@ import { 解析过程记录 } from './src/外部agent/过程.js'
 process.env.BLUEPRINT_STREAM_DIR = join(mkdtempSync(join(tmpdir(), 'bp-流水夹-')), '流水')
 
 const 在mac = process.platform === 'darwin'
+
+test('Codex 临时状态目录支持 Windows 的 TEMP 和 TMP，优先沿用沙箱设置的 TMPDIR', t => {
+  const 根 = mkdtempSync(join(tmpdir(), 'Blueprint-Codex临时环境-'))
+  t.after(() => rmSync(根, { force: true, recursive: true }))
+  const env = { TEMP: join(根, 'Windows Temp'), TMP: join(根, '备用临时目录') }
+  const 用TEMP = 外部环境('codex', env)
+  assert.equal(用TEMP.CODEX_SQLITE_HOME, join(env.TEMP, 'codex-state'))
+  assert.ok(existsSync(用TEMP.CODEX_SQLITE_HOME))
+  assert.equal(外部环境('codex', { TMPDIR: '', TMP: env.TMP }).CODEX_SQLITE_HOME, join(env.TMP, 'codex-state'))
+  const TMPDIR = join(根, '沙箱指定临时目录')
+  assert.equal(外部环境('codex', { ...env, TMPDIR }).CODEX_SQLITE_HOME, join(TMPDIR, 'codex-state'))
+})
 
 /** 一个项目：放在临时目录的下一层（项目的上一级是护住的，假程序、临时目录不能和它并排）。 */
 function 新项目(t) {

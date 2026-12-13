@@ -7,10 +7,9 @@ Blueprint 是 DeepSeek Harness（DSH）的可视化多智能体协作插件。�
 ## 安装
 
 1. 安装 [DeepSeek Harness 桌面端](https://www.deepseek.com/download/)，选择 Windows 或 Apple 芯片 Mac 对应的版本。在 DSH 中配置一个能正常对话的模型。
-2. 打开 DSH 左侧「插件」→「添加插件」，输入 `@wbohui123/blueprint@2.0.4`。
+2. 从 [最新 Release](https://github.com/wbohui123-sys/blueprint/releases/latest) 下载 `.tgz`，在 DSH 的「插件 → 添加插件」里输入文件的完整路径。
 3. 安装后点 DSH 侧栏底部的 **Blueprint**。入口没有出现时，重启 DSH。
 
-插件已发布到 npm 和大陆 npmmirror。也可以从 [Blueprint 2.0 Release](https://github.com/wbohui123-sys/blueprint/releases/tag/v2.0.4) 下载单文件 `.tgz`，在「添加插件」里填入该文件的完整路径。Windows 和 macOS 使用同一个插件包。插件已在 DSH 0.2.2-rc.5 验证。
 
 ## 第一次使用
 

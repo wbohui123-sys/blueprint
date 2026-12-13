@@ -30,6 +30,8 @@ import { 执行者们, 读子代理开关, 启动参数Of, 安全名 } from './�
 import { 程序位置, 干净环境, 外部范围, 外部环境 } from './程序.js'
 import { 过程步骤, 刚才 } from './过程.js'
 import { Codex在跑, Codex停, 关项目Codex, Codex清单, 听Codex变化 } from './Codex会话.js'
+import { 外部Agent们 } from './目录.js'
+import { ACP在跑, ACP停, ACP清单, 听ACP变化 } from './ACP会话.js'
 import { Claude在跑, Claude停, 关项目Claude, Claude清单, 听Claude变化 } from './Claude会话.js'
 
 const 跑命令 = promisify(execFile)
@@ -38,8 +40,8 @@ const 跑命令 = promisify(execFile)
 export const 外部worker设置 = { 静默: 30 * 60_000, 命令静默: 2 * 3_600_000, 重试等: 60_000, 巡查: 60_000, 收尾等: 10_000, 刚才间隔: 15_000 }
 
 /** 节点类型 → 执行者（`开关.js` 的 执行者们）。 */
-export const 类型的执行者 = Object.freeze({ codex: 'codex', 'claude-code': 'claude_code' })
-export const 外部执行者Of = 节 => (节 && 执行者们[类型的执行者[节.类型]]) || null
+export const 类型的执行者 = Object.freeze(Object.fromEntries(外部Agent们.map(项 => [项.类型, 项.executor])))
+export const 外部执行者Of = 节 => Object.hasOwn(类型的执行者, 节?.类型) ? 执行者们[类型的执行者[节.类型]] : null
 export const 是外部worker = 节 => !!外部执行者Of(节)
 
 export const 外部记录夹相对 = 编号 => join(文档夹, '外部run', String(编号))
@@ -327,6 +329,7 @@ export function 用量文(u) {
 export async function 停外部worker(根, 编号, 停因) {
   if (Codex在跑(根, 编号)) return Codex停(根, 编号, 停因)
   if (Claude在跑(根, 编号)) return Claude停(根, 编号, 停因)
+  if (ACP在跑(根, 编号)) return ACP停(根, 编号, 停因)
   const key = 键(根, String(编号)), 跑 = 在跑.get(key)
   if (!跑) return false
   跑.停因 = 停因
@@ -342,12 +345,13 @@ export async function 停外部worker(根, 编号, 停因) {
 /** 这个项目里正在做的全停掉（删项目、退出）。 */
 export async function 停项目外部worker(根, 停因) {
   const ids = [...在跑.keys()].filter(key => key.startsWith(`${根}#`)).map(key => key.slice(根.length + 1))
+  ids.push(...ACP清单().filter(项 => 项.根 === 根).map(项 => 项.id))
   await Promise.all(ids.map(id => 停外部worker(根, id, 停因)))
   return [...ids, ...关项目Codex(根), ...关项目Claude(根)]
 }
 
 /** 界面和测试用：这一块此刻有没有进程在做。 */
-export const 外部worker在跑 = (根, 编号) => 在跑.has(键(根, String(编号))) || Codex在跑(根, 编号) || Claude在跑(根, 编号)
+export const 外部worker在跑 = (根, 编号) => 在跑.has(键(根, String(编号))) || Codex在跑(根, 编号) || Claude在跑(根, 编号) || ACP在跑(根, 编号)
 /** 界面用：进程已经退出、交回还没落进节点表（收尾那一小会儿），画成还在做。 */
 export const 外部worker收尾中 = (根, 编号) => 收尾中.has(键(根, String(编号)))
 
@@ -355,9 +359,9 @@ export const 外部worker收尾中 = (根, 编号) => 收尾中.has(键(根, Str
 export const 外部worker清单 = () => [...[...在跑].map(([key, 跑]) => {
   const at = key.lastIndexOf('#')
   return { 根: key.slice(0, at), id: key.slice(at + 1), pid: 跑.child.pid, 起于: 跑.开始, 执行者: 跑.执行者, 停因: 跑.停因 }
-}), ...Codex清单(), ...Claude清单()]
+}), ...Codex清单(), ...Claude清单(), ...ACP清单()]
 
 /** 开工、结束、砖上那句「刚才」变了各喊一声，Live 和图纸跟着重读；返回取消函数。 */
 const 听众 = new Set()
 function 变了() { for (const fn of 听众) { try { fn() } catch { /* 听的人自己的错不拖垮外部节点 */ } } }
-export function 听外部worker变化(fn) { 听众.add(fn); const 退 = 听Codex变化(fn), 退2 = 听Claude变化(fn); return () => { 听众.delete(fn); 退(); 退2() } }
+export function 听外部worker变化(fn) { 听众.add(fn); const 退 = [听Codex变化(fn), 听Claude变化(fn), 听ACP变化(fn)]; return () => { 听众.delete(fn); 退.forEach(取消 => 取消()) } }

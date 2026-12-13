@@ -24,13 +24,11 @@ html:not([data-bp-mode=dsh]) body :is(button,[role=button],input,textarea:not([d
 .bp-layer{position:absolute;inset:0}
 .bp-top .bp-user-guide-button{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;padding:0;background:transparent;color:inherit;cursor:pointer;-webkit-app-region:no-drag}
 .bp-top .bp-user-guide-button:is(:hover,:focus-visible,[aria-expanded=true]){background:color-mix(in srgb,currentColor 12%,transparent)}
-.bp-user-guide-dialog{box-sizing:border-box;position:fixed;inset:40px 0 0;margin:0;padding:0;border:0;width:100%;height:calc(100% - 40px);max-width:none;max-height:none;background:#11161a;color:#fff}
-.bp-user-guide-dialog[open]{display:flex;flex-direction:column}
-.bp-user-guide-dialog::backdrop{background:rgba(14,18,22,.40)}
-.bp-user-guide-heading{height:36px;flex:none;display:flex;align-items:center;justify-content:space-between;padding-left:16px;border-bottom:1px solid #30363b;font:600 13px var(--bp-font-ui)}
-.bp-user-guide-heading button{align-self:stretch;width:42px;border:0;background:transparent;color:inherit;font:22px/1 system-ui;cursor:pointer}
-.bp-user-guide-heading button:is(:hover,:focus-visible){background:#30363b}
-.bp-user-guide-dialog iframe{display:block;width:100%;flex:1;min-height:0;border:0}
+.bp-user-guide-dialog{box-sizing:border-box;position:fixed;inset:40px 0 0;margin:0;padding:0;border:0;width:100%;height:calc(100% - 40px);max-width:none;max-height:none;background:transparent;color:#fff}
+.bp-user-guide-dialog::backdrop{background:rgba(14,18,22,.62)}
+.bp-user-guide-close{position:absolute;top:8px;right:10px;z-index:1;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;background:transparent;color:inherit;font:22px/1 system-ui;cursor:pointer}
+.bp-user-guide-close:is(:hover,:focus-visible){background:#ffffff20}
+.bp-user-guide-dialog iframe{display:block;width:100%;height:100%;border:0;color-scheme:dark}
 .bp-top{box-sizing:border-box;position:absolute;left:0;right:0;top:0;height:40px;background:var(--skin-top,#111418);color:#F5F7FA;display:flex;align-items:center;gap:0;z-index:30;border-bottom:1px solid var(--skin-top-line,#292E35)}
 /* 桌面版（Mac）窗口左上角是系统的三个圆点，压在顶栏上；非全屏时顶栏左边让出来（11-21）。dsh 桌面版在 html 上标 data-platform，全屏时标 data-fullscreen。 */
 html[data-platform=darwin]:not([data-fullscreen]) .bp-top{padding-left:80px}
@@ -180,7 +178,7 @@ html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench])
 .bp-home-system[hidden]{display:none!important}
 .bp-sys-title{grid-column:1;font:600 13px/20px var(--bp-font-ui);color:var(--bp-ink)}
 .bp-pane-head{box-sizing:border-box;position:relative;flex:none;height:50px;display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,max-content);column-gap:12px;align-items:center;padding:0 14px;border-bottom:1px solid var(--bp-line);background:var(--bp-surface)}
-/* 节点铭牌只放编号和名称，长名称收缩。 */
+/* 节点铭牌保留编号，长名称收缩。 */
 .bp-node-plate{grid-column:1;grid-row:1;display:flex;align-items:center;width:max-content;max-width:min(260px,100%);min-width:0;height:28px;padding:0 8px;box-sizing:border-box;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;background:#595F68;color:#FFFFFF;justify-self:start}
 .bp-frame .bp-node-plate{cursor:grab}
 .bp-node-plate> :not(:first-child){border-left:1px solid rgba(255,255,255,.24);padding-left:8px;margin-left:8px}
@@ -189,6 +187,17 @@ html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench])
 .bp-node-plate em[data-kind]{max-width:96px;color:#FFFFFF;font-weight:600}
 .bp-node-plate b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 11px/16px var(--bp-font-ui)}
 .bp-node-plate[data-empty]{color:var(--bp-muted);background:var(--bp-soft)}
+.bp-node-plate>.bp-node-edit,.bp-node-rename button{box-sizing:border-box;height:24px;background:transparent;color:inherit;cursor:pointer;-webkit-app-region:no-drag}
+.bp-node-plate>.bp-node-edit{display:flex;min-width:0;align-items:center;gap:6px;padding-inline-end:3px;border-width:0 0 0 1px}
+.bp-frame .bp-node-plate>.bp-node-edit>b:first-child{margin:0;padding:0;border:0}
+.bp-node-edit svg{flex:none}
+.bp-node-plate>.bp-node-edit:is(:hover,:focus-visible),.bp-node-rename button:is(:hover,:focus-visible):not(:disabled){background:color-mix(in srgb,currentColor 14%,transparent)}
+.bp-node-plate:has(.bp-node-rename){width:min(280px,100%);max-width:100%;overflow:visible;touch-action:auto}
+.bp-node-rename{flex:1;min-width:0;display:flex;align-items:center;gap:2px;font:600 12px/20px var(--bp-font-ui)}
+.bp-node-rename input{box-sizing:border-box;flex:1;min-width:0;height:24px;padding:0 6px;border:1px solid var(--bp-control);background:var(--bp-surface);color:var(--bp-ink);font:inherit;cursor:text;user-select:text;-webkit-user-select:text;-webkit-app-region:no-drag}
+.bp-node-rename button{flex:none;display:grid;place-items:center;width:24px;padding:0;border:0;font:16px/1 var(--bp-font-ui)}
+.bp-node-rename button:disabled{opacity:.45;cursor:default}
+.bp-node-rename-error{box-sizing:border-box;position:absolute;z-index:2;top:calc(100% + 4px);left:14px;right:14px;width:max-content;max-width:calc(100% - 28px);margin:0;padding:4px 8px;border:1px solid var(--bp-control);background:var(--bp-surface);color:var(--bp-ink);overflow-wrap:anywhere}
 /* 原生统计与节点铭牌同一行；窄窗保留完整读数，通过横向滚动和键盘聚焦可达。 */
 .bp-head-stats{grid-column:2;grid-row:1;justify-self:end;min-width:0;width:max-content;max-width:100%;height:20px;display:flex;align-items:center;gap:10px;padding:0;color:var(--bp-muted);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-app-region:no-drag}
 .bp-head-stats::-webkit-scrollbar{display:none}
@@ -456,12 +465,11 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
             }, []);
             const title = 译("使用说明");
             return h("dialog", { ref: dialog, className: "bp-user-guide-dialog", "aria-label": title, onClose },
-                h("header", { className: "bp-user-guide-heading" }, h("span", null, title),
-                    h("button", { type: "button", title: 译("关闭"), "aria-label": 译("关闭"), onClick: () => dialog.current.close() }, "×")),
+                h("button", { className: "bp-user-guide-close", type: "button", title: 译("关闭"), "aria-label": 译("关闭"), onClick: () => dialog.current.close() }, "×"),
                 h("iframe", { ref: frame, name: "blueprint-user-guide", title, sandbox: "allow-scripts", srcDoc: blueprintUserGuideHTML }));
         }
 
-		function BlueprintFrame({ useStore, useSessions, usePanelInfo, useWorkspaceTools, useBlueprintProjects, actions, renderSlot, navigate, openWorkspaceTool, revealWorkspaceTool, refreshBlueprintProjects, loadBlueprintProject, setBlueprintProjectPreference, readBlueprintProject, renameBlueprintProject, trashBlueprintProject, saveBlueprintProjectInfo, createBlueprintProject, openBlueprintFolder, openBlueprintTemplateDraft, stopBlueprintNode, openBlueprintSeatFile, openBlueprintMaterial, prepareBlueprintSeatDraft, openBlueprintAssistant, readBlueprintAssistantHistory, deleteBlueprintAssistantHistory, fillBlueprintAssistantDraft, SessionProvider, modelSettings }) {
+		function BlueprintFrame({ useStore, useSessions, usePanelInfo, useWorkspaceTools, useBlueprintProjects, actions, renderSlot, navigate, openWorkspaceTool, revealWorkspaceTool, refreshBlueprintProjects, loadBlueprintProject, setBlueprintProjectPreference, readBlueprintProject, renameBlueprintProject, renameBlueprintNode, trashBlueprintProject, saveBlueprintProjectInfo, createBlueprintProject, openBlueprintFolder, openBlueprintTemplateDraft, stopBlueprintNode, openBlueprintSeatFile, openBlueprintMaterial, prepareBlueprintSeatDraft, openBlueprintAssistant, readBlueprintAssistantHistory, deleteBlueprintAssistantHistory, fillBlueprintAssistantDraft, SessionProvider, modelSettings }) {
 			const layoutInfo = useStore((state) => state.layoutInfo);
 			use界面语言(react);
 			const panelId = usePanelInfo((info) => info.activePanelId);
@@ -487,13 +495,6 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
             const clearWorkRecord = () => {};
 			const setLeftTab = actions.setBlueprintTab;
 			const setLeftOpen = actions.setBlueprintOpen;
-            // 别处请左窗打开某个页签（11-21：图纸上加 Worker 的框里点「新建大师」跳到「大师」页签）。
-            react.useEffect(() => {
-                const listener = event => { const tab = event?.detail?.tab; if (typeof tab !== "string" || !LEFT_TABS.some(item => item.id === tab)) return; setLeftOpen(true); setLeftTab(tab); };
-                if (typeof window.addEventListener !== "function") return;
-                window.addEventListener("blueprint-open-left-tab", listener);
-                return () => window.removeEventListener("blueprint-open-left-tab", listener);
-            }, [setLeftOpen, setLeftTab]);
             // 图纸上点开加节点面板时请左窗收起、关了再放回（11-23，canvas 画布.js 发 blueprint-set-left-open）。
             react.useEffect(() => {
                 const listener = event => { if (typeof event?.detail?.open === "boolean") setLeftOpen(event.detail.open); };
@@ -584,6 +585,22 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
             const [guideOpen, setGuideOpen] = react.useState(false), guideButton = react.useRef(null);
             const toggleAssistant = () => { setAssistantVisited(true); setAssistantOpen(value => !value); };
             const workspaceVisible = entryState === 'workspace';
+            // 空白蓝图的 Agent 管理属于系统设置，项目里走项目左窗。
+            react.useEffect(() => {
+                const listener = event => {
+                    const tab = event?.detail?.tab;
+                    if (!LEFT_TABS.some(item => item.id === tab)) return;
+                    if (tab === "agents") {
+                        if (!workspaceVisible) { setSysTab(tab); setSysOpen(true); return; }
+                        if (seatSelection) actions.clearBlueprintSeat();
+                    }
+                    setLeftTab(tab);
+                    setLeftOpen(true);
+                };
+                if (typeof window.addEventListener !== "function") return;
+                window.addEventListener("blueprint-open-left-tab", listener);
+                return () => window.removeEventListener("blueprint-open-left-tab", listener);
+            }, [workspaceVisible, seatSelection, actions, setLeftOpen, setLeftTab]);
             const [workspaceVisited, setWorkspaceVisited] = react.useState(workspaceVisible);
             const [entryBusy, setEntryBusy] = react.useState(false);
             const restored = react.useRef(!!window[blueprintLayoutMemory]);
@@ -844,7 +861,7 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
 						h("div", { className: "bp-rail-gap", "data-bp-handle": "" })),
 					h("div", { className: "bp-pane" },
 						h("header", { className: "bp-pane-head", "data-bp-handle": "", title: 译("拖动可移到别的角") },
-							seatSelection ? h(BlueprintSeatNameplate, { selection: seatSelection, data: seatProject }) : h(NodeNameplate, { doc: node, sessionId: 对话在别处 ? undefined : currentSession, sessionTitle: 对话在别处 ? undefined : sessionTitle, tree: seatProject?.tree }),
+							seatSelection ? h(BlueprintSeatNameplate, { selection: seatSelection, data: seatProject }) : h(NodeNameplate, { doc: node, sessionId: 对话在别处 ? undefined : currentSession, sessionTitle: 对话在别处 ? undefined : sessionTitle, tree: seatProject?.tree, rename: entryBusy ? null : renameBlueprintNode }),
 							h("div", { className: "bp-head-stats", hidden: !!seatSelection || entryBusy, "aria-label": 译("当前会话用量") })),
                         entryBusy ? h("div", { className: "bp-win-body bp-tab-empty", role: "status" }, 译("正在打开 Blueprint…")) : null,
                         seatSelection && !entryBusy ? h(BlueprintSeatPane, { selection: seatSelection, data: seatProject, project: currentProject, prepare: prepareBlueprintSeatDraft, onAvatar: openSeatAvatar, renderSlot, SessionProvider, read: readBlueprintProject, openFile: openSeatFile }) : null,
@@ -862,6 +879,11 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                         externalOn && !entryBusy ? h("div", { key: "external", className: "bp-win-body" }, h(BlueprintExternalRun, { node, pin: 节点卡,
                             onOpenFile: (path, options) => openSeatFile(node.root, path, options),
                             onOpenMaterial: item => openBlueprintMaterial(node.root, item, it => openSeatFile(node.root, it.path)),
+                            onOpenBranch: ({ 编号, 名字 }) => {
+                                clearWorkRecord();
+                                actions.selectBlueprintNode({ root: node.root, id: 编号, title: `${编号} ${名字}`, name: 名字, 外部: node.外部 });
+                                actions.showBlueprintConversation();
+                            },
                             onOpenParent: parent => openSeatAvatar({ root: node.root, path: parent.文档 || null, title: `${parent.号} ${parent.名字}`, id: parent.号, session: parent.会话, nodeSession: parent.会话 }),
                             })) : null,
 						["files", "slots", "media", "agents", "masters", "skill", "software"].map(id => body(id, renderSlot("blueprint.left.tab", {
@@ -1010,15 +1032,26 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
             { id: "slots", get label() { return 译("插槽"); }, icon: icon('<path d="M4 4h5v2a2 2 0 0 0 4 0V4h7v5h-2a2 2 0 0 0 0 4h2v7h-7v-2a2 2 0 0 0-4 0v2H4v-7h2a2 2 0 0 0 0-4H4Z"/>') },
             // 11-21：全局设置撤了（底座、预设两页删掉），媒体 API、Agent 选择、Skill、软件照 1.18 各是一个页签。
             // 12-02 用户：顺序改成 skill、自定义节点、外置节点、api、软件。
-            { id: "skill", label: "Skill", icon: icon('<path d="m14 4 2.5 6.5L23 13l-6.5 2.5L14 22l-2.5-6.5L5 13l6.5-2.5zM5 2v6M2 5h6"/>') },
-            // 沿用系统节点卡的左侧实色条、卡头和内容区。
-            { id: "masters", get label() { return 译("自定义节点"); }, icon: icon('<rect x="2.5" y="4.5" width="19" height="15"/><path d="M2.5 4.5h4.75v15H2.5z" fill="currentColor" stroke="none"/><path d="M7.25 9.5h14.25M11 13h7M11 16h4"/>') },
+            { id: "skill", label: "技能", icon: icon(
+                '<path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l4 4v2M12 3v4h4M6.5 11H11M6.5 15H9"/>' +
+                '<path d="M17.5 10.5 19 14l3.5 1.5L19 17l-1.5 3.5L16 17l-3.5-1.5L16 14z"/>'
+            ) },
+            // 节点卡保留左侧实色条，右下角的笔表示可以自定义。
+            { id: "masters", label: "自定义节点", icon: icon(
+                '<path d="M9 19H3V5h17v4H7.5M10.5 13h2.5"/><path d="M3 5h4.5v14H3z" fill="currentColor" stroke="none"/>' +
+                '<path d="m13 17 5.5-5.5 3 3L16 20l-4 1zM17 13l3 3"/>'
+            ) },
             // 11-22 晚：「Agent 选择」页签撤了；11-25 加回来（用户：「把 1.18 版本的外置节点的页，开关，整个这一页的设计都加回来吧，这里打开就是能用，不打开就是不行」），页和 1.1.8 一样。
-            { id: "agents", get label() { return 译("Agent 选择"); }, icon: icon('<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4M9 13v1.5M15 13v1.5M9.5 17.5h5"/>') },
+            { id: "agents", label: "Agent 管理", icon: icon(
+                '<path d="M10.5 18H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M10 3v3M7 10v1.5M13 10v1.5M7.5 14.5h3"/>' +
+                '<rect x="13" y="14" width="9" height="6" rx="3"/><circle cx="19" cy="17" r="1.35" fill="currentColor" stroke="none"/>'
+            ) },
             // API 用文字标识。
             // 12-04 用户：「多模态 API 的那个 tab，可以直接改成 API tab」——对话和媒体的连接都在这一页，上面一排常用国产服务商填 Key 就接好（media/媒体页.js）。
             { id: "media", label: "API", icon: '<span class="bp-rail-wordmark" aria-hidden="true">API</span>' },
-            { id: "software", get label() { return 译("软件"); }, icon: icon('<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>') },
+            { id: "software", label: "软件", icon: icon(
+                '<rect x="2.5" y="3.5" width="19" height="14" rx="2"/><path d="M12 7v6m-2.5-2.5L12 13l2.5-2.5M12 17.5V21M8 21h8"/>'
+            ) },
         ];
         /* 竖排页签的名字（11-25 用户：「我希望手放上去马上显示名称」）：浏览器自带的 title 要停一秒多才出来。
            鼠标一放到 .bp-rail 里的钮上，就在它旁边（哪边地方大放哪边）贴一张小签写它的名字；移开就收。原来的 title 挪到 data-tip，免得一秒后再冒一个。 */
@@ -1120,23 +1153,66 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                 stopped && view === "chat" ? h("p", { className: "bp-stopped-note", role: "status" }, 译("这一块停了，往这里说话它也不会再做。要它接着干，跟它的上一级说；要换人，在图纸上加一块新的。")) : null);
         }
         // 和节点信息页共用项目树，采用当前节点的名称。
-        function NodeNameplate({ doc, sessionId, sessionTitle, tree }) {
+        function NodeNameplate({ doc, sessionId, sessionTitle, tree, rename }) {
             const lookup = doc ? doc.nodeSession || doc.session : sessionId;
             const found = useNodeOfSession(lookup, tree);
-            const resolved = found.node?.nodeSession === lookup && (!doc || doc.id == null || String(doc.id) === String(found.node.id)) ? found.node : null;
+            const resolved = lookup && found.node?.nodeSession === lookup && (!doc || doc.id == null || String(doc.id) === String(found.node.id)) ? found.node : null;
             const current = resolved ? { ...doc, ...resolved } : doc;
             const number = current?.id;
             const isBlueprint = String(number) === "0";
             const prefix = number == null ? "" : `${number} `;
             const rawTitle = current?.title || sessionTitle || 译("未选中节点");
-            const name = isBlueprint ? "Chief of Staff" : current?.name || (prefix && rawTitle.startsWith(prefix) ? rawTitle.slice(prefix.length) : rawTitle);
+            // 外置节点和还没开会话的节点也按项目与编号跟随图纸名称。
+            const brick = current?.root && current.root === tree?.project && number != null
+                ? tree.nodes?.find(item => String(item.号) === String(number) && !item.灰) : null;
+            const name = isBlueprint ? "Chief of Staff" : brick?.名字 || current?.name || (prefix && rawTitle.startsWith(prefix) ? rawTitle.slice(prefix.length) : rawTitle);
             const label = number == null ? name : `${number} · ${name}`;
+            const editable = rename && current?.root && number != null && !isBlueprint && !current.队员 && !brick?.队员;
             // 外置节点（12-02 用户：「加一个 codex 或者 Claude code 的节点类型显示就行了」）：编号和名字中间写是哪一家，和图上卡顶的写法一样。
             const kind = current?.外部?.短名 || "";
             return h("div", { className: "bp-node-plate", "data-bp-handle": "", "data-empty": current ? undefined : "", title: kind ? `${label} · ${kind}` : label, "aria-label": 译("当前节点：{label}", { label: kind ? `${label} · ${kind}` : label }) },
                 number != null ? h("i", {}, number) : null,
                 kind ? h("em", { "data-kind": "" }, kind) : null,
-                h("b", {}, name));
+                editable ? h(NodeNameEditor, { key: JSON.stringify([current.root, number]), name, saveName: value => rename(current, value) }) : h("b", {}, name));
+        }
+        function NodeNameEditor({ name, saveName }) {
+            const [edit, setEdit] = react.useState(null);
+            const [saved, setSaved] = react.useState(null);
+            const saving = react.useRef(false), restoreFocus = react.useRef(false);
+            const errorId = react.useId();
+            const visibleName = saved?.before === name ? saved.value : name;
+            react.useEffect(() => { if (saved && saved.before !== name) setSaved(null); }, [saved, name]);
+            const close = () => { restoreFocus.current = true; setEdit(null); };
+            const save = async event => {
+                event.preventDefault();
+                if (saving.current) return;
+                const value = edit.value.trim();
+                if (!value) { setEdit({ ...edit, error: 译("要写名字") }); return; }
+                if (value === visibleName) { close(); return; }
+                saving.current = true;
+                setEdit({ ...edit, busy: true, error: "" });
+                try { await saveName(value); setSaved({ before: name, value }); close(); }
+                catch (error) { setEdit({ ...edit, busy: false, error: error?.message || 译("保存失败") }); }
+                finally { saving.current = false; }
+            };
+            if (edit) return h("form", { className: "bp-node-rename", onSubmit: save, onKeyDown: event => {
+                if (event.key !== "Escape" || event.nativeEvent?.isComposing) return;
+                event.preventDefault(); event.stopPropagation();
+                if (!saving.current) close();
+            } },
+                h("input", { type: "text", "aria-label": 译("节点名称"), "aria-describedby": edit.error ? errorId : undefined,
+                    maxLength: 60, autoFocus: true, readOnly: edit.busy, value: edit.value, onFocus: event => event.target.select(),
+                    onChange: event => setEdit({ ...edit, value: event.target.value, error: "" }) }),
+                h("button", { type: "submit", disabled: edit.busy, title: 译("保存"), "aria-label": 译("保存") }, "✓"),
+                h("button", { type: "button", disabled: edit.busy, title: 译("取消"), "aria-label": 译("取消"), onClick: close }, "×"),
+                edit.error ? h("p", { id: errorId, role: "alert", className: "bp-node-rename-error" }, edit.error) : null);
+            return h("button", { type: "button", className: "bp-node-edit", title: 译("重命名节点"), "aria-label": 译("重命名节点"),
+                ref: el => { if (el && restoreFocus.current) { restoreFocus.current = false; el.focus(); } },
+                onClick: () => setEdit({ value: visibleName, busy: false, error: "" }) },
+                h("b", {}, visibleName),
+                h("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8,
+                    strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+                    h("path", { d: "m4 20 4-.8L20 7l-3-3L4.8 16.2 4 20ZM15 6l3 3" })));
         }
         // 节点信息＝档案和张力流（新结构 11-05），具体内容按需读取。
         function NodeDocument({ doc, sessionId, tree, status }) {

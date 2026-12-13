@@ -18,6 +18,7 @@ import {
   总管Of, 归总管吗, 待总管的, 替你回, 转给你, 看过, 改收件类, 记项目信息, 下一个编号, 说话算开始, 标记, 记队员, 队员Of, 队员们, 节点模型, 设节点模型
 } from './src/index.js'
 import { 节点叫法 } from './src/内核/index.js'
+import { 分支上下文, 存分支上下文 } from './src/内核/分支上下文.js'
 import { 存大师 } from '../host/src/大师.js'
 
 // 原话流水夹换成临时的（开场段读 dreaming 两页、你说话时会记一句），不碰真的 ~/.blueprint/流水/。
@@ -31,6 +32,26 @@ function 新项目(t) {
   return { 根, 库 }
 }
 const 号们 = 们 => 们.map(节 => 节.编号)
+
+test('旧项目原地升级节点类型时保留节点、顺序和外部会话', t => {
+  const { 根, 库 } = 新项目(t)
+  const 母 = 开节点(库, { 名字: '原节点', 类型: 'codex' })
+  const 子 = 开节点(库, { 名字: '原来的子节点', 上一层: 母 })
+  改外部(库, 母, () => ({ 线程: 'codex-session', state: 'done' }))
+  const 原节点 = 节点们(库), 原版本 = 版本们(库, 母), 原事件 = 事件们(库)
+  const 结构 = 库.prepare("SELECT sql FROM sqlite_master WHERE name = '节点'").get().sql
+    .replace('CREATE TABLE "节点"', 'CREATE TABLE "旧节点"')
+    .replace('"类型" TEXT NOT NULL,', '"类型" TEXT NOT NULL CHECK ("类型" IN (\'普通\', \'专家\', \'codex\', \'claude-code\')),')
+  库.exec(`${结构}; INSERT INTO "旧节点" SELECT * FROM "节点";
+    DROP TABLE "节点"; ALTER TABLE "旧节点" RENAME TO "节点";`)
+  关信息库(根)
+  const 升级 = 开信息库(根)
+  assert.deepEqual(节点们(升级), 原节点)
+  assert.deepEqual(事件们(升级), 原事件)
+  assert.deepEqual(版本们(升级, 母), 原版本)
+  const 新 = 开节点(升级, { 名字: '备用对话', 类型: 'antigravity', 上一层: 母 })
+  assert.deepEqual(下一层们(升级, 母).map(节 => 节.编号), [子, 新])
+})
 
 test('新项目一个节点都没有；版本 16，八张表（11-27 加队员，11-29 加纸条）；版本不对的库改名放一边', t => {
   const { 根, 库 } = 新项目(t)
@@ -46,9 +67,9 @@ test('新项目一个节点都没有；版本 16，八张表（11-27 加队员�
   assert.equal(新.prepare('SELECT "值" FROM "项目信息" WHERE "键" = ?').get('版本').值, '16')
 })
 
-test('开节点：编号 N 往上数、删了不复用；排在那一层最后；类型四个（没有 plan）；专家要大师；名字要写', t => {
+test('开节点：编号 N 往上数、删了不复用；排在那一层最后；类型来自 Agent 目录（没有 plan）；专家要大师；名字要写', t => {
   const { 库 } = 新项目(t)
-  assert.deepEqual([...类型们], ['普通', '专家', 'codex', 'claude-code'])
+  assert.deepEqual([...类型们], ['普通', '专家', 'codex', 'claude-code', 'antigravity', 'pi', 'kimi-code', 'minimax-code', 'grok'])
   const a = 开节点(库, { 名字: '游戏', 描述: '做塔防' })
   const b = 开节点(库, { 名字: '第二个根', 类型: '专家', 专家: 'plan' })
   const c = 开节点(库, { 类型: 'codex', 名字: '美术', 上一层: a })
@@ -460,6 +481,45 @@ test('版本：这个位置开过的每个会话都是一版（记会话顺手�
   删节点(库, a)
   assert.equal(库.prepare('SELECT COUNT(*) AS n FROM "版本"').get().n, 0, '删节点连后面的版本一起删')
   assert.ok(根)
+})
+
+test('跨 Agent 分支的对话快照随原始版本保留，原生子分支不重复带进开场', t => {
+  const { 根, 库 } = 新项目(t)
+  const 母 = 开节点(库, { 名字: '母节点' })
+  const 快照 = { 母, 截至: '2026-12-13T12:00:00.000Z', 话们: [{ 谁: '用户', 文: '母对话原文\n第二行' }, { 谁: '助手', 文: '上一轮答案' }] }
+  for (const 类型 of ['普通', 'codex']) {
+    const 编号 = 开节点(库, { 类型, 名字: '跨 Agent 分支', 上一层: 母, 分支: true })
+    const 接上 = 会话 => 类型 === '普通' ? 记会话(库, 编号, 会话) : 改外部(库, 编号, () => ({ 线程: 会话 }))
+    存分支上下文(库, 编号, 快照)
+    assert.deepEqual(分支上下文(库, 编号), 快照)
+    assert.match(开场段(根, 编号), /用户\n> 母对话原文\n> 第二行\n\n助手\n> 上一轮答案/)
+    assert.doesNotMatch(开场段(根, 编号, { 继承对话: false }), /上一轮答案/)
+    接上('分支首版')
+    assert.deepEqual(分支上下文(库, 编号), 快照)
+    重置(库, 编号)
+    assert.equal(分支上下文(库, 编号), null)
+    接上('分支新版')
+    assert.doesNotMatch(开场段(根, 编号), /上一轮答案/)
+    切版本(库, 编号, 1)
+    assert.deepEqual(分支上下文(库, 编号), 快照)
+  }
+  const 草稿 = 开节点(库, { 名字: '待开分支', 上一层: 母, 分支: true })
+  存分支上下文(库, 草稿, 快照)
+  记会话(库, 草稿, '未开的会话')
+  记会话(库, 草稿, null)
+  assert.deepEqual(分支上下文(库, 草稿), 快照)
+  重置(库, 草稿)
+  记会话(库, 草稿, '重置后开成')
+  assert.equal(分支上下文(库, 草稿), null)
+  const 原生分支 = 开节点(库, { 名字: '原生分支', 上一层: 母, 分支: true })
+  记会话(库, 原生分支, '原生分叉')
+  存分支上下文(库, 原生分支, 快照, { 加入开场: false })
+  关信息库(根)
+  const 重开的库 = 开信息库(根)
+  assert.deepEqual(分支上下文(重开的库, 原生分支), 快照)
+  assert.doesNotMatch(开场段(根, 原生分支), /上一轮答案/)
+  删节点(重开的库, 原生分支)
+  assert.equal(分支上下文(重开的库, 原生分支, { 会话: '原生分叉' }), null)
 })
 
 test('缩略（段四）：影子写进节点；分工表有缩略写缩略、没有写描述；和原来一样不写；不记事件、不算结构变了', t => {

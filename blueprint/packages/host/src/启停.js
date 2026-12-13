@@ -25,9 +25,10 @@ import { 听, 开信息库, 节点Of, 记事件, 你, 方案Of, 收件Of, 你开
 import { 会话器Of, 排, 会话号Of, 记住 } from '../../defaults/src/会话器.js'
 import { 开场段, 开工话, 继续话, 用户回了话, 填 } from '../../defaults/src/看得到.js'
 import { 节选 } from '../../defaults/src/页.js'
-import { 是外部worker, 开工外部worker, 停外部worker, 外部worker在跑 } from '../../defaults/src/外部agent/外部worker.js'
+import { 是外部worker, 停外部worker, 外部worker在跑 } from '../../defaults/src/外部agent/外部worker.js'
 import { Codex说, Codex关 } from '../../defaults/src/外部agent/Codex会话.js'
 import { Claude说, Claude关 } from '../../defaults/src/外部agent/Claude会话.js'
+import { ACP说, ACP关 } from '../../defaults/src/外部agent/ACP会话.js'
 import { 改外部 } from '../../defaults/src/内核/节点.js'
 import { 换对话记录 } from '../../defaults/src/外部agent/对话版本.js'
 import { 做完的前缀 } from './影子.js'
@@ -69,29 +70,39 @@ const 记 = (库, 种类, 编号) => { try { 记事件(库, { 谁: 你, 种类, 
 /**
  * 用户点开一个还没开过会话的节点：只把会话开好、不叫它跑（它等你开口或点开始）。外部节点没有对话。回会话号。
  */
-export async function 开对话(根, 编号) {
+export async function 开对话(根, 编号, { 导入历史, 标题 } = {}) {
   const { api, 节 } = 找(根, 编号)
   if (节.会话) return 节.会话
   if (是外部worker(节)) throw new Error('交给外部 agent 的节点没有对话')
-  const agent = await 排(根, 节.编号, () => 会话器Of(api, 根).拿(节.编号))
+  const agent = await 排(根, 节.编号, async () => {
+    const 开的 = await 会话器Of(api, 根).拿(节.编号, { 导入历史 })
+    if (导入历史) {
+      api.会话.标(开的, 标题)
+      await api.会话.保存(开的)
+    }
+    return 开的
+  })
+  if (导入历史 && !agent) throw new Error(`${节.编号} 的导入会话没保存`)
   const 会话 = agent?.session?.id || 会话号Of(根, 节.编号)
   if (!会话) throw new Error(`${节.编号} 的对话没开成`)
   return 会话
 }
 
 /** 加节点时勾了「继承上下文」：从上一层那个节点做完的最后一轮分叉出新节点的会话，不叫它跑。分不了回 null（不开会话）。 */
-export async function 继承开对话(根, 编号, 从) {
-  const { api, 节 } = 找(根, 编号)
+export async function 继承开对话(根, 编号, 从, { 截至, 源会话 } = {}) {
+  const { api, 库, 节 } = 找(根, 编号)
   if (节.会话) return 节.会话
   if (是外部worker(节) || !从) return null
-  const 母 = 节点Of(开信息库(根), String(从))
-  if (!母 || 是外部worker(母) || !母.会话) return null
-  const 器 = 会话器Of(api, 根)
-  const 母agent = await 器.拿(母.编号)
-  const 种子 = 母agent ? 做完的前缀(母agent) : []
-  if (!种子.length) return null
-  const agent = await 排(根, 节.编号, () => 器.拿(节.编号, { 叉自: 母agent, 种子 }))
-  return agent?.session?.id || 会话号Of(根, 节.编号) || null
+  return (await 排(根, 节.编号, async () => {
+    const 母 = 节点Of(库, String(从))
+    if (!母 || 是外部worker(母) || !母.会话 || (源会话 && 母.会话 !== 源会话)) return null
+    const 器 = 会话器Of(api, 根)
+    const 母agent = await 器.拿(母.编号)
+    const 种子 = 母agent ? 做完的前缀(母agent, 截至) : []
+    if (!种子.length) return null
+    const agent = await 器.拿(节.编号, { 叉自: 母agent, 种子 })
+    return agent?.session?.id || 节点Of(库, 节.编号)?.会话 || null
+  })) || null
 }
 
 /** 用户点开始（11-25 撤了 start_nodes，只有用户点）。已经在跑就不动。回这次开了没有。 */
@@ -99,21 +110,10 @@ export async function 开始(根, 编号) {
   const { api, 库, 节 } = 找(根, 编号)
   if (是外部worker(节)) {
     if (外部worker在跑(根, 节.编号)) return false
-    // Codex（11-25 改走 app-server 会话）：开场只在第一次开会话时带上，之后接着它自己的会话；记录里这句算"系统"说的。
-    if (节.类型 === 'codex') {
-      记(库, '开始', 节.编号)
-      await Codex说(根, 节.编号, 节.外部?.线程 || 节.外部?.state ? 继续话() : 开工话(), { 开场: await 开场段(根, 节.编号), 谁: '系统' })
-      return true
-    }
-    // Claude Code（11-26 照 Codex 改走会话）：同上，会话号在「外部」的 会话。
-    if (节.类型 === 'claude-code') {
-      记(库, '开始', 节.编号)
-      await Claude说(根, 节.编号, 节.外部?.会话 || 节.外部?.state ? 继续话() : 开工话(), { 开场: await 开场段(根, 节.编号), 谁: '系统' })
-      return true
-    }
-    const 第一句 = [await 开场段(根, 节.编号), 节.外部?.state ? 继续话() : 开工话()].filter(s => String(s ?? '').trim()).join('\n\n')
+    const 说 = 外部说Of(节.类型), 开场 = await 开场段(根, 节.编号)
+    const 跑过 = 节.外部?.线程 || 节.外部?.会话 || 节.外部?.state
     记(库, '开始', 节.编号)
-    await 开工外部worker(根, 节.编号, 第一句)
+    await 说(根, 节.编号, 跑过 ? 继续话() : 开工话(), { 开场, 谁: '系统' })
     return true
   }
   return !!(await 排(根, 节.编号, async () => {
@@ -127,13 +127,15 @@ export async function 开始(根, 编号) {
   }))
 }
 
+export const 外部说Of = 类型 => 类型 === 'codex' ? Codex说 : 类型 === 'claude-code' ? Claude说 : ACP说
+const 外部关Of = 类型 => 类型 === 'codex' ? Codex关 : 类型 === 'claude-code' ? Claude关 : ACP关
+
 /** 给一个节点送一段系统的话（纸条、纸条回话）：在跑就插进这一轮，停着就开一轮（记"开始"）。外部节点走它们自己的会话。不进用户的原话流水。 */
 async function 送到(根, 编号, 文) {
   const { api, 库, 节 } = 找(根, 编号)
   if (是外部worker(节)) {
-    if (节.类型 !== 'codex' && 节.类型 !== 'claude-code') throw new Error(`${节.编号} 收不了纸条`)
     if (!外部worker在跑(根, 节.编号)) 记(库, '开始', 节.编号)
-    const 说 = 节.类型 === 'codex' ? Codex说 : Claude说
+    const 说 = 外部说Of(节.类型)
     await 说(根, 节.编号, 文, { 开场: await 开场段(根, 节.编号), 谁: '系统' })
     return
   }
@@ -196,8 +198,8 @@ function 重置了(事件) {
   // Codex 节点重置＝新的一版：关掉它的服务、忘掉会话号，下次开工开一条新会话。
   const 库 = 开信息库(根), 节 = 库 && 节点Of(库, String(编号))
   // 外部节点重置＝新的一版（内核已经忘了它的会话号）：关掉程序，把这一版的对话记录收起来，下次开始是空的、开新会话。
-  if (节?.类型 === 'codex' || 节?.类型 === 'claude-code') {
-    if (节.类型 === 'codex') Codex关(根, String(编号)); else Claude关(根, String(编号))
+  if (是外部worker(节)) {
+    外部关Of(节.类型)(根, String(编号))
     try { 换对话记录(根, String(编号), 旧) } catch (e) { 喊(`外部节点 ${编号} 的对话记录没收起来`, e) }
   }
   const agent = 旧 && api.会话.活着的(String(旧))
@@ -209,8 +211,8 @@ function 切版本了(事件) {
   const 根 = 事件?.根, 编号 = 事件?.节点
   if (!根 || !编号) return
   const 库 = 开信息库(根), 节 = 库 && 节点Of(库, String(编号))
-  if (节?.类型 !== 'codex' && 节?.类型 !== 'claude-code') return
-  if (节.类型 === 'codex') Codex关(根, String(编号)); else Claude关(根, String(编号))
+  if (!是外部worker(节)) return
+  外部关Of(节.类型)(根, String(编号))
   try { 换对话记录(根, String(编号), 事件.带?.旧会话, 事件.带?.会话) } catch (e) { 喊(`外部节点 ${编号} 的对话记录没换过来`, e) }
 }
 
@@ -228,6 +230,7 @@ function 删了(事件) {
     if (外部worker在跑(根, 号)) void 停外部worker(根, 号, '这个节点被删了').catch(e => 喊(`外部节点 ${号} 没停下`, e))
     Codex关(根, 号)
     Claude关(根, 号)
+    ACP关(根, 号)
   }
 }
 

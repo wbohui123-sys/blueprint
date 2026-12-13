@@ -4,6 +4,7 @@
  * 11-16 起节点身上的块不在这里记：项目的 `系统文档/框架/` 就是全部（框架.js，用户：「前端显示与后端文件就是一个东西」）。
  * 没有装配文件时，照预设建一份（`预设们`）；预设里的块是同一个文件夹下的 `框架/`（自带的默认预设用 `blueprint/presets/default/框架/`）。
  */
+import { 外部Agent们 } from '../../defaults/src/外部agent/目录.js'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -55,7 +56,7 @@ export function 预设们() {
  * 框架里一种类型的文件夹叫什么（`系统文档/框架/<这个名字>/`）；`框架.js` 也从这里拿（11-22 自由蓝图）。
  * 类型四个：普通、专家、codex、claude-code（plan 是专家的一张系统自带大师卡，不是类型）；`普通` 没有自己的一夹，只有 `所有节点`。
  */
-export const 类型夹名 = Object.freeze({ 专家: '专家', codex: 'codex', 'claude-code': 'claude-code' })
+export const 类型夹名 = Object.freeze({ 专家: '专家', ...Object.fromEntries(外部Agent们.map(项 => [项.类型, 项.类型])) })
 /** 装在整个项目（所有节点）上的那一夹。 */
 export const 全部夹名 = '所有节点'
 

@@ -1,27 +1,33 @@
 // 新建时还没有 Session；目录与失效事件沿 dsh 的 Host 级模型契约。
 function createBlueprintModelSettings(ctx) {
-    let remote;
+    let remoteScope;
     const listeners = new Set();
     // 图纸里新建节点的面板（canvas 加节点.js，12-04 挑模型）也要知道模型变了：顺手发一个窗口事件，它再读一次目录。
     const 窗 = typeof window === 'undefined' ? null : window;
-    const notify = () => { for (const listener of listeners) listener(); 窗?.dispatchEvent(new CustomEvent('blueprint-models-changed')); };
+    const 更新目录 = () => { for (const listener of listeners) listener(); };
+    const notify = () => 窗 ? 窗.dispatchEvent(new Event('blueprint-models-changed')) : 更新目录();
     // 面板里「去接上」（还没接上的 GLM、Kimi、MiniMax）：打开 dsh 自己的模型设置（canvas 不认得 ctx，发事件过来）。
     const 开设置 = () => { try { settings.open(); } catch (error) { console.log(`Blueprint: ⚠️ 模型设置没打开 —— ${error?.message || error}`); } };
-    ctx.inject(['remote', 'remote.session'], scope => scope.effect(() => {
-        remote = scope.remote;
+    ctx.inject(['remote'], scope => scope.effect(() => {
+        remoteScope = scope;
         const disposers = [
-            ...['llm/adapters-updated', 'settings/document-updated', 'credentials/record-updated', 'credentials/reference-updated']
-                .map(name => remote.$on(name, notify)),
+            ...['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated', 'credentials/record-updated', 'credentials/reference-updated']
+                .map(name => scope.remote.$on(name, notify)),
             scope.on('connection/reset', notify),
         ];
         窗?.addEventListener('blueprint-open-model-settings', 开设置);
+        窗?.addEventListener('blueprint-models-changed', 更新目录);
         notify();
-        return () => { remote = undefined; 窗?.removeEventListener('blueprint-open-model-settings', 开设置); for (const off of disposers) off(); };
+        return () => { remoteScope = undefined; 窗?.removeEventListener('blueprint-open-model-settings', 开设置);
+            窗?.removeEventListener('blueprint-models-changed', 更新目录); for (const off of disposers) off(); };
     }));
     const settings = {
         read() {
-            if (!remote) return Promise.reject(new Error(译('dsh 模型服务尚未就绪，请稍后重试。')));
-            return remote.session.modelCatalog();
+            const models = remoteScope?.get('remote.models');
+            if (typeof models?.catalog === 'function') return models.catalog();
+            const session = remoteScope?.get('remote.session');
+            if (typeof session?.modelCatalog === 'function') return session.modelCatalog();
+            return Promise.reject(new Error(译('dsh 模型服务尚未就绪，请稍后重试。')));
         },
         subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
         open() {

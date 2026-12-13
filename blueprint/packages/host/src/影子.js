@@ -25,10 +25,10 @@ const 末段字 = agent => {
 }
 
 /** 到上一个 turn/end 为止的事件（seq 就是下标，照 dsh 的 fork 做法）。没有做完的一轮 → 空。 */
-export function 做完的前缀(agent) {
+export function 做完的前缀(agent, 截至) {
   const 们 = agent.session.snapshotEvents?.() || agent.session.ownEvents?.() || []
-  const 末 = 们.findLast(e => e.type === 'turn/end')
-  return 末 === undefined ? [] : 们.slice(0, Number(末.seq ?? 们.indexOf(末)) + 1)
+  const 末 = 们.findLastIndex(e => e.type === 'turn/end' && (截至 === undefined || e.seq === 截至))
+  return 们.slice(0, 末 + 1)
 }
 
 /**

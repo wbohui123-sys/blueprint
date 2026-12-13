@@ -52,20 +52,30 @@ function createBlueprintProjects(ctx) {
         if (pending.has(key)) return pending.get(key);
         const result = work().finally(() => pending.delete(key)); pending.set(key, result); return result;
     };
-    ctx.inject(['workspaces', 'sessions', 'uiSession'], scope => scope.effect(() => {
-        const sources = { workspaces: scope.get('workspaces').list, nativeSessions: scope.get('sessions').list, status: scope.get('uiSession').sessionStatus };
+    ctx.inject(['workspaces', 'sessions'], scope => scope.effect(() => {
+        const workspacesList = scope.get('workspaces').list, sessionsList = scope.get('sessions').list;
         // UI store 只持有需要展示的普通值，不能把 dsh 对象层的原快照递归冻结。
         const sync = () => {
-            const workspaces = sources.workspaces.getSnapshot(), sessions = sources.nativeSessions.getSnapshot();
+            const workspaces = workspacesList.getSnapshot(), sessions = sessionsList.getSnapshot();
             update({
                 workspaces: { phase: workspaces.phase, items: workspaces.items.filter(item => !removedPaths.has(路径键(item.path))).map(item => ({ workspaceId: item.workspaceId, path: item.path, title: item.title, sessionIds: [...item.sessionIds] })) },
                 nativeSessions: { phase: sessions.phase, byId: Object.fromEntries(Object.entries(sessions.byId).map(([id, row]) => [id, { id, title: row.title, cwd: row.cwd, createdAt: row.createdAt, updatedAt: row.updatedAt, lastActive: row.lastActive }])) },
-                status: new Map([...sources.status.getSnapshot()].map(([id, value]) => [id, { running: value.running, pendingInteraction: !!value.pendingInteraction }])),
             });
         };
-        const off = Object.values(sources).map(source => source.subscribe(sync)); sync();
+        const off = [workspacesList.subscribe(sync), sessionsList.subscribe(sync)]; sync();
         return () => off.forEach(stop => stop());
     }));
+    const observeStatus = source => {
+        const sync = () => update({ status: new Map([...source.getSnapshot()].map(([id, value]) => [id, { running: value.running, pendingInteraction: !!value.pendingInteraction }])) });
+        const off = source.subscribe(sync); sync();
+        return off;
+    };
+    ctx.inject(['uiSession'], scope => {
+        const uiSession = scope.get('uiSession');
+        // dsh 0.2 的状态是对象自身属性，0.3 通过独立服务注册。
+        if ('sessionStatus' in uiSession) scope.effect(() => observeStatus(uiSession.sessionStatus));
+    });
+    ctx.inject(['uiSession.sessionStatus'], scope => scope.effect(() => observeStatus(scope.get('uiSession.sessionStatus'))));
     ctx.effect(() => {
         const onStorage = event => { if (event.key === PROJECT_PREFERENCES) { try { const next = JSON.parse(event.newValue || '{}'); if (next && typeof next === 'object' && !Array.isArray(next)) update({ preferences: next }); } catch {} } };
         window.addEventListener('storage', onStorage);
@@ -146,6 +156,10 @@ function createBlueprintProjects(ctx) {
                 body: JSON.stringify({ 项目: project.path, name }) });
             if (state.getSnapshot().preferences[project.key]?.名字) setPreference(project.key, { 名字: name });
             await refresh(project.root || undefined);
+        },
+        async renameBlueprintNode({ root, id }, name) {
+            await request('platform', {}, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 项目: root, 动作: '改节点', 编号: id, 名字: name }) });
         },
         /** 首页卡上的「修改」（11-28）：名字、一句话说明一起存；只改了一样就只送那一样。 */
         async saveBlueprintProjectInfo(project, { name, 说明 } = {}) {

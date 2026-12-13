@@ -58,29 +58,42 @@ test('无能力、错误默认值及提交期间都不捏造可发送的档位',
 });
 
 test('打开共享原生模型设置，跟随 owner 替换；原生事件通知刷新并在卸载时清理', async () => {
-    const context = vm.createContext({}); vm.runInContext(source, context);
+    const window = new EventTarget();
+    const context = vm.createContext({ window, Event }); vm.runInContext(source, context);
     const events = new Map(), stops = [], calls = [], sections = [{ options: { id: 'models' } }];
-    let owners = [], mount, remote;
+    const namespaces = new Map();
+    let owners = [], mount;
+    const remote = { $on: (name, listener) => { events.set(name, listener); return () => events.delete(name); } };
     const ctx = {
-        inject: (_dependencies, apply) => { mount = () => apply({ remote,
-            effect: run => stops.push(run()), on: (name, listener) => { events.set(name, listener); return () => events.delete(name); } }); },
+        inject: (dependencies, apply) => {
+            assert.deepEqual(Array.from(dependencies), ['remote']);
+            mount = () => apply({ remote, get: name => namespaces.get(name),
+                effect: run => stops.push(run()), on: (name, listener) => { events.set(name, listener); return () => events.delete(name); } });
+        },
         slots: { entries: name => name === 'sidebar.settings' ? owners : sections },
     };
     const settings = context.createBlueprintModelSettings(ctx);
     await assert.rejects(settings.read(), /尚未就绪/);
     assert.throws(settings.open, /尚未就绪/);
     const catalog = { ok: true, value: { groups: [] } };
-    remote = { session: { modelCatalog: async () => catalog }, $on: (name, listener) => { events.set(name, listener); return () => events.delete(name); } };
+    namespaces.set('remote.session', { modelCatalog: async () => catalog });
     let refreshed = 0; const off = settings.subscribe(() => refreshed++);
     mount(); assert.equal(refreshed, 1);
     assert.equal(await settings.read(), catalog);
+    const nextCatalog = { ok: true, value: { groups: [{ id: 'deepseek-account', models: [{ id: 'test-model' }] }] } };
+    namespaces.set('remote.models', { catalog: async () => nextCatalog });
+    assert.equal(await settings.read(), nextCatalog);
+    namespaces.delete('remote.session');
+    assert.equal(await settings.read(), nextCatalog);
     const owner = label => ({ options: {}, store: { create: () => ({ actions: { openSection: id => calls.push(label + ':' + id) } }) } });
     owners = [owner('original')]; settings.open();
     owners = [owner('replacement')]; settings.open();
     assert.deepEqual(calls, ['original:models', 'replacement:models']);
-    events.get('settings/document-updated')(); events.get('llm/adapters-updated')(); events.get('connection/reset')();
-    assert.equal(refreshed, 4);
-    off(); events.get('credentials/reference-updated')(); assert.equal(refreshed, 4);
+    events.get('settings/document-updated')(); events.get('llm/adapters-updated')(); events.get('llm/models-updated')(); events.get('connection/reset')();
+    assert.equal(refreshed, 5);
+    window.dispatchEvent(new Event('blueprint-models-changed')); assert.equal(refreshed, 6);
     stops.forEach(stop => stop()); assert.equal(events.size, 0);
+    window.dispatchEvent(new Event('blueprint-models-changed')); assert.equal(refreshed, 6);
+    off();
     await assert.rejects(settings.read(), /尚未就绪/);
 });

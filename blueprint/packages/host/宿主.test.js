@@ -21,6 +21,7 @@ import { 大师们, 存大师, 删大师 } from './src/大师.js'
 import { 开始, 暂停, 开对话, 继承开对话, 送纸条 } from './src/启停.js'
 import { 换模型, 项目模型 } from './src/模型.js'
 import { 开信息库, 关信息库, 节点Of, 会话的节点, 开节点, 挪节点, 删节点, 事件们, 方案Of, 待定方案们, 确认方案, 撤方案, 待你的, 收件Of, 回收件, 记项目信息, 版本们, 重置, 切版本, 待总管的, 节点们 as 全部节点, 待定纸条们, 纸条Of } from '../defaults/src/内核/index.js'
+import { 分支上下文, 存分支上下文 } from '../defaults/src/内核/分支上下文.js'
 import { 全部原话 } from '../defaults/src/记忆/流水.js'
 import { 都排完 } from '../defaults/src/会话器.js'
 import { 写子代理开关, 写选择偏好 } from '../defaults/src/外部agent/开关.js'
@@ -92,7 +93,7 @@ async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
     const 事件们 = []
     const agent = {
       id, options, status: 'idle', 事件们, 种子: seed, 收件: [], 插进: [], 轮们: [], 轮数: 0, 闲: Promise.resolve(), 收掉: [], 局部工具: new Map(),
-      session: { id, header: { cwd: meta.cwd ?? 根 }, ownEvents: () => 事件们, snapshotEvents: () => [...seed, ...事件们], append: (type, data) => { 事件们.push({ type, data }) } },
+      session: { id, header: { ...meta, cwd: meta.cwd ?? 根 }, ownEvents: () => 事件们, snapshotEvents: () => [...seed, ...事件们], append: (type, data) => { 事件们.push({ type, data }) } },
       ctx: { get: 名 => 名 === 'tools' ? { restrict: r => { agent.收掉 = r.deny }, register: 工 => { agent.局部工具.set(工.name, 工); return () => agent.局部工具.delete(工.name) } } : undefined },
       followup(m) { this.收件.push(m); if (this.status === 'idle') 开跑(this) },
       steer(m) { this.插进.push(m) }, inject() {}, cancel() { this.砍了 = true; this.被砍 = true },
@@ -107,13 +108,13 @@ async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
     async create({ sessionId, meta, agentOptions, seed, setup }) {
       const a = 新agent(sessionId, meta, agentOptions, seed || [])
       await setup?.({ get: 名 => 名 === 'agentPresets' ? 预设们 : undefined }, a)
-      await 都调('agent/created', { agent: a })
+      await 都调('agent/created', { agent: a, source: 'startup' })
       return { agent: a }
     },
     async resume({ resumeSessionId, setup }) {
       const a = 新agent(resumeSessionId, { cwd: 根 })
       await setup?.({ get: 名 => 名 === 'agentPresets' ? 预设们 : undefined }, a)
-      await 都调('agent/created', { agent: a })
+      await 都调('agent/created', { agent: a, source: 'resume' })
       return { agent: a }
     },
   }
@@ -153,7 +154,7 @@ async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
     throw new Error('静不下来')
   }
   const 会话Of = 编号 => 会话们.get(节点Of(库(), 编号)?.会话)
-  return { ctx, 工具, 会话们, 新agent, 调, 会话Of, 静下来 }
+  return { ctx, 工具, 会话们, 新agent, 调, 会话Of, 静下来, 都调 }
 }
 
 // N0 当它已经发过：这份测试照旧从 N1 数（11-26 起第一个节点是 N0，内核.test.js 另有一条测它）
@@ -337,6 +338,60 @@ test('继承上下文（11-23）：新节点的会话从上一层做完的那段
   assert.ok(第一步.includes(`${子}「关卡」`), '第一步放它自己的开场')
   assert.ok(第一步.trim().endsWith(开工话().trim()), '送的是开工')
   assert.equal(await 继承开对话(根, 子, 母), 会话, '有会话了再调：回原来那个')
+})
+
+test('轮尾原生分叉在原节点下面建独立节点，保留所选轮次和原生会话', async t => {
+  const 根 = await 新项目(t)
+  const 库 = 新库(根)
+  const d = await 假dsh(t, 根, { 模型们: { N1: ({ 轮 }) => ({ 说: `第 ${轮} 轮` }) } })
+  const 母 = 开节点(库, { 类型: '普通', 名字: '地图' })
+  const 跨Agent前缀 = { 母: 'N0', 截至: null, 话们: [{ 谁: '用户', 文: '来自另一 Agent 的地图对话' }] }
+  存分支上下文(库, 母, 跨Agent前缀)
+  await 开始(根, 母)
+  await d.静下来()
+  const 母agent = d.会话Of(母)
+  assert.match(母agent.轮们[0].步们[0], /来自另一 Agent 的地图对话/)
+  const 第一轮 = 母agent.session.snapshotEvents()
+  await 开始(根, 母)
+  await d.静下来()
+  assert.ok(母agent.session.snapshotEvents().length > 第一轮.length)
+
+  const 原生分叉 = (sessionId, parentSession, meta = {}) => d.ctx.root.agents.create({
+    sessionId, seed: 第一轮, meta: { cwd: 根, parentSession, isSeeded: true, agentPreset: 'blueprint', ...meta },
+  })
+  const { agent: 分支 } = await 原生分叉('session-turn-branch', 母agent.session.id)
+  const 子 = 会话的节点(库, 分支.session.id)
+  assert.equal(子?.上一层, 母)
+  assert.equal(子.类型, '普通')
+  assert.equal(子.名字, `${母}.1`)
+  assert.deepEqual(分支上下文(库, 子.编号), 跨Agent前缀)
+  assert.equal(分支上下文(库, 子.编号, { 用于开场: true }), null)
+  assert.equal(事件们(库, { 种类: '开节点', 节点: 子.编号 })[0].带.分支, true)
+  assert.deepEqual(分支.session.snapshotEvents(), 第一轮, '沿用原生分叉的历史截面')
+  assert.equal(分支.轮们.length, 0, '创建分支时保持待机')
+  assert.equal(节点Of(库, 母).会话, 母agent.session.id)
+
+  const { agent: 再分支 } = await 原生分叉('session-nested-branch', 分支.session.id)
+  assert.equal(会话的节点(库, 再分支.session.id)?.上一层, 子.编号, '只继承过上下文的分支也能继续分叉')
+  重置(库, 母)
+  const { agent: 旧版分支 } = await 原生分叉('session-old-version-branch', 母agent.session.id)
+  const 旧版后代 = 会话的节点(库, 旧版分支.session.id)
+  assert.equal(旧版后代?.上一层, 母, '旧版会话仍指向原节点')
+  assert.equal(旧版后代.名字, `${母}.2`)
+  assert.deepEqual(分支上下文(库, 旧版后代.编号), 跨Agent前缀)
+
+  const 原数量 = 全部节点(库).length
+  await d.都调('agent/created', { agent: 分支, source: 'startup' })
+  const 旧分叉 = d.新agent('session-resumed-branch', { cwd: 根, parentSession: 母agent.session.id, isSeeded: true }, {}, 第一轮)
+  await d.都调('agent/created', { agent: 旧分叉, source: 'resume' })
+  await 原生分叉('shadow-internal-branch', 母agent.session.id)
+  await 原生分叉('session-subagent-branch', 母agent.session.id, { origin: 'subagent' })
+  await 原生分叉('session-delegated-branch', 母agent.session.id, { delegationDepth: 1 })
+  assert.equal(全部节点(库).length, 原数量, '重复通知、恢复和内部会话不会新建节点')
+
+  const 面板子 = 开节点(库, { 类型: '普通', 名字: '面板分支', 上一层: 子.编号 })
+  assert.ok(await 继承开对话(根, 面板子, 子.编号))
+  assert.equal(全部节点(库).length, 原数量 + 1, '面板已建的子节点只绑定它自己的会话')
 })
 
 test('用户直接对没开工的节点说话：第一步照样先放【开场】；之后开、挪节点（结构变了），它下一轮最前面插【结构变了】，没变不插', async t => {
@@ -786,6 +841,16 @@ test('项目的模型：新开的会话用它（开的时候带上、记一条 m
   选过.length = 0
   assert.equal((await 换模型(根, { provider: 'deepseek', model: 'v4-flash', reasoningEffort: 'off' })).length, 2)
   assert.deepEqual(选过[0][1], { provider: 'deepseek', model: 'v4-flash', reasoningEffort: 'off' }, '给了模型就用给的')
+  // DSH 0.3 由活会话直接记录选择，旧版本才调用 controller 的方法。
+  const controller = d.ctx.get('sessionController')
+  delete controller.agents.selectForNextRequest
+  for (const 号 of [甲, 乙]) {
+    const agent = d.会话Of(号)
+    agent.model = { select: 选 => agent.session.append('model/selection', 选) }
+  }
+  const GPT = { provider: 'blueprint-magpie', model: 'codex/gpt-test', reasoningEffort: 'medium' }
+  assert.deepEqual((await 换模型(根, GPT)).sort(), [甲, 乙].sort())
+  assert.deepEqual(d.会话Of(甲).事件们.findLast(e => e.type === 'model/selection')?.data, GPT)
   记项目信息(库, '模型', JSON.stringify({ provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'max' }))
   const 想 = 开节点(库, { 类型: '专家', 专家: 'spark', 名字: 'spark' }), 划 = 开节点(库, { 类型: '专家', 专家: 'plan', 名字: 'plan' }), 做 = 开节点(库, { 类型: '专家', 专家: '美术设计', 名字: '美术' })
   for (const 号 of [想, 划, 做]) await 开对话(根, 号)
@@ -801,6 +866,20 @@ test('项目没选模型、也没有调用者（11-30：Claude Code 节点摆的
   await 开对话(根, 号)
   assert.deepEqual(d.会话Of(号).options, { provider: 'deepseek', model: 'v4-flash', reasoningEffort: 'high' }, '带上默认模型；思考照节点种类')
   assert.deepEqual(d.会话Of(号).事件们.find(e => e.type === 'model/selection')?.data, { provider: 'deepseek', model: 'v4-flash', reasoningEffort: 'high' })
+})
+
+test('Magpie 模型的思考档按项目所选开新会话，没选时沿用 Magpie 的默认值', async t => {
+  const 根 = await 新项目(t)
+  const 库 = 新库(根)
+  const d = await 假dsh(t, 根)
+  for (const 选 of [{ provider: 'blueprint-magpie', model: 'gateway/with-effort', reasoningEffort: 'medium' },
+    { provider: 'blueprint-magpie', model: 'gateway/default-effort' }]) {
+    记项目信息(库, '模型', JSON.stringify(选))
+    const 号 = 开节点(库, { 类型: '普通', 名字: 选.model })
+    await 开对话(根, 号)
+    assert.deepEqual(d.会话Of(号).options, 选)
+    assert.deepEqual(d.会话Of(号).事件们.find(e => e.type === 'model/selection')?.data, 选)
+  }
 })
 
 test('team 节点（11-25）：它的会话打开 dsh 的智能体团队（agentTeams.setEnabled 只对它）；别的节点不开；dsh 没有这项服务也照样开会话', async t => {

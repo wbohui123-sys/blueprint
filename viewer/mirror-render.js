@@ -61,7 +61,6 @@ function 节点砖态(bands) {
 window.MirrorRender = function(opts){
   const stage = opts.stage, wires = opts.wires;
   const toolbar = opts.projectToolbar;
-  const modelToolbar = toolbar && (opts.projectModelToolbar || toolbar);
   const onSelect = opts.onSelect || (()=>{});
   const onRestart = opts.onRestart || (()=>{});
   /* 新图纸的紧凑节点；保留选项名兼容宿主，不传时沿用旧 Studio 的尺寸与 part 格。 */
@@ -98,8 +97,10 @@ window.MirrorRender = function(opts){
   /* Model 带那张菜单：一次只开一张；点别处、按 Esc 就关。带和菜单自己挡住 mousedown，所以这儿收到的都是「别处」。 */
   const 空关 = () => {};
   let 关菜单 = 空关;
-  document.addEventListener('mousedown', () => 关菜单());
-  document.addEventListener('keydown', e => { if(e.key === 'Escape') 关菜单(); });
+  if(!toolbar){
+    document.addEventListener('mousedown', () => 关菜单());
+    document.addEventListener('keydown', e => { if(e.key === 'Escape') 关菜单(); });
+  }
 
   let T = null, byId = null;
   let selected = null;
@@ -108,7 +109,7 @@ window.MirrorRender = function(opts){
   let 缓存项目 = null, 上回线 = '';
   /* 图纸宿主给的"点中才画的线"（`台树.js` 的 选中线）和上一次排好的锚点：select 时照它重画，不重排。 */
   let 选线Of = null, 选锚 = {};
-  let 工具栏签 = null, 工具栏目录 = null;
+  let 工具栏签 = null;
   const 挪 = (el, x, y) => {
     if(el.style.left !== x+'px') el.style.left = x+'px';
     if(el.style.top !== y+'px') el.style.top = y+'px';
@@ -259,7 +260,7 @@ window.MirrorRender = function(opts){
   /* 卡顶的类型字（和内核 节点叫法、canvas 台树.js 同一套）：agent、它那一类的名字（plan、Blender 建模……；11-30 起不写 expert）、Codex、Claude Code。 */
   // 队员（11-27 用户：「标签从 codex 改成 codex team，dsh 和 Claude code 也是一样」）：照它那一种的字后面加 team（AGENT TEAM、CODEX TEAM、CLAUDE CODE TEAM）。
   // 11-30 用户：「图上卡顶的 expert 也改」「我觉得就是节点名字，类型的名字」——自定义节点只写它那一类的名字（Blender 建模），和 spark、plan 一样。
-  const 本类型字 = n => n.类型 === '专家' && n.大师 ? n.大师 : (类型字[n.类型] || 类型字.普通);
+  const 本类型字 = n => n.类型 === '专家' && n.大师 ? n.大师 : (n.类型显示 || 类型字[n.类型] || 类型字.普通);
   const 卡类型字 = n => n.队员 ? 本类型字(n) + ' team' : 本类型字(n);
   const 是树卡 = n => 顶栏右签 && !n.是Blueprint && n.种类 === 'node';
   /* 紧凑 Dock 与 Run 同宽。Dock 的双层顶栏与单带正文合计 86px，另计两道外边。树上的卡都照这个样子。 */
@@ -402,13 +403,11 @@ window.MirrorRender = function(opts){
     }
     for (const id of T.roots || []) walk(id);
     const 工具栏在 = toolbar && opts.showProjectToolbar?.() && vis.length > 0;
-    const 签 = 工具栏在 ? JSON.stringify([T.project, 当前语言(), !!T.全启, T.全局模型, killLabel(), startLabel()]) : null;
-    const 目录 = 工具栏在 ? 模型目录() : null;
-    const 工具栏变 = toolbar && (签 !== 工具栏签 || 目录 !== 工具栏目录);
+    const 签 = 工具栏在 ? JSON.stringify([T.project, 当前语言(), !!T.全启, killLabel(), startLabel()]) : null;
+    const 工具栏变 = toolbar && 签 !== 工具栏签;
     if(工具栏变){
-      关菜单(); toolbar.replaceChildren();
-      if(modelToolbar !== toolbar) modelToolbar.replaceChildren();
-      工具栏签 = 签; 工具栏目录 = 目录;
+      toolbar.replaceChildren();
+      工具栏签 = 签;
     }
     const inVis = new Set(vis.map(n=>n.node_id));
     for(const [id,c] of 砖缓存) if(!inVis.has(id)){
@@ -477,7 +476,7 @@ window.MirrorRender = function(opts){
     const 脉高 = T.脉搏 ? PH + SGAP : 0;
     let 脉y = pos[根.node_id].y + (RH(根)-BH(根))/2 - PGAP - 启高 - SH - 脉高;
     /* 「全局」那一行压在 PULSE 正上方，一起算顶边 */
-    const 模高 = T.全局模型 ? MH + MGAP : 0;
+    const 模高 = !toolbar && T.全局模型 ? MH + MGAP : 0;
     if(!宿主 && 脉y - 模高 < PAD){ const d = PAD-(脉y-模高); for(const k in pos) pos[k].y += d; cursor += d; 脉y += d; }
     /* 宿主（座位图纸）可以逐条给位置：10-24 起总闸摆在总座位卡下面，停、启在上，全局模型在最下面。没给的照原来的顺序算。 */
     const 总控 = 宿主?.总控, 总控x = 总控?.x ?? xL(0);
@@ -494,8 +493,8 @@ window.MirrorRender = function(opts){
 
     const anchors = {};
     for(const k in lastPos) delete lastPos[k];
-    const 放总控 = (el, host = toolbar) => {
-      (host || stage).appendChild(el);
+    const 放总控 = el => {
+      (toolbar || stage).appendChild(el);
       if(!toolbar) 顺序.push(el);
     };
 
@@ -550,9 +549,9 @@ window.MirrorRender = function(opts){
       放总控(区);
     }
 
-    /* ── Model 带（`DESIGN_GUIDE.md` 3.8b）：PULSE 正上方 `[Model][模型名 ▾][档位 ▾]`。**一个字都不判断** ——
+    /* ── 旧 Studio 的 Model 带：PULSE 正上方 `[Model][模型名 ▾][档位 ▾]`。**一个字都不判断** ——
            选中哪项只看服务端带下来的 `T.全局模型.值`，选了交给宿主。菜单自己画，从点开那一段正下方长出来。 ── */
-    if(T.全局模型){
+    if(!toolbar && T.全局模型){
       const G = T.全局模型, 值 = G.值 || null, 目 = 模型目录();
       const 单 = [];
       for(const g of (目 && 目.groups) || []) for(const m of g.models || [])
@@ -563,20 +562,19 @@ window.MirrorRender = function(opts){
       const 档 = (值 && 值.reasoningEffort) || '';
       const 档名 = (档们.find(x => x.id === 档) || {}).name || 档 || '—';
       const 带 = document.createElement('div');
-      带.className = 'nmodel' + (总控 || toolbar ? ' bpc-project-control' : '');
-      if(!toolbar) 带.style.cssText = `left:${总控x}px;top:${模y}px;width:${总控?.w || 220}px;height:${MH}px`;
+      带.className = 'nmodel' + (总控 ? ' bpc-project-control' : '');
+      带.style.cssText = `left:${总控x}px;top:${模y}px;width:${总控?.w || 220}px;height:${MH}px`;
       带.title = 译('全局模型：改的这一下，这个项目所有节点都换成它；之后单独改某个节点它不管');
-      const 模型签 = toolbar ? esc(译('模型')) : 'Model';
       /* `占位` ＝ 宿主给的一句默认文字（新项目还没建时）：只摆字，两段都点不动，不冒充哪个模型 */
       if(G.占位){
-        带.innerHTML = `<div class="pn">${模型签}</div>`
+        带.innerHTML = `<div class="pn">Model</div>`
           + `<div class="seg m dead"><span>${esc(G.占位)}</span></div>`
           + `<div class="seg e dead"><span>—</span></div>`;
         带.title = G.占位;
         带.addEventListener('mousedown', e => e.stopPropagation());
-        放总控(带, modelToolbar);
+        放总控(带);
       }else{
-      带.innerHTML = `<div class="pn">${模型签}</div>`
+      带.innerHTML = `<div class="pn">Model</div>`
         + `<div class="seg m" role="button" tabindex="0"><span>${esc(当前 ? 当前.name : 译('读取中…'))}</span><i>▾</i></div>`
         + (档们.length
             ? `<div class="seg e" role="button" tabindex="0"><span>${esc(档名)}</span><i>▾</i></div>`
@@ -594,8 +592,7 @@ window.MirrorRender = function(opts){
         段.querySelector('i').textContent = '▴';
         const 单子 = document.createElement('div');
         单子.className = 'nmenu';
-        单子.style.cssText = toolbar ? `right:0;top:100%;min-width:${段.offsetWidth + 2}px`
-          : `left:${总控x + 段.offsetLeft}px;top:${模y + 带.offsetHeight}px;min-width:${段.offsetWidth + 2}px`;
+        单子.style.cssText = `left:${总控x + 段.offsetLeft}px;top:${模y + 带.offsetHeight}px;min-width:${段.offsetWidth + 2}px`;
         单子.innerHTML = 项们.map((x,i) => `<div role="button" tabindex="0" data-i="${i}"${x.on?' class="on"':''}>${esc(x.名)}</div>`).join('');
         单子.addEventListener('mousedown', e => e.stopPropagation());
         单子.addEventListener('click', e => {
@@ -613,7 +610,7 @@ window.MirrorRender = function(opts){
             rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
           }
         });
-        (toolbar ? 带 : stage).appendChild(单子);
+        stage.appendChild(单子);
         关菜单 = () => { 单子.remove(); 段.classList.remove('open'); 段.querySelector('i').textContent = '▾'; 关菜单 = 空关; };
       };
       const 可按 = (段, 按) => {
@@ -621,8 +618,7 @@ window.MirrorRender = function(opts){
         段.addEventListener('keydown', e => {
           if(e.key==='Enter'||e.key===' '){
             e.preventDefault(); 按();
-            const controls = modelToolbar || stage;
-            (controls.querySelector('.nmenu .on') || controls.querySelector('.nmenu [data-i]'))?.focus();
+            (stage.querySelector('.nmenu .on') || stage.querySelector('.nmenu [data-i]'))?.focus();
           }
         });
       };
@@ -637,7 +633,7 @@ window.MirrorRender = function(opts){
         const x = 档们[i];
         if(x && x.id !== 档 && 当前) onGlobalModel({provider:当前.provider, model:当前.model, reasoningEffort:x.id}, G['会话']);
       }));
-      放总控(带, modelToolbar);
+      放总控(带);
       }
     }
     }

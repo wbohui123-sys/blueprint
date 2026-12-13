@@ -27,7 +27,9 @@ import { 专家们, 自带技能们 } from './专家.js'
 import { 装媒体工具 } from './媒体工具.js'
 import { 挑应对, 忘了上次, 应对来路 } from './selector.js'
 import { 接上, 删掉的会话, 记住 } from './启停.js'
-import { 开信息库, 会话的节点, 节点Of, 记看到结构, 放收件, 待你的, 你开口, 改收件类, 说话算开始, 回纸条们 } from '../../defaults/src/内核/index.js'
+import { 开信息库, 会话的节点, 节点Of, 记看到结构, 放收件, 待你的, 你开口, 改收件类, 说话算开始, 回纸条们, 事务, 开节点, 记会话, 跑它的 } from '../../defaults/src/内核/index.js'
+import { 默认分支名 } from '../../defaults/src/内核/节点.js'
+import { 分支上下文, 存分支上下文 } from '../../defaults/src/内核/分支上下文.js'
 import { 简介上限, 分工参数, 分工说明, 摆方案, 可派外置 as 可派外置Of, 纸条参数, 纸条说明, 递纸条 } from './分工工具.js'
 import { 会话器Of } from '../../defaults/src/会话器.js'
 import { 开场段, 结构变了话 } from '../../defaults/src/看得到.js'
@@ -76,6 +78,24 @@ export function 认节点(agent) {
   const 根 = 根Of(agent)
   const 库 = 根 && 开信息库(根)
   return 钩子节点(库 && 会话的节点(库, agent.session.id)) || null
+}
+
+/** dsh 的用户分叉已经按所选事件截好历史，把这条会话挂到原节点下面。 */
+function 分叉挂到图上(agent, source) {
+  const 会话 = agent?.session, 头 = 会话?.header
+  if (source !== 'startup' || !头?.isSeeded || !头.parentSession || 头.origin || 头.delegationDepth || !会话.id.startsWith('session-')) return
+  const 库 = 头.cwd && 开信息库(头.cwd)
+  if (!库) return
+  const 母 = 会话的节点(库, 头.parentSession, { 含旧版: true })
+  if (!母 || 母.隐藏 || 跑它的(母.类型) !== 'dsh') return
+  事务(库, () => {
+    if (会话的节点(库, 会话.id, { 含旧版: true })) return
+    const 名字 = 默认分支名(库, 母)
+    const 编号 = 开节点(库, { 名字, 上一层: 母.编号, 分支: true })
+    记会话(库, 编号, 会话.id)
+    const 上下文 = 分支上下文(库, 母.编号, { 会话: 头.parentSession })
+    if (上下文) 存分支上下文(库, 编号, 上下文, { 加入开场: false })
+  })
 }
 
 
@@ -129,9 +149,10 @@ export async function apply(ctx) {
   }, 喊)
 
   // ── 节点会话开起来时：忙时插话；记下编号 ↔ 会话 ──
-  ctx.on('agent/created', async ({ agent }) => {
+  ctx.on('agent/created', async ({ agent, source }) => {
     try { 挂分工(agent) } catch (e) { 喊('分工工具没挂上', e) }
     try {
+      分叉挂到图上(agent, source)
       const 节点 = 根Of(agent) && 认节点(agent)
       if (!节点) return
       忙时插话(agent)
@@ -295,7 +316,7 @@ export async function apply(ctx) {
     if (payload.step === 1) 这一轮.set(会话, { 改了文件: false, 用户开口: false })
     const 们 = agent.session.ownEvents?.() || []
     const 时机们 = []
-    const 开头 = payload.step === 1 && !们.some(e => e.type === 'turn/end')
+    const 开头 = payload.step === 1 && 们.findLast(e => e.type === 'turn/end' || e.type === 'session/end-seed')?.type !== 'turn/end'
     const 压 = 们.filter(e => e.type === 'compaction/end').length
     const 压过 = 压 > (看到的压缩.get(会话) ?? 压)
     看到的压缩.set(会话, 压)
@@ -321,7 +342,7 @@ export async function apply(ctx) {
     // 【开场】在最前面，后面跟「节点前」的块（when: start）；会话第一步和压缩以后各放一次。开场里有分工表，结构算看过了。
     if (开头 || 压过) {
       try {
-        const 开场 = String((await 开场段(根, 编号)) ?? '').trim()
+        const 开场 = String((await 开场段(根, 编号, { 继承对话: 开头 })) ?? '').trim()
         if (开场) 前.push(话(开场))
         const 果 = await 跑钩子('start', 现场, 运行时, 选项Of(现场))
         前.push(...果.话们, ...果.追加.map(t => 话(t)))

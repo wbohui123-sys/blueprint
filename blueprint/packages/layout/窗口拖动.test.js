@@ -32,9 +32,10 @@ function windowHarness(initialOpen = true) {
     const root = { contains: element => [header, plate, logo].includes(element), setPointerCapture: id => captures.push(['window', id]) };
     const header = {}, plate = {};
     const logo = { matches: selector => selector === '.bp-logo-toggle', setPointerCapture: id => captures.push(['logo', id]) };
+    const nodePlateTargets = ['plate', 'name-button', 'name-input'];
     const target = kind => ({ closest: selector => selector === '.bp-logo-toggle' ? kind === 'logo' ? logo : null
-        : selector === '[data-bp-handle]' ? kind === 'plate' ? plate : kind === 'stats-button' ? header : null
-        : kind === 'stats-button' ? {} : null });
+        : selector === '[data-bp-handle]' ? nodePlateTargets.includes(kind) ? plate : kind === 'stats-button' ? header : null
+        : ['stats-button', 'name-button', 'name-input'].includes(kind) ? {} : null });
     const findLogo = item => item?.props?.className === 'bp-logo-toggle' ? item
         : item?.children?.flat(Infinity).map(findLogo).find(Boolean);
     const render = () => {
@@ -54,7 +55,7 @@ function windowHarness(initialOpen = true) {
     };
 }
 
-test('拖节点铭牌文字会移动整窗，松手沿原规则停靠并保存', () => {
+test('拖节点铭牌的把手会移动整窗，松手沿原规则停靠并保存', () => {
     const view = windowHarness();
     const before = view.render().tiles.props('left').style.left;
     assert.equal(view.down('plate').defaultPrevented, true);
@@ -92,9 +93,11 @@ test('取消 B 拖动不保存停靠，拦截遗留点击后仍能正常收放',
     assert.equal(view.listenerCount, 0); assert.equal(view.clickLogo().defaultPrevented, true); assert.equal(view.open, true);
     assert.equal(view.clickLogo().defaultPrevented, false); assert.equal(view.open, false);
 });
-test('标题栏原生统计按钮和鼠标右键不启动拖动', () => {
+test('标题栏原生统计、名称按钮和输入框不启动拖动，右键也不启动', () => {
     const view = windowHarness();
     assert.equal(view.down('stats-button').defaultPrevented, false);
+    assert.equal(view.down('name-button').defaultPrevented, false);
+    assert.equal(view.down('name-input').defaultPrevented, false);
     assert.equal(view.down('plate', { button: 2 }).defaultPrevented, false);
     assert.equal(view.render().tiles.drag, null); assert.equal(view.listenerCount, 0); assert.equal(view.captures.length, 0);
 });

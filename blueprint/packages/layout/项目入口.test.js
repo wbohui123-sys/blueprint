@@ -28,16 +28,18 @@ function workspace({ current = 'child', failRead = false, failNavigate = false, 
     const tile = { corner: 'tl', w: 520, top: 56 };
     const blueprintLayoutMemory = Symbol.for('blueprint.layout.view.v1');
     const workListData = { doing: [] };
+    const host = new EventTarget();
     const sandbox = { use项目事项: () => ({ data: workListData }), 译: text => text, use界面语言: () => "zh", console, Set, Map, 当前停止目标, blueprintLayoutMemory, blueprintHeldMemory: Symbol.for('blueprint.layout.held.v1'), 读刷新前: () => extra.刷新前 ?? null, 记刷新前: v => events.push(['记刷新前', v]), TOP: 56,
         安装节点停止快捷键: options => 安装节点停止快捷键({ ...options, host: new EventTarget(), doc: {} }),
-        window: { innerWidth: 1280, innerHeight: 800, [blueprintLayoutMemory]: hotReload ? layout.blueprint : undefined },
+        window: { innerWidth: 1280, innerHeight: 800, [blueprintLayoutMemory]: hotReload ? layout.blueprint : undefined,
+            addEventListener: host.addEventListener.bind(host), removeEventListener: host.removeEventListener.bind(host), dispatchEvent: host.dispatchEvent.bind(host) },
         // 框架里第二个以空字符串起头的状态是记住的项目（第一个是 toolError）；held 选项替它给出已记住的值。
         react: { useRef: value => ({ current: value }), useState: value => { if (value === '' && ++emptyStates === 2 && held) return [held, next => changes.push(next)];
             return [typeof value === 'function' ? value() : value, next => changes.push(next)]; },
             useMemo: factory => factory(), useEffect: effect => effects.push(effect), useLayoutEffect() {} },
         useTiles: () => ({ rects: { left: tile }, live: () => tile, props: () => ({}), grips: () => null, level: () => 30, front() {} }),
         h: (type, props, ...children) => ({ type, props: props || {}, children }),
-        项目列表, 项目入口状态, 当前项目, 上次项目, 项目提醒, 项目默认对话, 项目进入对话, 蓝图名单, 蓝图状态, 空白分身信息, 登记队员会话() {}, WORKSPACE_TOOLS: [], LEFT_TABS: [{ id: 'chat' }], 路径键, BlueprintToolWindowGeometry: { Provider: 'ToolWindowGeometry' } };
+        项目列表, 项目入口状态, 当前项目, 上次项目, 项目提醒, 项目默认对话, 项目进入对话, 蓝图名单, 蓝图状态, 空白分身信息, 登记队员会话() {}, WORKSPACE_TOOLS: [], LEFT_TABS: [{ id: 'chat' }, { id: 'agents' }], 路径键, BlueprintToolWindowGeometry: { Provider: 'ToolWindowGeometry' } };
     for (const name of ['DocumentTitle', 'BlueprintConnectHint', 'BlueprintProjectDraft', 'BlueprintLogo', 'BlueprintSettingsDock',
         'BlueprintLeftWindow', 'BlueprintNodeIntro', 'BlueprintViewSwitch', 'BlueprintSeatNameplate', 'NodeNameplate', 'BlueprintSeatPane', 'NodeDocument', 'ConversationPane', 'BlueprintProjectMetrics', 'BlueprintProjectAutoStop', 'BlueprintSwitcher', 'BlueprintTemplateSave', 'BlueprintAssistantButton', 'BlueprintAssistantWindow', 'BlueprintExternalRun', 'BlueprintWorkListView', 'BlueprintGlobalSettings']) sandbox[name] = name;
     vm.createContext(Object.assign(sandbox, 界面模式桩));
@@ -65,6 +67,19 @@ test('未选中节点时，项目内 Agent 开关与新建节点拿同一张蓝�
     assert.equal(state.agents.props.node, null);
     assert.equal(state.agents.props.sessionId, project.key);
     assert.equal(state.agents.props.sessionId, state.canvas.props.projectPath);
+});
+
+test('从画布打开 Agent 管理时，项目里切到左窗，首页切到系统设置', () => {
+    const 打开 = state => {
+        for (const effect of state.effects) effect();
+        state.window.dispatchEvent(new CustomEvent('blueprint-open-left-tab', { detail: { tab: 'agents' } }));
+    };
+    const 项目 = workspace({ leftOpen: false });
+    打开(项目);
+    assert.deepEqual(项目.events.slice(-2), [['setBlueprintTab', 'agents'], ['setBlueprintOpen', true]]);
+    const 首页 = workspace({ home: true, leftOpen: false });
+    打开(首页);
+    assert.deepEqual(首页.changes.slice(-2), ['agents', true]);
 });
 
 test('只有图纸（段二撤了看板）：画布不再收视图、切换钮和项目事项；主页没项目时图纸照样铺着', () => {

@@ -7,37 +7,55 @@
  */
 import { readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { 外部Agent们 } from './目录.js'
 import { 创建Agent默认设置 } from './默认设置.js'
+import { 读子代理开关 } from './开关.js'
+import { 用Magpie模型, Magpie测试键 } from './Magpie.js'
 
 /** dsh 的会话存储根（sessionPersistence.root）→ 测试记录文件；没有 → null。studio 写、宿主读，同一份。 */
 export const 测试记录文件 = 会话存储根 => typeof 会话存储根 === 'string' && 会话存储根 ? join(dirname(会话存储根), 'storages', 'blueprint_agents', '测试.json') : null
 
 /** 测试记录里的键 → 节点类型。 */
-export const 外置类型Of = Object.freeze({ codex: 'codex', claudeCode: 'claude-code' })
+export const 外置类型Of = Object.freeze(Object.fromEntries(外部Agent们.map(项 => [项.key, 项.类型])))
 
-let 缓 = { 文件: null, 时: '', 们: [] }
+let 缓 = { 文件: null, 时: '', 记录: {} }
 /** 三盏灯全绿的外部节点类型：['codex', 'claude-code'] 的子集。文件没变不重读（看修改时间、大小、文件号；studio 换文件是先写再改名，文件号会变）。读不到 → []。 */
-export function 可派外置们(文件) {
-  if (!文件) return []
+function 测试记录(文件) {
+  if (!文件) return {}
   let 时
-  try { const 状 = statSync(文件); 时 = `${状.mtimeMs}:${状.size}:${状.ino}` } catch { return [] }
-  if (缓.文件 === 文件 && 缓.时 === 时) return 缓.们
+  try { const 状 = statSync(文件); 时 = `${状.mtimeMs}:${状.size}:${状.ino}` } catch { return {} }
+  if (缓.文件 === 文件 && 缓.时 === 时) return 缓.记录
   let 记录 = {}
   try { 记录 = JSON.parse(readFileSync(文件, 'utf8')) } catch { 记录 = {} }
-  const 们 = Object.entries(外置类型Of).filter(([键]) => 记录?.[键]?.通过 === true).map(([, 型]) => 型)
-  缓 = { 文件, 时, 们 }
-  return 们
+  缓 = { 文件, 时, 记录 }
+  return 记录
+}
+
+export function 可派外置们(文件, 模型 = {}) {
+  const 记录 = 测试记录(文件)
+  return Object.entries(外置类型Of).filter(([键]) => {
+    const model = 模型[键]?.model
+    if (用Magpie模型(键, model)) {
+      const 测 = 记录?.[Magpie测试键(键)]
+      return 测?.通过 === true && 测.model === model
+    }
+    return 记录?.[键]?.通过 === true
+  }).map(([, 型]) => 型)
 }
 
 /** 节点类型 → 测试记录、开关里的键。 */
-export const 外置键Of = Object.freeze({ codex: 'codex', 'claude-code': 'claudeCode' })
+export const 外置键Of = Object.freeze(Object.fromEntries(外部Agent们.map(项 => [项.类型, 项.key])))
 
 /**
  * 本机开了这家、本机测试记录还通过，项目才能把它列入分工方案。
  */
 export function 能派外置们(根, 记录文件) {
   if (!根) return []
-  let 开 = {}
-  try { 开 = 创建Agent默认设置().readSync().开关 } catch { return [] }
-  return 可派外置们(记录文件).filter(型 => 开[外置键Of[型]] === true)
+  let 设置
+  try { 设置 = 创建Agent默认设置().readSync() } catch { return [] }
+  const 模型 = 读子代理开关(根).模型
+  return 可派外置们(记录文件, 模型).filter(型 => {
+    const key = 外置键Of[型]
+    return 设置.开关[key] === true && (设置.Magpie启用 || !用Magpie模型(key, 模型[key]?.model))
+  })
 }

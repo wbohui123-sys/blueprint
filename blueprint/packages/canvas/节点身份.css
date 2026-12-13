@@ -340,12 +340,13 @@
 .bpc .bpc-wires .bpc-zone-name{font:600 10px/1 var(--font-mono, ui-monospace, monospace);fill:var(--ink-2);letter-spacing:.1em}
 .bpc .bpc-stage>.ncompact.ntree.relhi:not(.sel){border-color:var(--ink)}
 /* 加号（自由蓝图 11-22）：空图中间一个大的；根那一排最右边旁边一个小方加号；卡顶工具里一个 ➕。点了右边弹出加节点面板。 */
-.bpc .bpc-stage>.bpc-add{position:absolute;z-index:3;width:18px;height:18px;margin:0;padding:0;display:grid;place-items:center;border:1px solid var(--line-strong,#cfcfcf);border-radius:0;background:var(--surface,#fff);color:var(--ink-2,#626262);font:500 13px/1 var(--font-mono,ui-monospace,monospace);cursor:pointer}
+.bpc .bpc-stage>.bpc-add{position:absolute;z-index:3}
+.bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add){width:18px;height:18px;margin:0;padding:0;display:grid;place-items:center;border:1px solid var(--line-strong,#cfcfcf);border-radius:0;background:var(--surface,#fff);color:var(--ink-2,#626262);font:500 13px/1 var(--font-mono,ui-monospace,monospace);cursor:pointer}
 /* 卡外的钮、方案条、收件箱都照卡的位置摆：卡换位置时和卡用同一条过渡（同长、同曲线、同一帧起步），贴着卡走，不先跳到新位置（11-28 用户：「这些按钮应该死死绑定对应的节点」）。 */
 .bpc .bpc-stage>:is(.bpc-add,.bpc-plan-bar,.bpc-inbox-dock){transition:left .54s cubic-bezier(.22,1,.36,1),top .54s cubic-bezier(.22,1,.36,1),opacity .1s ease-out}
 /* 拖完松手，卡外的钮在新位置快速淡入（12-02 用户：「淡入淡出有，速度快一点就行」）。 */
-.bpc .bpc-stage>.bpc-add:hover{border-color:var(--ink,#171717);color:var(--ink,#171717)}
-.bpc .bpc-stage>.bpc-add:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:2px}
+.bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add):hover:not(:disabled){border-color:var(--ink,#171717);color:var(--ink,#171717)}
+.bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add):focus-visible{outline:1px solid var(--ink,#171717);outline-offset:2px}
 .bpc .bpc-stage>.bpc-add.is-open{border-color:var(--ink,#171717);background:var(--ink,#171717);color:var(--surface,#fff)}
 .bpc .bpc-stage>.bpc-add.bpc-fold{min-width:18px;width:auto;padding:0 3px;box-sizing:border-box}
 .bpc .bpc-stage>.bpc-add.bpc-fold.is-folded{border-color:var(--ink,#171717);background:var(--ink,#171717);color:var(--surface,#fff);font-size:10px}
@@ -553,17 +554,24 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 @media (prefers-reduced-motion:reduce){.bpc-home{animation:none}}
 /* 加节点面板（11-22 晚用户挑了样稿乙）：从点开它的那个加号长出来（画布按加号摆 left／top），约 640×440，不跟着图纸缩放。
    顶上一行：在做什么＋放在哪；左边一列四行，不画框，选中那行浅底、左边一条墨线；右边直接是要填的；底下一条横贯两栏。 */
-.bpc-add-float{position:absolute;z-index:26;left:16px;top:16px;display:flex;align-items:center;gap:56px;pointer-events:none}
-.bpc-add-panel{position:relative;flex:none;width:440px;height:min(530px,calc(100vh - 150px));pointer-events:auto;display:flex;flex-direction:column;box-sizing:border-box;border:1px solid var(--ink,#171717);background:var(--surface,#fff);color:var(--ink,#171717);box-shadow:0 18px 40px rgba(0,0,0,.12);font:12px/1.45 var(--font-ui,system-ui);overflow:hidden;container-type:inline-size}
+.bpc-add-float{--bpc-add-full-height:min(530px,calc(100vh - 150px));position:absolute;z-index:26;left:16px;top:16px;display:flex;align-items:center;gap:56px;pointer-events:none}
+.bpc-add-float[data-has-branch]{min-height:var(--bpc-add-full-height)}
+.bpc-add-panel{position:relative;flex:none;width:var(--bpc-add-panel-width,440px);height:var(--bpc-add-full-height);pointer-events:auto;display:flex;flex-direction:column;box-sizing:border-box;border:1px solid var(--ink,#171717);background:var(--surface,#fff);color:var(--ink,#171717);box-shadow:0 18px 40px rgba(0,0,0,.12);font:12px/1.45 var(--font-ui,system-ui);overflow:hidden;container-type:inline-size}
+.bpc-add-float[data-has-branch]>.bpc-add-panel{align-self:flex-start;transition:height .18s ease-out}
+.bpc-add-panel[data-branch]{height:min(240px,var(--bpc-add-full-height))}
+@media (prefers-reduced-motion:reduce){.bpc-add-float[data-has-branch]>.bpc-add-panel{transition:none}}
 .bpc-add-panel>header{flex:none;display:flex;align-items:center;gap:10px;height:40px;padding:0 6px 0 16px;border-bottom:1px solid var(--hairline,#e9e9e9)}
 .bpc-add-panel>header strong{flex:none;font:600 13px/1 var(--font-ui,system-ui)}
 .bpc-add-panel>header span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;color:var(--ink-3,#9a9a9a)}
 .bpc-add-panel>header button{margin-left:auto;width:28px;height:28px;padding:0;border:0;border-radius:0;background:none;color:var(--ink-3,#9a9a9a);font:16px/1 var(--font-ui,system-ui);cursor:pointer}
 .bpc-add-panel>header button:hover{color:var(--ink,#171717)}
 .bpc-add-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;margin:0}
-.bpc-add-kinds{flex:none;display:flex;flex-direction:column;gap:14px;width:200px}
+.bpc-add-kinds{--bpc-add-card-width:200px;flex:none;display:flex;flex-direction:column;gap:14px;width:var(--bpc-add-card-width)}
+.bpc-add-kind-divider{margin-block:2px -8px;padding-block-start:8px;padding-inline-start:23px;border-block-start:1px solid color-mix(in srgb,var(--hairline,#e9e9e9) 65%,transparent);color:color-mix(in srgb,var(--ink,#171717) 65%,var(--ink-2,#626262));font:500 11px/16px var(--font-ui,system-ui)}
 /* 左边四种画成图纸上的节点卡（11-23 用户）：左脊、顶上一层类型字、名字、一行介绍；选中的那张墨框、脊变黑、轻轻浮起来。 */
 .bpc-add-kind{position:relative;flex:none;display:grid;grid-template-columns:14px minmax(0,1fr);grid-template-rows:20px 30px minmax(0,1fr);width:100%;height:88px;margin:0;padding:0;border:1px solid var(--line-strong,#cfcfcf);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);text-align:left;font:12px/1.45 var(--font-ui,system-ui);cursor:pointer;pointer-events:auto;box-shadow:0 2px 4px rgba(8,10,14,.10),0 12px 28px rgba(8,10,14,.20);transition:box-shadow .2s ease,border-color .2s ease,outline-color .2s ease}
+.bpc-add-kind[data-near-origin]{position:absolute;left:var(--bpc-import-x);top:var(--bpc-import-y);width:var(--bpc-add-card-width)}
+.bpc-add-kinds:has([data-near-origin])>.bpc-add-kind-divider[data-import-only]{display:none}
 .bpc-add-kind-spine{grid-row:1/4;grid-column:1;background:#e3e5e8;transition:background .2s ease}
 .bpc-add-kind-head{grid-column:2;display:flex;align-items:center;gap:6px;min-width:0;padding:0 7px;white-space:nowrap;overflow:hidden;background:var(--sys-head,#f0f0f0);font:500 10px/1 var(--font-mono,ui-monospace,monospace);letter-spacing:.04em;color:var(--ink-2,#5f5f5f)}
 .bpc-add-kind-head b{font-weight:700;color:var(--ink,#171717)}
@@ -575,8 +583,28 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-add-kind[aria-pressed=true] .bpc-add-kind-spine{background:var(--ink,#171717)}
 .bpc-add-kind:disabled{cursor:default}.bpc-add-kind:disabled>*{opacity:.5}
 .bpc-add-kind:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:2px}
+.bpc-add-agent-settings{align-self:center;flex:none;pointer-events:auto}
+.bpc .bpc-add-kinds>.bpc-add-agent-settings:disabled{opacity:.5;cursor:default}
 .bpc-add-side{min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .bpc-add-step{flex:1;min-height:0;display:flex;flex-direction:column;padding:16px 18px 14px}
+.bpc-add-import>label{flex:none}
+.bpc-add-import .bpc-import-scope{margin:0 0 8px}
+.bpc-add-panel .bpc-add-import select{display:block;width:100%;min-width:0;height:32px;padding:0 8px;border:1px solid var(--line-strong,#d6d6d6);background:var(--surface,#fff);color:var(--ink,#171717);font:inherit}
+.bpc-add-panel .bpc-import-search{margin-bottom:0}
+.bpc-import-results{flex:1;min-height:84px;overflow:auto;border:1px solid var(--line-strong,#d6d6d6);border-top:0}
+.bpc-import-results>p{padding:9px 10px;overflow-wrap:anywhere}
+.bpc-import-list{list-style:none;margin:0;padding:0}
+.bpc-import-list>li{border-bottom:1px solid var(--hairline,#e9e9e9)}
+.bpc-import-session,.bpc-import-more{width:100%;border:0;background:var(--surface,#fff);color:var(--ink,#171717);font:inherit;cursor:pointer}
+.bpc-import-session{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 8px;padding:8px 10px;border-inline-start:3px solid transparent;text-align:start}
+.bpc-import-session:hover:not(:disabled),.bpc-import-session[aria-pressed=true],.bpc-import-more:hover:not(:disabled){background:var(--workspace,#f7f7f7)}
+.bpc-import-session[aria-pressed=true]{border-inline-start-color:var(--selection-line,var(--ink,#171717))}
+.bpc-import-session:focus-visible,.bpc-import-more:focus-visible{outline:1px solid var(--selection-line,var(--ink,#171717));outline-offset:-2px}
+.bpc-import-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
+.bpc-import-session time,.bpc-import-session small{color:var(--ink-3,#707070);font-size:10.5px}
+.bpc-import-session small{grid-column:1/-1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bpc-import-more{padding:8px 10px;color:var(--ink-2,#5f5f5f)}
+.bpc-import-session:disabled,.bpc-import-more:disabled{cursor:default}
 .bpc-add-lead{display:flex;align-items:baseline;gap:8px;margin:0 0 10px;font-size:11px;color:var(--ink-2,#5f5f5f)}
 .bpc-add-lead b{font:600 12.5px/1.3 var(--font-ui,system-ui);color:var(--ink,#171717)}
 .bpc-add-back{margin:0 0 0 auto;padding:0;border:0;background:none;color:var(--ink-2,#5f5f5f);font:inherit;cursor:pointer}
@@ -637,25 +665,30 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-add-model-fams button:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:1px}
 .bpc-add-model .bpc-add-pick{margin-top:8px}
 .bpc-add-model .bpc-add-note{margin:6px 0 0}
+.bpc-add-branch-options{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start;gap:10px}
+.bpc-add-branch-options .bpc-add-pick{grid-template-columns:minmax(0,1fr);margin:0}
+.bpc-add-branch-options :is(.bpc-add-model,.bpc-add-agent){min-width:0;margin:0}
+.bpc-add-branch-options .bpc-add-goto{margin:6px 0 0}
 /* 面板开着时首页那几行字淡下去（样稿乙），只留加号和面板。 */
 .bpc-home[data-adding] .bpc-home-heading,.bpc-home[data-adding] .bpc-home-where,.bpc-home[data-adding] .bpc-home-list,.bpc-home[data-adding] .bpc-home-ask{opacity:.18}
 .bpc-home[data-adding] .bpc-empty-add>small{visibility:hidden}
 /* 点开加号那一下（11-22 晚用户：「点击这个 + 后有某种居中和页面调整」）：镜头滑过去、首页钉在图纸上一起走（画布.js 的 `摆`）；面板淡入、从加号那边轻轻推出来。 */
-/* 点开那一刻（data-ready）连线从加号长出来（.3s），面板晚 .1s 起从左往右展开（.55s）——和镜头挪动同时进行、差不多一起停；都是起步干脆、落位慢停。 */
+/* 选项读齐后，节点卡整组淡入，连线同时开始绘制。 */
 .bpc-add-float:not([data-ready]){visibility:hidden}
 .bpc-add-float[data-ready]>.bpc-add-panel{animation:bpc-add-in .55s cubic-bezier(.16,1,.3,1) .16s both}
-.bpc-add-float[data-ready] .bpc-add-kind{animation:bpc-kind-in .3s ease-out calc(.06s + var(--i,0) * 45ms) both}
+.bpc-add-float:not([data-options-ready])>.bpc-add-kinds{visibility:hidden}
+.bpc-add-float[data-ready][data-options-ready]>.bpc-add-kinds{animation:bpc-kind-in .3s ease-out both}
 @keyframes bpc-kind-in{from{opacity:0}to{opacity:1}}
-.bpc-add-wire:not([data-ready]){visibility:hidden}
-.bpc-add-wire[data-ready] path.is-on{stroke-dasharray:1;animation:bpc-wire-in .3s cubic-bezier(.16,1,.3,1) both}
-.bpc-add-wire[data-ready] path.is-link{stroke-dasharray:1;animation:bpc-wire-in .25s cubic-bezier(.16,1,.3,1) .22s both}
-.bpc-add-wire[data-ready] path.is-rest{animation:bpc-kind-in .3s ease-out .12s both}
-.bpc-add-wire[data-ready] circle{animation:bpc-dot-in .1s linear .28s both}
+.bpc-add-wire:not([data-ready][data-options-ready]){visibility:hidden}
+.bpc-add-wire[data-ready][data-options-ready] path.is-on{stroke-dasharray:1;animation:bpc-wire-in .3s cubic-bezier(.16,1,.3,1) both}
+.bpc-add-wire[data-ready][data-options-ready] path.is-link{stroke-dasharray:1;animation:bpc-wire-in .25s cubic-bezier(.16,1,.3,1) .22s both}
+.bpc-add-wire[data-ready][data-options-ready] path.is-rest{animation:bpc-kind-in .3s ease-out both}
+.bpc-add-wire[data-ready][data-options-ready] circle{animation:bpc-dot-in .1s linear .28s both}
 @keyframes bpc-wire-in{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 @keyframes bpc-dot-in{from{opacity:0}}
 /* 从加号那条边水平往右展开：左边先出来，一路揭到右边；不上下动。 */
 @keyframes bpc-add-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
-@media (prefers-reduced-motion:reduce){.bpc-add-float[data-ready]>.bpc-add-panel,.bpc-add-float[data-ready] .bpc-add-kind,.bpc-add-wire[data-ready] path,.bpc-add-wire[data-ready] circle{animation:none}}
+@media (prefers-reduced-motion:reduce){.bpc-add-float[data-ready]>.bpc-add-panel,.bpc-add-float[data-ready][data-options-ready]>.bpc-add-kinds,.bpc-add-wire[data-ready][data-options-ready] path,.bpc-add-wire[data-ready][data-options-ready] circle{animation:none}}
 /* 加节点面板开着时（11-23 用户：「像是这个节点从地图上浮起来的感觉，类似主界面浮在 blueprint 上的感觉，然后背景暗了」）：
    图纸里一张均匀的暗幕盖住所有卡和线；起始节点、点开的加号抬到暗幕上面，带和浮窗同一种分层阴影、轻轻抬起；面板和连线在图纸上面一层。 */
 .bpc .bpc-stage>.bpc-add-veil{position:absolute;left:-60000px;top:-60000px;width:120000px;height:120000px;z-index:40;background:rgba(16,19,24,.36);pointer-events:none;animation:bpc-veil-in .3s ease-out both}
@@ -669,15 +702,6 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-add-wire path.is-rest{stroke:rgba(255,255,255,.9);stroke-width:1.2;stroke-dasharray:4 4}
 .bpc-add-wire circle{fill:var(--ink,#171717)}
 @media (prefers-reduced-motion:reduce){.bpc .bpc-stage>.bpc-add-veil{animation:none}}
-/* 右上角「继承上下文」开关（11-23 用户）：直角小拨片，开着是墨底。 */
-.bpc-add-panel>header .bpc-add-inherit{display:inline-flex;align-items:center;gap:7px;width:auto;height:26px;margin:0 2px 0 auto;padding:0 8px;border:1px solid var(--line-strong,#d6d6d6);border-radius:0;background:var(--surface,#fff);color:var(--ink-2,#5f5f5f);font:500 11.5px/1 var(--font-ui,system-ui);cursor:pointer;white-space:nowrap}
-.bpc-add-panel>header .bpc-add-inherit i{position:relative;width:24px;height:12px;border:1px solid var(--ink-3,#9a9a9a);background:var(--surface,#fff)}
-.bpc-add-panel>header .bpc-add-inherit i::after{content:"";position:absolute;top:1px;left:1px;width:8px;height:8px;background:var(--ink-3,#9a9a9a);transition:left .15s ease}
-.bpc-add-panel>header .bpc-add-inherit[aria-checked=true]{border-color:var(--ink,#171717);color:var(--ink,#171717)}
-.bpc-add-panel>header .bpc-add-inherit[aria-checked=true] i{border-color:var(--ink,#171717);background:var(--ink,#171717)}
-.bpc-add-panel>header .bpc-add-inherit[aria-checked=true] i::after{left:13px;background:#fff}
-.bpc-add-panel>header .bpc-add-inherit+button{margin-left:0}
-.bpc-add-panel>header .bpc-add-inherit:disabled{opacity:.45;cursor:default}
 /* 画布底部一行轻提示（几秒后消失）。 */
 .bpc-soft-note{position:absolute;left:50%;bottom:24px;z-index:30;transform:translateX(-50%);margin:0;padding:8px 14px;border:1px solid var(--ink,#171717);background:var(--surface,#fff);color:var(--ink,#171717);font:12px/1.4 var(--font-ui,system-ui);box-shadow:0 8px 24px rgba(16,19,24,.14);pointer-events:none;animation:bpc-soft-note 4.2s ease both}
 @keyframes bpc-soft-note{0%{opacity:0;translate:0 6px}8%,85%{opacity:1;translate:0 0}100%{opacity:0}}

@@ -12,10 +12,12 @@
  * - `用户回了话(根, 号)`：用户在收件箱里回了一件，宿主把【用户回了】送给那个节点，`{问}` 是它放的、`{回}` 是用户回的（段二 2.6）。
  * 别的块（总纲、专家的卡）由宿主照插件的 start 钩子拼在后面。
  */
+import { 跑它的 } from './内核/节点.js'
 import { dirname, join, resolve } from 'node:path'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { 开信息库, 根Of库 } from './内核/库.js'
 import { 节点Of, 下一层们, 类型名, 节点叫法, 结构变了吗, 记看到结构 } from './内核/节点.js'
+import { 分支上下文 } from './内核/分支上下文.js'
 import { 分工表文字, 节点文件, 节点文件相对 } from './内核/分工表.js'
 import { 快照夹 } from './快照.js'
 import { 方案Of } from './内核/方案.js'
@@ -67,18 +69,21 @@ export function 写系统说明(根, 目录 = 记忆目录(根)) {
  * 【开场】填好。没有这个节点 → ''。不记"看到了结构"：开场真送出去的那一处记（宿主、外部节点开新会话时）——
  * 调用方常常先把开场算好、到头来没用上（会话早开着），在这里记会把外部节点的【结构变了】吞掉（11-30，要求账记 39）。
  */
-export function 开场段(根, 编号) {
+export function 开场段(根, 编号, { 继承对话 = true } = {}) {
   const { 库, 节 } = 拿(根, 编号)
   if (!节) return ''
   const 项目记 = 读项目记忆(根), 目录 = 记忆目录(根)
   const 时间Of = 份 => { const d = new Date(份.时间); return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
   写系统说明(根, 目录)
+  const 分支 = 继承对话 ? 分支上下文(库, 节.编号, { 用于开场: true }) : null
+  const 原话 = 分支?.话们.map(({ 谁, 文 }) => `${谁}\n${文.split('\n').map(行 => `> ${行}`).join('\n')}`).join('\n\n')
   return 填(段('开场'), {
     名字: 节.名字, 编号: 节.编号, 类型: 类型叫法(节), 位置: 位置Of(库, 节), 文件夹: resolve(String(根)),
     分工表: 分工表文字(根), 节点文件: 节点文件(根, 节.编号),
     项目记忆: 项目记 ? 填(段('项目记忆'), { 时间: 时间Of(项目记), 内容: 项目记.文 }) : '',
-  }).replace(/\n{3,}/g, '\n\n').trim() + (节.类型 === 'codex' || 节.类型 === 'claude-code' ? `\n\n${段('外部分工').trim()}` : '')
+  }).replace(/\n{3,}/g, '\n\n').trim() + (跑它的(节.类型) !== 'dsh' ? `\n\n${段('外部分工').trim()}` : '')
     + (节.类型 === 'codex' ? `\n\n${段('Codex出图').trim()}` : '')
+    + (原话 ? `\n\n【继承的对话 · ${分支.母}】\n${原话}` : '')
 }
 
 /** 结构变了放【结构变了】（新的分工表），记成看到了；没变 → ''。宿主每一步都问。 */

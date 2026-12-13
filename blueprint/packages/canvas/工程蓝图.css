@@ -55,12 +55,12 @@
   max-width:52%;
   text-overflow:ellipsis;
 }
-[data-blueprint-engineering-skin] .bpc .bpc-stage>.bpc-add {
+[data-blueprint-engineering-skin] .bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add) {
   background:var(--surface);
   border-color:var(--engineering-line);
   color:#244968;
 }
-[data-blueprint-engineering-skin] .bpc .bpc-stage>.bpc-add:hover {
+[data-blueprint-engineering-skin] .bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add):hover {
   border-color:var(--selection-line);
   background:var(--engineering-header);
 }

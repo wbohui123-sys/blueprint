@@ -3,7 +3,7 @@ function BlueprintExternalRun({ node, pin = null, ...actions }) {
     if (!node) return h('div', { className: 'bpx-page bpx-empty' }, 译('未选中节点'));
     // Codex 节点（11-25 用户：「外置节点为什么不能设计成普通节点的对话流呢？」「先做 Codex，照这个做」）、Claude Code 节点（11-26「Claude Code 节点也照这个做」）：
     // 和普通节点一样的对话流，两家记的是同一种 对话.jsonl。
-    return h(BlueprintCodexChat, { key: `${node.root}#${node.id}`, node, pin, onOpenFile: actions.onOpenFile, onOpenMaterial: actions.onOpenMaterial });
+    return h(BlueprintCodexChat, { key: `${node.root}#${node.id}`, node, pin, onOpenFile: actions.onOpenFile, onOpenMaterial: actions.onOpenMaterial, onOpenBranch: actions.onOpenBranch });
 }
 
 /* ── Codex 节点的对话页（11-25）：照 `Codex对话`（defaults 外部agent/Codex会话.js 记的 对话.jsonl）画——你的话在右、Codex 的话在左，
@@ -44,7 +44,8 @@ function Codex拆指令(文) {
 const Codex指令文件 = 段 => 段?.指令 === 'visualize' && typeof 段.参数?.path === 'string' && 段.参数.path.trim() ? 段.参数.path : '';
 
 /** 这个节点是哪家：Claude Code 节点照 claude，别的（Codex）照 codex。 */
-const 外部家Of = node => node?.类型 === 'claude-code' || node?.外部?.执行者 === 'Claude Code' ? { 谁: 'claude', 名: 'Claude Code', 角标: 'CLAUDE CODE' } : { 谁: 'codex', 名: 'Codex', 角标: 'CODEX' };
+const 外部家Of = node => node?.外部?.ACP ? { 谁: node.外部.ACP, 名: node.外部.执行者, 角标: String(node.外部.短名 || node.外部.执行者 || '').toUpperCase(), ACP: true }
+    : node?.类型 === 'claude-code' || node?.外部?.执行者 === 'Claude Code' ? { 谁: 'claude', 名: 'Claude Code', 角标: 'CLAUDE CODE' } : { 谁: 'codex', 名: 'Codex', 角标: 'CODEX' };
 /** 一条记录里点到的项目文件（相对项目）：改的文件（删掉的不算）、出的图、它话里链出来和用反引号点名的。 */
 function Codex条文件(条, 根) {
     const 们 = 条.类 === '改文件' ? (条.文件们 || []).filter(x => x.改法 !== 'delete').map(x => x.路径)
@@ -90,20 +91,35 @@ function BlueprintCodexFileCard({ item, onOpen, onOpenMaterial }) {
     return h('div', { className: 'bp-chat-material' }, h('div', { ref: host }), error ? h('div', { className: 'bp-file-error', role: 'alert' }, error) : null);
 }
 
-function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial }) {
+function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranch }) {
     use界面语言(react);
     const 家 = 外部家Of(node);
     // Codex、Claude Code 自己开的队员（11-27，编号 N5.1）：对话记在同一种 对话.jsonl（平台 Codex对话 按队员编号读），在不在做照图纸的树（队员表）；
     // 没有模型、附件、额度，输入框只说话（对节点说、暂停带队员编号，后台照它那一家的规矩送）。
     const 是队员 = !!node.队员;
     const [条们, set条们] = react.useState(null), [头, set头] = react.useState(null), [错, set错] = react.useState('');
+    const [权限们, set权限们] = react.useState([]), [权限处理中, set权限处理中] = react.useState(false);
     const [再读, set再读] = react.useState(0), [材料, set材料] = react.useState(() => new Map()), [附件料, set附件料] = react.useState(() => new Map());
     const 滚 = react.useRef(null), 贴底 = react.useRef(true), 读过的夹 = react.useRef(new Set());
+    const [分支操作, set分支操作] = react.useState(null);
+    const 分叉中 = react.useRef(false), 还在看 = react.useRef(true);
+    react.useEffect(() => { 还在看.current = true; return () => { 还在看.current = false; }; }, []);
     const 平台 = async 要 => {
         const r = await fetch('/studio/api/platform', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...要, 项目: node.root }) });
         const d = await r.json().catch(() => null);
         if (!d?.ok || d.value?.ok === false) throw new Error(d?.value?.message || d?.message || 译('没办成'));
         return d.value ?? d;
+    };
+    const 分叉 = async 截至 => {
+        if (分叉中.current) return;
+        分叉中.current = true;
+        set分支操作({ 截至, 等待: true });
+        try {
+            const 新 = await 平台({ 动作: '外部对话分支', 上一层: node.id, 截至 });
+            if (还在看.current) { set分支操作(null); onOpenBranch?.(新); }
+        } catch (error) {
+            if (还在看.current) set分支操作({ 截至, 错: error?.message || 译('没办成') });
+        } finally { 分叉中.current = false; }
     };
     react.useEffect(() => {
         const controller = new AbortController(); let timer;
@@ -117,7 +133,7 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial }) {
                 if (controller.signal.aborted) return;
                 const 滚区 = 滚.current;
                 贴底.current = !滚区 || 滚区.scrollHeight - 滚区.scrollTop - 滚区.clientHeight < 40;
-                set条们(对话.条们 || []); if (概?.ok) set头(概.value); set错('');
+                set条们(对话.条们 || []); set权限们(对话.权限们 || []); if (概?.ok) set头(概.value); set错('');
                 if (料?.ok) set材料(was => { const 新 = new Map((料.items || []).map(x => [x.path, x])); return JSON.stringify([...新]) === JSON.stringify([...was]) ? was : 新; });
                 在跑 = !!概?.value?.在跑;
             } catch (failure) { if (!controller.signal.aborted) set错(failure?.message || String(failure)); }
@@ -146,6 +162,14 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial }) {
     const 查文件 = react.useMemo(() => 文件查询(node.root), [node.root, node.id]);
     const 删了 = use已删文件(Codex改过的(条们, node.root), 查文件);
     const 发了 = () => { 贴底.current = true; set再读(n => n + 1); };
+    const 回权限 = async (请求, 选项) => {
+        set权限处理中(true);
+        try {
+            await 平台({ 动作: 'ACP权限', 编号: node.id, 请求, 选项 });
+            set权限们(旧 => 旧.filter(项 => 项.id !== 请求)); 发了();
+        } catch (error) { set错(error.message); }
+        finally { set权限处理中(false); }
+    };
     const 看 = 路 => Promise.resolve().then(() => Codex打开(node.root, 路, onOpenFile)).catch(failure => set错(failure?.message || 译('文件暂时打不开，可能还在写入，请稍后重试。')));
     // 项目外的（Codex 生成的图先落在 ~/.codex 里）打不开，不给「看」；它拷进项目的那份在文件廊里。
     // 码：Codex 给退出码（数），Claude Code 只说出没出错（'出错'）。
@@ -193,6 +217,12 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial }) {
         if (条.类 === '错') return h('div', { key: 键, className: 'bpx-c-bad', role: 'note' }, 条.再试 ? 译('出错了，它会自己再试：{text}', { text: 条.文 }) : 译('出错了：{text}', { text: 条.文 }));
         if (条.类 === '停') return h('div', { key: 键, className: 'bpx-c-tool is-flat is-muted' }, h('span', {}, 条.文 === '停下' ? 译('停下') : 条.文));
         if (条.类 === '结束' && 条.状态 === 'failed') return h('div', { key: 键, className: 'bpx-c-bad', role: 'note' }, 译('这一轮没做成：{text}', { text: 条.文 || '' }));
+        if (!是队员 && 条.类 === '结束' && 条.状态 === 'completed' && 条.at && (!家.ACP || 条.分叉锚)) {
+            const 当前 = 分支操作?.截至 === 条.at ? 分支操作 : null;
+            return h('div', { key: 键, className: 'bpx-c-fork' },
+                h('button', { type: 'button', disabled: !!分支操作?.等待, onClick: () => void 分叉(条.at) }, 当前?.等待 ? 译('正在建…') : 译('分叉')),
+                当前?.错 ? h('span', { role: 'alert' }, 当前.错) : null);
+        }
         return null;
     };
     // 每个文件只摆一次，摆在最后点到它的那一条下面（同一个文件改了几次，看到的是最后那次之后）。
@@ -223,9 +253,15 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial }) {
                     const 卡们 = (卡在[i] || []).map(卡料).filter(Boolean);
                     return [行(条, i), 卡们.length ? h('div', { key: 'm' + i, className: 'bp-chat-materials bpm-artifacts' }, 卡们.map(item => h(BlueprintCodexFileCard, { key: item.path, item, onOpen: 路 => onOpenFile?.(路), onOpenMaterial }))) : null];
                 }),
+            权限们.map(请求 => h('div', { key: 请求.id, className: 'bpx-c-tool', role: 'group', 'aria-label': 译('需要权限') },
+                h('strong', null, 请求.标题), 请求.详情 ? h('pre', null, 请求.详情) : null,
+                h('div', { className: 'bpx-c-fork' },
+                    请求.options.map(项 => h('button', { key: 项.optionId, type: 'button', disabled: 权限处理中,
+                        onClick: () => void 回权限(请求.id, 项.optionId) }, 项.name)),
+                    h('button', { type: 'button', disabled: 权限处理中, onClick: () => void 回权限(请求.id, null) }, 译('取消'))))),
             头?.在跑 ? h('div', { className: 'bpx-c-now', role: 'status' }, 译('进行中…')) : null)),
         Codex队员 ? h('p', { className: 'bpx-empty-line bpx-c-ruled' }, 译('它归 {id} 管：有话跟 {id} 说，停 {id} 会连它一起停。', { id: 带队号 }))
-        : h(BlueprintExternalComposer, { 家, 头, 平台, 编号: node.id, 发了, 错: 条们 != null ? 错 : '', ...(是队员 ? { 只说话: true, 套: true,
+        : h(BlueprintExternalComposer, { 家, 头, 平台, 根: node.root, 编号: node.id, 发了, 错: 条们 != null ? 错 : '', ...(家.ACP ? { 只说话: true, 套: true } : {}), ...(是队员 ? { 只说话: true, 套: true,
             // Claude Code 的队员只听带它的那个：话送给带队的节点转达（后台 Claude队员说），框里先说一声。
             ...(家.谁 === 'claude' ? { 占位: 译('话会交给带队的 {id} 转达', { id: 带队号 }) } : {}) } : {}) }));
 }
@@ -236,7 +272,7 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial }) {
    模型按钮那组认 `_triggerEffort`），结构照它排：卡 › 字（滚动区 › 输入 ＋ 占位字）› 底栏（左「＋」｜右 模型按钮、发送）。外面再套一层 `.bp-chat-body` 和
    `[data-composer-seat]`，Blueprint 给普通节点输入框加的那几条（框线、发送键、各皮肤）也一样落上；位置和大小两边共用（框架.js）。认不出 dsh 的类时退回自己那套样子。
    附件和主页输入框同一套（插入、拖进来、粘贴图片；最多 20 个、合计 20 MB），随 对节点说 一起送；
-   模型、强度一改就存成这个节点的（设外部模型，下一轮起用）；「跟项目设置」＝用项目「Agent 选择」那一格。目录读 /api/subagents/models。
+   模型、强度一改就存成这个节点的（设外部模型，下一轮起用）。目录读 /api/subagents/models。
    在做、框里没字时发送键变停止键（和普通节点一样；11-26 用户：「codex 和 Claude code 无法停止」），点了走「暂停」。 ── */
 const 外附件大小 = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB';
 const 外读base64 = file => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
@@ -270,7 +306,6 @@ const 外图标 = {
     发: () => h('svg', { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true }, h('path', { fill: 'currentColor', d: 'M8.3125 0.980183C8.66767 1.0531 8.97902 1.20418 9.2627 1.43233C9.48724 1.61297 9.73029 1.85793 9.97949 2.10714L14.707 6.83468L13.293 8.24874L9 3.95577V15.0417H7V3.95577L2.70703 8.24874L1.29297 6.83468L6.02051 2.10714C6.26971 1.85793 6.51277 1.61297 6.7373 1.43233C6.97662 1.23986 7.28445 1.04402 7.6875 0.980183C7.8973 0.947006 8.1031 0.95516 8.3125 0.980183Z' })),
     停: () => h('svg', { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true }, h('rect', { x: 4, y: 4, width: 8, height: 8, fill: 'currentColor' })),
 };
-let 外模型目录 = null;
 /* 额度圆环（11-27 用户：「能不能在 codex 节点的输入框的模型选择的地方左边，有一个额度剩余的标志？」「Claude Code 节点也加一个额度标志」；
    又定了样子：「额度剩余要做成一个圈的形式显示剩余额度，并有快没了之后变黄变红的效果，鼠标移上去显示剩余额度数值」）：
    Codex、Claude Code 共用这一个，各自喂数据（平台入口「读Codex额度」「读Claude额度」，后台存的是账户的那一份、不分节点）。
@@ -358,6 +393,59 @@ function BlueprintAgentQuota({ 谁, 平台, 编号, 在跑 }) {
     const 家 = 谁 === 'claude' ? 'claude' : 'codex';
     return h(外额度环, { 家, 额: use外额度(家, 平台, [编号, 在跑]) });
 }
+const 其他额度入口 = {
+    antigravity: { 名: 'Antigravity', 链接: 'https://antigravity.google/docs/cli/commands/usage/' },
+    pi: { 名: 'Pi', 链接: 'https://docs.pi.dev/latest/subscriptions' },
+    kimiCode: { 名: 'Kimi Code', 链接: 'https://www.kimi.com/code/console' },
+    miniMaxCode: { 名: 'MiniMax Code', 链接: 'https://agent.minimax.io/' },
+    grok: { 名: 'Grok Build', 链接: 'https://grok.com/dashboard/usage' },
+};
+const Kimi窗名 = 键 => ({
+    '5h': 译('{n} 小时', { n: 5 }), week: 译('一周'), month: 译('月度总额度'), codeMonth: 译('月度编程额度'),
+})[键] || 译('额度');
+
+function BlueprintToolbarOtherQuotas({ 开着 }) {
+    const [开, set开] = react.useState(false), [额, set额] = react.useState(null);
+    const 盒 = react.useRef(null);
+    const 有Kimi = 开着.includes('kimiCode');
+    react.useEffect(() => {
+        if (!有Kimi) { set额(null); return; }
+        let 关 = false;
+        const 读 = () => fetch('/studio/api/subagents/quota' + (开 ? '?refresh=1' : ''), { credentials: 'same-origin', cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(r => { if (!关) set额(r?.ok ? r.value?.kimiCode : null); })
+            .catch(() => { if (!关) set额(null); });
+        void 读();
+        const 时 = setInterval(读, 120_000);
+        return () => { 关 = true; clearInterval(时); };
+    }, [有Kimi, 开]);
+    react.useEffect(() => {
+        if (!开) return;
+        const 外 = e => { if (!盒.current?.contains(e.target)) set开(false); };
+        const 键 = e => { if (e.key === 'Escape') set开(false); };
+        document.addEventListener('pointerdown', 外, true); document.addEventListener('keydown', 键, true);
+        return () => { document.removeEventListener('pointerdown', 外, true); document.removeEventListener('keydown', 键, true); };
+    }, [开]);
+    const 窗们 = 有Kimi ? 外现窗们(额) : [], 窗 = 窗们[0];
+    return h('span', { ref: 盒, className: 'bp-project-metric bp-project-quota', 'data-level': 外窗档(窗, 额) || undefined },
+        h('button', { type: 'button', className: 'bp-other-quota-button', 'aria-expanded': 开, onClick: () => set开(v => !v) },
+            译('Agent 额度'),
+            窗 ? h('b', null, 'Kimi ', 译('剩 {n}%', { n: Math.round(窗.剩) })) : null),
+        开 ? h('div', { className: 'bp-project-metrics-detail bp-quota-detail bp-other-quota-detail', role: 'dialog', 'aria-label': 译('Agent 额度') },
+            h('h3', null, 译('Agent 额度')),
+            开着.map(key => {
+                const 项 = 其他额度入口[key];
+                return h('section', { key },
+                    h('strong', null, 项.名),
+                    key === 'kimiCode' && 窗们.length ? h('ul', null, 窗们.map(w => h('li', { key: w.键 },
+                        Kimi窗名(w.键), ' · ', 译('剩 {n}%', { n: Math.round(w.剩) }), w.重置 ? ' · ' + 译('{time} 重置', { time: 外时刻(w.重置) }) : null))) : null,
+                    h('a', { href: 项.链接, target: '_blank', rel: 'noreferrer' },
+                        key === 'antigravity' ? 译('在 Antigravity CLI 输入 /usage')
+                            : key === 'pi' ? 译('额度由所选模型的服务商提供')
+                            : key === 'miniMaxCode' ? 译('在 MiniMax Code 的设置中查看用量与模型')
+                            : key === 'grok' ? 译('打开 Grok 用量') : 译('打开 Kimi Code 用量')));
+            })) : null);
+}
 /**
  * 图纸顶栏 DeepSeek 花费后面（11-27 用户：「把 codex 和 claudecode 的余额也显示在这里吧（前提是在 agent 界面打开对应的外置 agent 开关）」）：
  * 顶栏直接读本机开关和就绪状态。额度是账号的，切项目时仍跟着同一份状态。
@@ -372,7 +460,7 @@ function BlueprintToolbarQuotas({ root }) {
                 .then(r => r.ok ? r.json() : null).catch(() => null);
             if (关 || 本次 !== 请求次) return;
             const 状态 = 结果?.ok ? 结果.value : null;
-            const 们 = ['codex', 'claudeCode'].filter(key => 状态?.开关?.[key] === true && 状态?.就绪?.[key] === true);
+            const 们 = ['codex', 'claudeCode', ...Object.keys(其他额度入口)].filter(key => 状态?.开关?.[key] === true && 状态?.就绪?.[key] === true);
             set开着(was => was.join() === 们.join() ? was : 们);
         };
         // Agent 选择页一存就重查（11-30 用户：「我把外置节点关掉，上面的剩余额度也消失，打开就出现」），每分钟那次照旧兜底。
@@ -387,7 +475,9 @@ function BlueprintToolbarQuotas({ root }) {
         };
     }, [有项目]);
     if (!root) return null;
+    const 其他 = 开着.filter(key => Object.hasOwn(其他额度入口, key));
     return h(react.Fragment, null,
+        ...(其他.length ? [h(BlueprintToolbarOtherQuotas, { key: 'other', 开着: 其他 })] : []),
         开着.includes('codex') ? h(BlueprintToolbarQuota, { key: 'codex', 家: 'codex', root }) : null,
         开着.includes('claudeCode') ? h(BlueprintToolbarQuota, { key: 'claude', 家: 'claude', root }) : null);
 }
@@ -477,14 +567,31 @@ function BlueprintTeammateComposer({ matched, session }) {
     const 平台 = react.useMemo(() => 项目平台(matched.根), [matched.根]);
     return h(BlueprintExternalComposer, { 家: { 谁: 'dsh', 名: matched.名字 }, 头: { 在跑: session?.running === true }, 平台, 编号: matched.编号, 发了: () => {}, 只说话: true });
 }
-function BlueprintExternalComposer({ 家, 头, 平台, 编号, 发了, 错 = '', 只说话 = false, 套 = false, 占位 = '' }) {
+function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 = '', 只说话 = false, 套 = false, 占位 = '' }) {
+    const Agent = 家.谁 === 'claude' ? 'claudeCode' : 家.谁;
+    const 能挑模型 = !只说话 || 家.ACP;
     const [字, set字] = react.useState(''), [附件们, set附件们] = react.useState([]), [发着, set发着] = react.useState(false), [话, set话] = react.useState(''), [拖着, set拖着] = react.useState(false);
-    const [目录, set目录] = react.useState(外模型目录), [菜单, set菜单] = react.useState(''), [本地选, set本地选] = react.useState(undefined), [存着, set存着] = react.useState(false), [停着, set停着] = react.useState(false);
+    const [目录, set目录] = react.useState(null), [菜单, set菜单] = react.useState(''), [本地选, set本地选] = react.useState(undefined), [存着, set存着] = react.useState(false), [停着, set停着] = react.useState(false);
+    const 选 = 本地选 !== undefined ? 本地选 : 头?.选模型 || null;
+    const 项目 = 头?.项目模型;
+    const 查模型 = 家.ACP ? 选?.model || 项目?.model || 头?.model || '' : '';
     const 框 = react.useRef(null), 文件 = react.useRef(null), 菜单区 = react.useRef(null), 拼字 = react.useRef(false);
     const 类 = 外dsh类(), C = 名 => 类.c ? `${类.c}_${名}` : '', M = 名 => 类.m ? `${类.m}_${名}` : '';
-    react.useEffect(() => { if (目录 || 只说话) return; let 关 = false;
-        fetch('/studio/api/subagents/models', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(d => { if (d?.ok && !关) { 外模型目录 = d.value; set目录(d.value); } }).catch(() => {});
-        return () => { 关 = true; }; }, []);
+    react.useEffect(() => { if (!能挑模型) return; let 关 = false, 次 = 0;
+        const q = '?agent=' + encodeURIComponent(Agent) + (根 ? '&session=' + encodeURIComponent(根) : '') + (查模型 ? '&model=' + encodeURIComponent(查模型) : '');
+        const 读 = () => {
+            const 本次 = ++次;
+            fetch('/studio/api/subagents/models' + q, { credentials: 'same-origin', cache: 'no-store' })
+            .then(r => r.json()).then(d => {
+                if (关 || 本次 !== 次) return;
+                if (!d?.ok) throw new Error(d?.message || 译('模型目录读取失败'));
+                set目录(d.value?.[Agent] || {});
+            }).catch(error => { if (!关 && 本次 === 次) set目录({ 错: error?.message || 译('模型目录读取失败') }); });
+        };
+        读();
+        if (typeof window !== 'undefined') window.addEventListener('blueprint-agents-readiness-changed', 读);
+        return () => { 关 = true; if (typeof window !== 'undefined') window.removeEventListener('blueprint-agents-readiness-changed', 读); };
+    }, [Agent, 根, 能挑模型, 查模型, 项目?.model, 项目?.effort]);
     react.useEffect(() => () => 附件们.forEach(x => x.预览 && URL.revokeObjectURL(x.预览)), []);
     // 字多了框跟着长（滚动区自己有最高，到了就滚）。
     react.useLayoutEffect(() => { const t = 框.current; if (!t) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }, [字]);
@@ -495,23 +602,38 @@ function BlueprintExternalComposer({ 家, 头, 平台, 编号, 发了, 错 = '',
         return () => { document.removeEventListener('mousedown', 外点); document.removeEventListener('keydown', 按键); }; }, [菜单]);
     // 不在做了，停止键的「停着」一起放下。
     react.useEffect(() => { if (!头?.在跑) set停着(false); }, [头?.在跑]);
-    // 模型单：Codex 只列目录里的；Claude Code 是目录里那几个（第一个是「跟随账号默认」），强度一套。
-    const 是C = 家.谁 === 'claude', 目 = 目录?.[是C ? 'claudeCode' : 'codex'] || null;
-    const 模型们 = 目?.模型们 || [];
-    const 选 = 本地选 !== undefined ? 本地选 : 头?.选模型 || null, 跟项目 = !选;
-    const 当前 = 选 || 头?.项目模型 || { model: '', effort: '' };
-    const 模型条 = id => 模型们.find(m => m.id === (id || ''));
-    const 档们Of = id => 是C ? 目?.档们 || [] : 模型条(id)?.档们 || [];
-    const 模型名 = id => 模型条(id)?.名字 || id || (是C ? 译('跟随账号默认') : 译('默认模型'));
-    const 档 = 当前.effort || (!是C && 模型条(当前.model)?.默认档) || '';
-    const 档名 = e => e ? e.charAt(0).toUpperCase() + e.slice(1) : '';
+    react.useEffect(() => {
+        if (本地选 !== undefined && 本地选?.model === 头?.选模型?.model && 本地选?.effort === 头?.选模型?.effort) set本地选(undefined);
+    }, [本地选, 头?.选模型?.model, 头?.选模型?.effort]);
+    const 模型们 = (目录?.模型们 || []).filter(m => m.id);
+    const 模型条 = id => 模型们.find(m => m.id === id);
+    const 已启动 = 头?.model ? { model: 头.model, effort: 头.effort } : null;
+    const 读到 = 目录?.当前;
+    const 启动 = 家.ACP ? 已启动 || 读到 : 读到 || (项目?.model ? 项目 : 已启动);
+    const 模型 = 选?.model || (家.ACP ? 项目?.model : '') || 启动?.model || '';
+    const 项目档 = 家.ACP && (!选?.model || 选.model === 项目?.model) ? 项目?.effort : '';
+    const 档 = 选?.effort || 项目档 || (模型 === 启动?.model ? 启动.effort : '') || (模型 === 读到?.model ? 读到.effort : '') || 模型条(模型)?.默认档 || '';
+    const 模型名 = id => 模型条(id)?.名字 || id || (目录 ? 译('未读取到') : 译('正在读模型…'));
+    const 档名 = e => e === 'off' ? 译('关闭思考') : e ? e.charAt(0).toUpperCase() + e.slice(1) : 译('未读取到');
+    const 档们Of = id => (模型条(id)?.档们 ?? (id?.startsWith('magpie:') || (家.ACP && id !== 读到?.model) ? [] : 目录?.档们) ?? []).filter(e => e && e !== 'default');
+    const 可选档们 = 档们Of(模型);
+    const 展示模型们 = 模型 && !模型条(模型) ? [{ id: 模型, 名字: 模型 }, ...模型们] : 模型们;
+    const 展示档们 = 档 && !可选档们.includes(档) ? [档, ...可选档们] : 可选档们;
     const 存 = async 外部模型 => {
         set菜单(''); set存着(true); set话('');
         try { const r = await 平台({ 动作: '设外部模型', 编号, 外部模型 }); set本地选(r?.模型 ?? null); }
         catch (failure) { set话(failure?.message || String(failure)); }
         finally { set存着(false); }
     };
-    const 挑模型 = m => { const 档们 = 档们Of(m.id); void 存({ model: m.id, effort: 档们.includes(当前.effort) ? 当前.effort : 是C ? 当前.effort || '' : m.默认档 || '' }); };
+    const 挑模型 = m => {
+        if (m.id === 模型) { set菜单(''); return; }
+        const 保留 = 档们Of(m.id).includes(档);
+        void 存({ model: m.id, effort: 保留 ? (家.ACP ? 选?.effort || '' : 档) : m.默认档 || '' });
+    };
+    const 挑档 = effort => {
+        if (effort === 档) { set菜单(''); return; }
+        void 存({ model: 选?.model || '', effort });
+    };
     const 加 = async files => {
         const 新 = [...(files || [])].filter(Boolean);
         if (!新.length) return;
@@ -525,11 +647,11 @@ function BlueprintExternalComposer({ 家, 头, 平台, 编号, 发了, 错 = '',
     };
     const 移 = i => set附件们(们 => { 们[i]?.预览 && URL.revokeObjectURL(们[i].预览); return 们.filter((_, j) => j !== i); });
     // 在做、框里没字没附件：发送键当停止键（和普通节点一样）。
-    const 当停 = !!头?.在跑 && !字.trim() && !附件们.length;
-    const 能发 = !!字.trim() && !发着 && !附件们.some(x => !x.data);
+    const 当停 = !!头?.在跑 && (家.ACP || (!字.trim() && !附件们.length));
+    const 能发 = !!字.trim() && !发着 && !(家.ACP && 头?.在跑) && !存着 && !附件们.some(x => !x.data);
     const 发 = async () => {
         const 文 = 字.trim();
-        if (!文 || 发着) return;
+        if (!文 || 发着 || (家.ACP && 头?.在跑) || 存着) return;
         if (附件们.some(x => !x.data)) { set话(译('有附件没读出来，先移除它')); return; }
         set发着(true); set话('');
         try {
@@ -547,22 +669,29 @@ function BlueprintExternalComposer({ 家, 头, 平台, 编号, 发了, 错 = '',
     // 菜单照普通节点的模型菜单：先两行「模型 › / 推理等级 ›」，点进去换成一组选项（当前那个打勾）。
     const 选项 = (key, on, 名, 点) => h('button', { key, type: 'button', role: 'menuitemradio', 'aria-checked': on, title: 名, className: 类们(M('option'), M('modelOption'), on && M('selected'), 'bpx-m-option'), onClick: 点 },
         h('span', { className: 类们(M('optionCopy'), 'bpx-m-copy') }, h('span', { className: 类们(M('modelName'), 'bpx-m-name') }, 名)), h('span', { className: 类们(M('check'), 'bpx-m-check') }, on ? 外图标.勾() : null));
-    const 组 = (标题, 们) => h('div', { className: 类们(M('groups'), 'bpx-m-groups'), role: 'menu', 'aria-label': 标题 },
-        h('section', { role: 'group', 'data-menu-group': '' }, h('div', { 'data-menu-group-heading': '', className: 'bpx-m-heading' }, 标题), 们));
-    const 菜单体 = 菜单 === 'model' ? 组(家.名, [
-            选项('跟', 跟项目, 头?.项目模型 ? 译('跟项目设置（{name}）', { name: 模型名(头.项目模型.model) }) : 译('跟项目设置'), () => void 存(null)),
-            ...(模型们.length ? 模型们.map(m => 选项('m' + m.id, !跟项目 && (选.model || '') === m.id, m.名字 || m.id, () => 挑模型(m)))
-                : [h('div', { key: '空', className: 类们(M('empty'), 'bpx-m-note') }, 目录 ? 译('还没有可用的模型') : 译('正在读模型…'))])])
-        : 菜单 === 'effort' ? 组(译('推理等级'), 档们Of(当前.model).map(e => 选项(e, 档 === e, 档名(e), () => void 存({ model: 当前.model || '', effort: e }))))
+    const 分组 = (标题, 们) => h('section', { key: 标题, role: 'group', 'data-menu-group': '' },
+        h('div', { 'data-menu-group-heading': '', className: 'bpx-m-heading' }, 标题), 们);
+    const 组 = (标题, 们) => h('div', { className: 类们(M('groups'), 'bpx-m-groups'), role: 'menu', 'aria-label': 标题 }, 分组(标题, 们));
+    const 档标题 = 家.ACP ? 译('思考强度') : 译('推理等级');
+    const 模型选项 = m => 选项('m' + m.id, 模型 === m.id, m.名字 || m.id, () => 挑模型(m));
+    const 网关模型 = m => m.来源 === 'magpie' || m.id.startsWith('magpie:');
+    const 网关模型们 = 展示模型们.filter(网关模型);
+    const 菜单体 = 菜单 === 'model' ? (网关模型们.length
+            ? h('div', { className: 类们(M('groups'), 'bpx-m-groups'), role: 'menu', 'aria-label': 家.名 },
+                分组(家.名, 展示模型们.filter(m => !网关模型(m)).map(模型选项)), 分组('Magpie', 网关模型们.map(模型选项)))
+            : 组(家.名, 展示模型们.length ? 展示模型们.map(模型选项)
+                : h('div', { className: 类们(M('empty'), 'bpx-m-note') }, 目录?.错 || (目录 ? 译('还没有可用的模型') : 译('正在读模型…')))))
+        : 菜单 === 'effort' ? 组(档标题, 展示档们.map(e => 选项(e, 档 === e, 档名(e), () => 挑档(e))))
         : [h('button', { key: 'm', type: 'button', role: 'menuitem', className: 类们(M('cell'), 'bpx-m-cell'), onClick: () => set菜单('model') },
-                h('span', { className: 类们(M('cellLabel'), 'bpx-m-label') }, 译('模型')), h('span', { className: 类们(M('cellValue'), 'bpx-m-value') }, 模型名(当前.model)), 外图标.右()),
-            档们Of(当前.model).length ? h('button', { key: 'e', type: 'button', role: 'menuitem', className: 类们(M('cell'), 'bpx-m-cell'), onClick: () => set菜单('effort') },
-                h('span', { className: 类们(M('cellLabel'), 'bpx-m-label') }, 译('推理等级')), h('span', { className: 类们(M('cellValue'), 'bpx-m-value') }, 档名(档) || '—'), 外图标.右()) : null];
-    const 现名 = [模型名(当前.model), 档名(档)].filter(Boolean).join(' · ');
+                h('span', { className: 类们(M('cellLabel'), 'bpx-m-label') }, 译('模型')), h('span', { className: 类们(M('cellValue'), 'bpx-m-value') }, 模型名(模型)), 外图标.右()),
+            h('button', { key: 'e', type: 'button', role: 'menuitem', className: 类们(M('cell'), 'bpx-m-cell'), disabled: !可选档们.length, onClick: () => set菜单('effort') },
+                h('span', { className: 类们(M('cellLabel'), 'bpx-m-label') }, 档标题), h('span', { className: 类们(M('cellValue'), 'bpx-m-value') }, 档名(档)), 可选档们.length ? 外图标.右() : null)];
+    const 显示 = 头?.在跑 && 已启动 && 本地选 === undefined ? 已启动 : { model: 模型, effort: 档 };
+    const 现名 = [模型名(显示.model), 显示.effort && 档名(显示.effort)].filter(Boolean).join(' · ');
     // 队员的那一份（只说话）套在 dsh 自己的输入框位置里：外面已经有 bp-chat-body 和 data-composer-seat，不再套一层。
     // Codex、Claude Code 队员的对话页（`套`）是我们自己的页，外面那一层照外部节点的套上。
     const 自带位 = !只说话 || 套;
-    return h('div', { className: 自带位 ? 类们('bp-chat-body bpx-c-compose', 只说话 && 'bpx-c-teammate') : 'bpx-c-compose bpx-c-teammate', 'data-own': 类.c && 类.m ? undefined : '' },
+    return h('div', { className: 自带位 ? 类们('bp-chat-body bpx-c-compose', 只说话 && !家.ACP && 'bpx-c-teammate') : 'bpx-c-compose bpx-c-teammate', 'data-own': 类.c && 类.m ? undefined : '' },
         话 || 错 ? h('p', { className: 'bpx-error bpx-c-error', role: 'alert' }, 话 || 错) : null,
         h('div', { className: 'bpx-c-seat', 'data-composer-seat': 自带位 ? '' : undefined },
             h('div', { className: 类们(C('root'), 'bpx-c-root') },
@@ -581,22 +710,22 @@ function BlueprintExternalComposer({ 家, 头, 平台, 编号, 发了, 错 = '',
                                 onPaste: e => { const 图 = 只说话 ? [] : [...(e.clipboardData?.files || [])]; if (图.length) { e.preventDefault(); void 加(图); } },
                                 onKeyDown: e => { if (e.key === 'Enter' && !e.shiftKey && !拼字.current && !e.nativeEvent.isComposing) { e.preventDefault(); void 发(); } } }),
                             字 ? null : h('div', { 'aria-hidden': true, className: 类们(C('placeholder'), 'bpx-c-placeholder'), 'data-composer-placeholder': 'true' },
-                                占位 || (头?.在跑 ? 译('正在进行中，现在说的它下一步就看到') : 译('对 {name} 说…', { name: 家.名 }))))),
+                                占位 || (头?.在跑 ? (家.ACP ? 译('这一轮结束后可以继续') : 译('正在进行中，现在说的它下一步就看到')) : 译('对 {name} 说…', { name: 家.名 }))))),
                     h('div', { className: 类们(C('row'), 'bpx-c-row') },
                         h('div', { className: 类们(C('tools'), 'bpx-c-tools') },
                             只说话 ? null : [h('button', { key: 'add', type: 'button', className: 类们(C('add'), 'bpx-c-add'), disabled: 发着, 'aria-label': 译('插入文件或图片'), title: 译('插入文件或图片（也能拖进来、粘贴图片）'), onClick: () => 文件.current?.click() }, 外图标.加()),
                             h('input', { key: 'file', ref: 文件, type: 'file', multiple: true, hidden: true, onChange: e => { void 加(e.target.files); e.target.value = ''; } })]),
                         h('div', { className: 类们(C('trailing'), 'bpx-c-trailing') },
                             h('div', { className: 类们(C('standardControls'), 'bpx-c-controls') },
-                                只说话 ? null : h(BlueprintAgentQuota, { 谁: 家.谁, 平台, 编号, 在跑: !!头?.在跑 }),
-                                只说话 ? null : h('div', { ref: 菜单区, className: 类们(M('root'), 'bpx-c-model') },
+                                只说话 || 家.ACP ? null : h(BlueprintAgentQuota, { 谁: 家.谁, 平台, 编号, 在跑: !!头?.在跑 }),
+                                !能挑模型 ? null : h('div', { ref: 菜单区, className: 类们(M('root'), 'bpx-c-model') },
                                     菜单 ? h('div', { role: 菜单 === 'root' ? 'menu' : undefined, 'aria-label': 译('模型与推理等级'), className: 类们(M('menu'), 'bpx-m-menu') }, 菜单体) : null,
                                     h('button', { type: 'button', className: 类们(M('trigger'), 'bpx-c-trigger'), 'aria-haspopup': 'menu', 'aria-expanded': !!菜单, 'aria-busy': 存着, disabled: 存着,
-                                        title: 现名 + (跟项目 ? ' · ' + 译('跟项目设置') : ''), 'aria-label': 译('选择模型，当前 {name}', { name: 现名 }),
+                                        title: 现名, 'aria-label': 译('选择模型，当前 {name}', { name: 现名 }),
                                         onClick: () => set菜单(菜单 ? '' : 'root') },
                                         外图标.模型(类们(M('triggerIcon'), 'bpx-c-trigger-icon')),
-                                        h('span', { className: 类们(M('triggerLabel'), 'bpx-c-trigger-label') }, 模型名(当前.model)),
-                                        档 ? h('span', { className: 类们(M('triggerEffort'), 'bpx-c-trigger-effort') }, 档名(档)) : null,
+                                        h('span', { className: 类们(M('triggerLabel'), 'bpx-c-trigger-label') }, 模型名(显示.model)),
+                                        显示.effort ? h('span', { className: 类们(M('triggerEffort'), 'bpx-c-trigger-effort') }, 档名(显示.effort)) : null,
                                         外图标.下(类们(M('chevron'), 菜单 && M('chevronOpen'))))))),
                             当停 ? h('button', { type: 'button', className: 类们(C('primary'), 'bpx-c-send'), disabled: 停着, 'aria-label': 译('停止'), title: 译('停止'), onClick: () => void 停() }, 外图标.停())
                                 : h('button', { type: 'button', className: 类们(C('primary'), 'bpx-c-send'), disabled: !能发, 'aria-label': 译('发送'), title: 译('发送（回车）'), onClick: () => void 发() }, 外图标.发()))))));

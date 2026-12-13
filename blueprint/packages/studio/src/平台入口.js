@@ -18,28 +18,38 @@ import { 插件们, 读装配, 选底座, 配专家, 撤专家, 有效专家, �
 import { 载代码, 钩子文字 } from '../../host/src/插件目录.js'
 import { 记原话 } from '../../defaults/src/记忆/流水.js'
 import { 默认设置 as 设置默认 } from '../../host/src/钩子.js'
-import { 开始, 暂停, 开对话, 继承开对话, 现在的api } from '../../host/src/启停.js'
+import { 开始, 暂停, 开对话, 继承开对话, 现在的api, 外部说Of } from '../../host/src/启停.js'
 import { 分工说明, 分工参数, 摆方案, 可派外置, 纸条说明, 纸条参数, 递纸条 } from '../../host/src/分工工具.js'
 import { 媒体目录, 媒体调用, 外部媒体参数 } from '../../host/src/媒体工具.js'
 import { 读项目名称, 采用起的名, 采用节点名, 等起名 } from './借来的/项目名称.js'
-import { Codex说, 读Codex对话, 读Codex队员对话, 记对话 } from '../../defaults/src/外部agent/Codex会话.js'
-import { Claude说 } from '../../defaults/src/外部agent/Claude会话.js'
+import { Codex分叉, Codex在跑, 读Codex对话, 读Codex队员对话, 对话记录相对, 记对话 } from '../../defaults/src/外部agent/Codex会话.js'
+import { Claude分叉, Claude在跑 } from '../../defaults/src/外部agent/Claude会话.js'
 import { 读Codex额度 } from '../../defaults/src/外部agent/Codex额度.js'
 import { 读Claude额度 } from '../../defaults/src/外部agent/Claude额度.js'
 import { 读DeepSeek余额 } from './DeepSeek余额.js'
 import { basename as 夹名 } from 'node:path'
 import { 大师们, 存大师, 删大师, 自带大师夹 } from '../../host/src/大师.js'
-import { existsSync as 有文件 } from 'node:fs'
-import { join as 接路径, relative as 接相对 } from 'node:path'
+import { existsSync as 有文件, mkdirSync, writeFileSync } from 'node:fs'
+import { join as 接路径, relative as 接相对, dirname } from 'node:path'
 import { 模板们, 模板行, 存成模板, 存图成模板, 删模板, 用模板 } from '../../host/src/模板.js'
 import { 规范项目附件, 保存项目附件, 附件需求原话, 项目请求上限 } from './借来的/项目附件.js'
 import { 读提示, 节选, 改节, 工具说明 } from '../../defaults/src/页.js'
 import { 开场段, 开工话, 继续话 } from '../../defaults/src/看得到.js'
-import { 队员Of, 队员们, 删队员, 是队员号, 开信息库, 节点Of, 设节点模型, 节点们, 上一层们, 开节点, 改节点, 挪节点, 连下面, 删节点, 写节点文件, 节点文件, 改外部, 总管Of, 改方案, 确认方案, 撤方案, 回收件, 看过, 版本们, 重置, 切版本, 下一个编号, 说话算开始, 标记 } from '../../defaults/src/index.js'
-import { 执行者们 } from '../../defaults/src/外部agent/开关.js'
+import { 分支上下文, 存分支上下文 } from '../../defaults/src/内核/分支上下文.js'
+import { 默认分支名 } from '../../defaults/src/内核/节点.js'
+import { 队员Of, 队员们, 删队员, 是队员号, 开信息库, 节点Of, 设节点模型, 节点们, 上一层们, 开节点, 改节点, 挪节点, 连下面, 删节点, 写节点文件, 节点文件, 改外部, 总管Of, 改方案, 确认方案, 撤方案, 回收件, 看过, 版本们, 重置, 切版本, 下一个编号, 说话算开始, 标记, 事务, 现在的会话 } from '../../defaults/src/index.js'
+import { Agent按类型, 外部Agent们 } from '../../defaults/src/外部agent/目录.js'
+import { ACP分叉, ACP在跑, ACP现场, ACP选择权限 } from '../../defaults/src/外部agent/ACP会话.js'
+import { ACP模型标识 } from '../../defaults/src/外部agent/ACP模型.js'
+import { 执行者们, 安全名, 安全Agent模型名 } from '../../defaults/src/外部agent/开关.js'
 import { 外置键Of } from '../../defaults/src/外部agent/可派.js'
 import { 方案Of } from '../../defaults/src/内核/方案.js'
 import { 设项目模型, 换开着的, 是外部类型, 状态表 } from './新名册.js'
+import { 会话观察 } from './实时输出.js'
+import { 项目信息, 记项目信息 } from '../../defaults/src/内核/库.js'
+import { validateConnectionRequest } from './连接.js'
+import { 导入来源列表, 外部会话列表, 读外部会话, 外部会话事件 } from './外部会话导入.js'
+import { 创建导入环境 } from './本机会话来源.js'
 
 export const 底座名 = { memory: '记忆', workspace: '工作空间与隔离', merge: '合并', skills: '全局技能' }
 
@@ -259,7 +269,7 @@ export const 大师行 = 大 => { const 仓库 = !!大.自带 || 有文件(接�
  */
 const 外部可选 = (状态, key) => 状态?.开关?.[key] === true && 状态?.就绪?.[key] === true
 export function 加节点选项(根, 状态 = null) {
-  const 外部们 = Object.entries(执行者们).filter(([, 执]) => 外部可选(状态, 执.开关)).map(([键, 执]) => ({ 键, 名字: 执.名字 }))
+  const 外部们 = 外部Agent们.filter(项 => 外部可选(状态, 项.key)).map(项 => ({ 键: 项.executor, 名字: 项.名 }))
   const dsh = 状态?.开关?.dsh !== false
   // 模板（11-22 主页讨论）：开母节点时面板多一栏「模板」，列出能用的；还没项目也照常列。
   let 模们 = []
@@ -267,7 +277,7 @@ export function 加节点选项(根, 状态 = null) {
   // 下一个编号（11-23 面板卡顶写「建好之后的编号」）：内核照"编号到"算，删掉过的号不再用；还没项目就是 N0（11-26 第一个节点是 N0）。
   let 下一个 = 'N0'
   try { const 库 = 根 && 开信息库(根); if (库) 下一个 = 下一个编号(库) } catch {}
-  return { 外部们, dsh, 大师们: [...大师们().values()].map(大师行), 模板们: 模们, 下一个编号: 下一个 }
+  return { 外部们, dsh, 大师们: [...大师们().values()].map(大师行), 模板们: 模们, 下一个编号: 下一个, 导入会话: !!根 }
 }
 
 /**
@@ -316,12 +326,22 @@ const 长度 = (值, 上限) => 值 === undefined || 值 === null ? undefined : 
 const 编号Of = 要 => { const 号 = String(要.编号 ?? '').trim(); if (!号) throw new Error('没说哪个节点'); return 号 }
 const 方案号Of = 要 => { const 号 = String(要.号 ?? '').trim(); if (!号) throw new Error('没说哪份方案'); return 号 }
 const 收件号Of = 要 => { const 号 = String(要.号 ?? '').trim(); if (!号) throw new Error('没说回哪一件'); return 号 }
-/** 外部节点自己的模型（加节点时界面给的 `外部模型: { model, effort }`）：会变成外部程序的命令行参数，照 Agent 选择页一样只收字母、数字和 . _ : -。都空 → null。 */
-const 安全名 = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/
-function 外部模型Of(值) {
+/** 外部节点用自己的模型。Codex 和 Claude Code 的选项会进入启动参数，ACP 的选项用协议传递。 */
+function 外部模型Of(值, 类型) {
   if (值 === undefined || 值 === null) return null
+  const Agent = Agent按类型[类型]
+  if (Agent?.驱动 === 'ACP') {
+    const { model = '', effort = '' } = 值
+    if ((model !== '' && !安全Agent模型名(Agent.key, model)) || (effort !== '' && !ACP模型标识(effort))) throw new Error('外部 Agent 的模型或思考程度无效')
+    if (类型 === 'pi') {
+      if (model && !model.startsWith('magpie:') && (model.indexOf('/') < 1 || model.endsWith('/'))) throw new Error('Pi 模型需要服务商和模型编号')
+      if (effort && !['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) throw new Error('Pi 思考强度无效')
+    }
+    return model || effort ? { model, effort } : null
+  }
   const model = String(值.model ?? '').trim(), effort = String(值.effort ?? '').trim()
-  for (const [名, 字] of [['模型', model], ['思考程度', effort]]) if (字 && !安全名.test(字)) throw new Error(`${名}名字不对：只能用字母、数字和 . _ : -`)
+  if (model && !安全Agent模型名(Agent?.key, model)) throw new Error('模型名字不对')
+  if (effort && !安全名.test(effort)) throw new Error('思考程度名字不对')
   return model || effort ? { model, effort } : null
 }
 /** 没写描述时用关键信息的第一行（11-22 晚：新建节点界面不再写描述，分工表和卡上还要有一行字）。 */
@@ -329,6 +349,24 @@ const 第一行 = 文 => String(文 ?? '').split('\n').map(行 => 行.trim()).fi
 
 /** 上一层：null、没写、空串都是根。 */
 const 上一层Of = 要 => 要.上一层 === null || 要.上一层 === undefined || 要.上一层 === '' ? null : String(要.上一层)
+
+function 外部承接话(母, 条们) {
+  const 回答者 = 母.类型 === 'claude-code' ? 'claude' : Agent按类型[母.类型].key
+  return 条们.filter(条 => 条.类 === '话' && (条.谁 === '你' || 条.谁 === 回答者)).flatMap(条 => {
+    const 附件 = (条.附件们 || []).map(件 => 件.path).filter(Boolean)
+    const 文 = [条.文, ...附件].filter(Boolean).join('\n')
+    return 文.trim() ? [{ 谁: 条.谁 === '你' ? '用户' : '助手', 文 }] : []
+  })
+}
+
+function 内置承接话(事件们) {
+  return 事件们.flatMap(事件 => {
+    const 内容 = 事件.type === 'assistant/message' ? 事件.data?.message?.content
+      : 事件.type === 'user/message' && 事件.data?.source?.kind === 'user' ? 事件.data.content : null
+    const 文 = (Array.isArray(内容) ? 内容 : []).filter(块 => 块?.type === 'text').map(块 => 块.text).join('\n')
+    return 文.trim() ? [{ 谁: 事件.type === 'assistant/message' ? '助手' : '用户', 文 }] : []
+  })
+}
 
 /**
  * 图上的节点（工单 2.5）。回这个动作自己的结果；动了结构的由内核记事件（分工表跟着重写、节点下一轮开头看到）。
@@ -402,24 +440,144 @@ export async function 节点动作(根, 要, 依赖) {
   if (头一个) await 项目随首节点(根).catch(e => console.log(`Blueprint: ⚠️ 项目没跟着第一个节点起名 —— ${e?.message || e}`))
   return 果
 }
-async function 做节点动作(根, 要, { 说, 开 = 开对话, 继承 = 继承开对话, 没开始 = 保守没开始, 队员 = null } = {}) {
+const 导入中 = new Map()
+async function 导入会话(根, 库, 要, 开, 导入环境) {
+  const { 来源, id } = 要, 上一层 = 上一层Of(要)
+  if (typeof 来源 !== 'string' || typeof id !== 'string') throw new Error('请选择一条外部会话')
+  const 存档键 = `导入会话:${来源}:${id}${上一层 ? `:${上一层}` : ''}`, 锁 = `${根}\0${存档键}`
+  if (导入中.has(锁)) return 导入中.get(锁)
+  const 这次 = (async () => {
+    const 原 = JSON.parse(项目信息(库, 存档键) || 'null')
+    const 节 = 原 ? 节点Of(库, 原.编号) : null
+    if (节 && 节.会话 === 原.会话 && (!Object.hasOwn(要, '上一层') || 节.上一层 === 上一层)) return 原
+    const 外部 = await 读外部会话(来源, id, 导入环境)
+    const 导入历史 = 外部会话事件(来源, 外部)
+    const 编号 = 开节点(库, { 类型: '普通', 上一层, 名字: 外部.标题, 描述: `${外部.名}${外部.cwd ? ` · ${外部.cwd}` : ''}`.slice(0, 600) })
+    try {
+      const 会话 = await 开(根, 编号, { 导入历史, 标题: 外部.标题 })
+      const 结果 = { 编号, 会话, 标题: 外部.标题 }
+      记项目信息(库, 存档键, JSON.stringify(结果))
+      return 结果
+    } catch (error) {
+      if (节点Of(库, 编号) && 连下面(库, 编号).length === 1) 删节点(库, 编号)
+      throw error
+    }
+  })()
+  导入中.set(锁, 这次)
+  try { return await 这次 } finally { 导入中.delete(锁) }
+}
+
+async function 做节点动作(根, 要, { 说, 开 = 开对话, 继承 = 继承开对话, 没开始 = 保守没开始, 队员 = null, 读母会话, 导入环境,
+  外部分叉 = { codex: Codex分叉, 'claude-code': Claude分叉 } } = {}) {
   const 库 = 开信息库(根)
   if (!库) throw new Error('这个文件夹不是 Blueprint 项目')
   if (是队员号(要.编号) && ['开始', '暂停', '删节点', '删节点预览', '对节点说', '标记', '改节点', '挪节点', '重置', '切版本', '开对话', 'Codex对话'].includes(要.动作)) return 队员动作(根, 库, 要, 队员)
   switch (要.动作) {
+    case '导入外部会话': return 导入会话(根, 库, 要, 开, 导入环境)
+    case 'ACP权限': {
+      ACP选择权限(根, 编号Of(要), 要.请求, 要.选项 ?? null)
+      return { ok: true }
+    }
+    case '外部对话分支':
+    case '新建对话分支': {
+      const 母 = 节点Of(库, 上一层Of(要))
+      const 母外置 = 是外部类型(母?.类型)
+      if (!母 || 母.隐藏 || (要.动作 === '外部对话分支' && !母外置)) throw new Error('找不到可以分叉的母节点')
+      const 类型 = 要.动作 === '外部对话分支' ? 母.类型 : 要.类型 ?? (母外置 ? 母.类型 : '普通')
+      const 外置 = 是外部类型(类型), 同Agent = 母外置 ? 母.类型 === 类型 : !外置
+      if (!外置 && 类型 !== '普通') throw new Error('分支 Agent 无效')
+      const 名字Of = () => 长度(要.名字, 60)?.trim() || 默认分支名(库, 母)
+      const 当前会话 = 现在的会话(母)
+      const 外模型 = 外置 && (要.外部模型 === undefined && 同Agent ? 母.外部?.模型 : 外部模型Of(要.外部模型, 类型))
+      const 母前文 = 分支上下文(库, 母.编号)
+      const 核对母会话 = () => {
+        const 现在的母 = 节点Of(库, 母.编号)
+        if (!现在的母 || 现在的母.隐藏 || 现在的母.类型 !== 母.类型 || 现在的会话(现在的母) !== 当前会话) {
+          throw new Error('母节点的对话已切换，请重新分叉')
+        }
+      }
+      const 建分支 = () => {
+        const 名字 = 名字Of()
+        const 编号 = 开节点(库, { 类型, 名字, 上一层: 母.编号, 分支: true })
+        if (外模型) 改外部(库, 编号, 外 => ({ ...外, 模型: 外模型 }))
+        if (!外置 && 要.模型?.provider && 要.模型?.model) 设节点模型(库, 编号, 要.模型)
+        return { 编号, 名字, 类型 }
+      }
+      const 换Agent分支 = (话们, 截至) => 事务(库, () => {
+        核对母会话()
+        const 前文 = [...(母前文?.话们 ?? []), ...话们]
+        if (!前文.length) throw new Error('母节点还没有可继承的已完成对话')
+        const 子 = 建分支()
+        存分支上下文(库, 子.编号, { 母: 母.编号, 截至, 话们: 前文 })
+        return { ...子, 继承了: true }
+      })
+
+      if (!母外置) {
+        const 事件们 = 当前会话 && 读母会话 ? await 读母会话(当前会话) : []
+        const 截 = 事件们.findLastIndex(事件 => 事件.type === 'turn/end' && 事件.data?.reason?.kind === 'completed')
+        if (截 < 0) throw new Error('母节点还没有可继承的已完成对话')
+        const 末 = 事件们[截]
+        if (!同Agent) {
+          return 换Agent分支(内置承接话(事件们.slice(0, 截 + 1)), Number.isFinite(末.time) ? new Date(末.time).toISOString() : null)
+        }
+        核对母会话()
+        const 子 = 事务(库, 建分支)
+        let 会话 = null
+        try { 会话 = await 继承(根, 子.编号, 母.编号, { 截至: 末.seq, 源会话: 当前会话 }) }
+        catch (e) { console.log(`Blueprint: ⚠️ ${子.编号} 没继承上 ${母.编号} 的上下文 —— ${e?.message || e}`) }
+        if (会话 && 母前文) 存分支上下文(库, 子.编号, 母前文, { 加入开场: false })
+        return { ...子, 会话, 继承了: !!会话 }
+      }
+
+      const 条们 = await 读Codex对话(根, 母.编号)
+      const 截 = 条们.findLastIndex(条 => 条.类 === '结束' && 条.状态 === 'completed' && (!要.截至 || 条.at === 要.截至))
+      if (!当前会话 || 截 < 0) throw new Error('母节点还没有可继承的已完成对话')
+      if (!同Agent) return 换Agent分支(外部承接话(母, 条们.slice(0, 截 + 1)), 条们[截].at)
+      const Codex = 类型 === 'codex', ACP = Agent按类型[类型]?.驱动 === 'ACP'
+      const 锚 = 条们[截].分叉锚
+      // 旧记录缺少原生锚点，先在原生历史里按该轮最后一句回答定位。
+      const 前轮 = 条们.findLastIndex((条, i) => i < 截 && 条.类 === '结束')
+      const 末句 = !锚 && 条们.slice(前轮 + 1, 截).findLast(条 => 条.类 === '话' && 条.谁 === (Codex ? 'codex' : 'claude'))?.文?.trim()
+      const 在跑 = ACP ? ACP在跑 : Codex ? Codex在跑 : Claude在跑
+      const 用最新 = !要.截至 && !在跑(根, 母.编号) && (母.外部?.state === 'done' || 母.外部?.分支)
+      const 分叉 = 外部分叉[母.类型] || (ACP ? ACP分叉 : null)
+      if (!分叉) throw new Error('这个 Agent 没有提供会话分叉')
+      const 前缀锚 = ACP ? 条们.slice(0, 截 + 1).map(条 => 条.分叉锚).filter(Boolean) : undefined
+      const { 会话, 锚点, 末锚 } = await 分叉(根, 母, 锚, 名字Of(), { 末句, 用最新, 前缀锚 })
+      if (!会话 || 会话 === 当前会话) throw new Error('外部 Agent 没有返回独立的分支会话')
+      const 已用 = 条们[截].model || 条们[截].effort ? 条们[截]
+        : 母.外部?.state === 'done' && 截 === 条们.findLastIndex(条 => 条.类 === '结束') ? 母.外部 : null
+      return 事务(库, () => {
+        核对母会话()
+        const 子 = 建分支(), { 编号 } = 子
+        改外部(库, 编号, 外 => ({ ...外, [Codex ? '线程' : '会话']: 会话, 分支: true,
+          ...(已用?.model ? { model: 已用.model } : {}), ...(已用?.effort ? { effort: 已用.effort } : {}) }))
+        if (母前文) 存分支上下文(库, 编号, 母前文, { 加入开场: false })
+        const 文件 = 接路径(根, 对话记录相对(编号))
+        mkdirSync(dirname(文件), { recursive: true })
+        writeFileSync(文件, 条们.slice(0, 截 + 1).map(({ 分叉锚, ...条 }, i) => {
+          const 新锚 = i === 截 && 末锚 ? 末锚 : 锚点.get(分叉锚)
+          return JSON.stringify(新锚 ? { ...条, 分叉锚: 新锚 } : 条)
+        }).join('\n') + '\n')
+        return { ...子, 继承了: true }
+      })
+    }
     case '加节点': {
       const 关键信息 = String(要.关键信息 ?? '').trim()
-      const 外模型 = 是外部类型(要.类型) ? 外部模型Of(要.外部模型) : null
+      const 外模型 = 是外部类型(要.类型) ? 外部模型Of(要.外部模型, 要.类型) : null
       const 描述 = String(要.描述 ?? '').trim() ? 要.描述 : 第一行(关键信息)
-      const 编号 = 开节点(库, { 类型: 要.类型 || '普通', 名字: 长度(要.名字, 60), 描述: 长度(描述, 600), 上一层: 上一层Of(要), 专家: 要.大师 || null })
+      const 从 = 上一层Of(要)
+      const 要继承 = 要.继承上下文 === true && 从 && !是外部类型(要.类型)
+      const 母 = 要继承 && 要.分支 === true ? 节点Of(库, 从) : null
+      const 分支 = !!母 && !是外部类型(母.类型)
+      const 编号 = 开节点(库, { 类型: 要.类型 || '普通', 名字: 长度(要.名字, 60), 描述: 长度(描述, 600), 上一层: 从, 专家: 要.大师 || null, 分支 })
       if (外模型) 改外部(库, 编号, 外 => ({ ...外, 模型: 外模型 }))
       // dsh 节点新建时挑的模型（12-04）：存成它自己的，开会话时用；没挑就跟项目。
       if (!是外部类型(要.类型) && 要.模型?.provider && 要.模型?.model) 设节点模型(库, 编号, 要.模型)
-      if (关键信息) await 写节点文件(根, 编号, 关键信息.slice(0, 20_000))
+      if (关键信息) 写节点文件(根, 编号, 关键信息.slice(0, 20_000))
       // 你亲手写给它的关键信息，算你对它说的第一句，进原话流水（11-28，要求账记 31：风之旅人的需求只在 N0 的文件里，dreaming 读不到）。
       if (关键信息) { try { 记原话(根, 编号, { 你说: 关键信息.slice(0, 20_000), 节点名: 节点Of(库, 编号)?.名字 || '', 类: '写给节点' }) } catch (e) { console.log(`Blueprint: ⚠️ ${编号} 的关键信息没记进流水 —— ${e?.message || e}`) } }
-      const 从 = 上一层Of(要)
-      if (要.继承上下文 === true && 从 && !是外部类型(要.类型)) {
+      if (要继承) {
         let 会话 = null
         try { 会话 = await 继承(根, 编号, 从) } catch (e) { console.log(`Blueprint: ⚠️ ${编号} 没继承上 ${从} 的上下文 —— ${e?.message || e}`) }
         return { 编号, 继承了: !!会话 }
@@ -433,10 +591,22 @@ async function 做节点动作(根, 要, { 说, 开 = 开对话, 继承 = 继承
       const 节 = 节点Of(库, 编号Of(要))
       const 换了 = 节 && ((改.类型 !== undefined && 改.类型 !== 节.类型) || (改.专家 !== undefined && (改.专家 || null) !== (节.专家 || null)))
       if (换了 && !(await 没开始(根, 节))) throw new Error(`${节.编号}「${节.名字}」已经开工过，不能换类型；要换就新建一个`)
-      const 改了 = 改节点(库, 编号Of(要), 改)
-      // 换成外置节点就不留 dsh 模型；还是 dsh 节点、面板给了 模型（null＝跟项目）就照它存（12-04）。只管还没开的会话，开过的在对话里换。
-      if (节 && 是外部类型(改.类型 ?? 节.类型)) 设节点模型(库, 节.编号, null)
-      else if (节 && 要.模型 !== undefined) { 设节点模型(库, 节.编号, 要.模型); 改了.push?.('模型') }
+      const 类型 = 改.类型 ?? 节?.类型, 外置 = 是外部类型(类型)
+      const 外模型 = 外置 && 要.外部模型 !== undefined ? 外部模型Of(要.外部模型, 类型) : undefined
+      const 改了 = 事务(库, () => {
+        const 改了 = 改节点(库, 编号Of(要), 改)
+        if (外置) {
+          设节点模型(库, 节.编号, null)
+          if (外模型 !== undefined) {
+            改外部(库, 节.编号, ({ 模型, ...余 }) => 外模型 ? { ...余, 模型: 外模型 } : 余)
+            改了.push('外部模型')
+          }
+        } else if (要.模型 !== undefined) {
+          设节点模型(库, 节.编号, 要.模型)
+          改了.push('模型')
+        }
+        return 改了
+      })
       // 卡顶「换类型」那块面板和新建节点一样，关键信息也能改（11-26）：改了就写回它的文件（和加节点写的是同一份）。
       if (typeof 要.关键信息 === 'string' && 节) {
         const 原来 = String((await 节点文件(根, 节.编号)) ?? '').trim()
@@ -488,7 +658,6 @@ async function 做节点动作(根, 要, { 说, 开 = 开对话, 继承 = 继承
     case '对总管说': {
       const 话 = String(要.话 ?? '').trim()
       if (!话) throw new Error('要写说什么')
-      if (typeof 说 !== 'function') throw new Error('这里送不了话（没接 dsh 的会话）')
       // 总 agent（11-23 晚撤了 superagent）＝最上面一排第一个；图上一个节点都没有就先开一个通用节点（和主页第一句一样，11-24 用户「第一句话开通用节点」）。
       const 编号 = 总管Of(库)?.编号 || 开节点(库, { 类型: '普通', 名字: 话.split('\n').map(行 => 行.trim()).find(Boolean).slice(0, 20), 上一层: null })
       const 会话 = await 开(根, 编号)
@@ -512,23 +681,25 @@ async function 做节点动作(根, 要, { 说, 开 = 开对话, 继承 = 继承
     case '对节点说': {
       const 话 = String(要.话 ?? '').trim(), 号 = 编号Of(要)
       if (!话) throw new Error('要写说什么')
-      if (typeof 说 !== 'function') throw new Error('这里送不了话（没接 dsh 的会话）')
       if (!节点Of(库, 号)) throw new Error(`没有节点 ${号}`)
       const 附件 = 要.附件们 ? 规范项目附件(要.附件们) : []
       // Codex 节点（11-25 改走 app-server 会话）：在做就插进这一轮，没在做就开一轮；第一次开会话带上开场。Claude Code 节点（11-26）同一套。
       // 11-26 用户：「codex 和 Claude code 的输入框类似普通节点，也包含附件选模型与强度功能」——附件和普通节点一样存进 素材/Brief、话后面列出路径；
       // 带了 外部模型 就先存成这个节点的模型（这一轮起用；在做时插的话，下一轮起用）。
       const 类型 = 节点Of(库, 号).类型
-      if (类型 === 'codex' || 类型 === 'claude-code') {
-        if (要.外部模型 !== undefined) { const 选 = 外部模型Of(要.外部模型); 改外部(库, 号, 外 => { const { 模型, ...余 } = 外 || {}; return 选 ? { ...余, 模型: 选 } : 余 }) }
+      if (是外部类型(类型)) {
+        const ACP = Agent按类型[类型]?.驱动 === 'ACP'
+        if (要.外部模型 !== undefined) { const 选 = 外部模型Of(要.外部模型, 类型); 改外部(库, 号, 外 => { const { 模型, ...余 } = 外 || {}; return 选 ? { ...余, 模型: 选 } : 余 }) }
         await 保存项目附件(根, 附件)
         // 送给它的是话＋附件链接（和普通节点一样）；对话记录里分开记原话和附件，对话页画成附件卡。
         const 原话 = 话.slice(0, 20_000), 文 = 附件需求原话(原话, 附件), 开场 = await 开场段(根, 号)
         const 选项 = { 开场, ...(附件.length ? { 记成: { 文: 原话, 附件们: 附件.map(f => ({ name: f.name, path: f.path })) } } : {}) }
         // 停着（最后点的是暂停）又被你直接说话叫起来：算点了开始，做完卡上是「交了」（11-26 真跑 N42 做完了还是「停了」）。
         说话算开始(库, 号)
-        return 类型 === 'codex' ? { 编号: 号, 会话: null, Codex: await Codex说(根, 号, 文, 选项) } : { 编号: 号, 会话: null, Claude: await Claude说(根, 号, 文, 选项) }
+        const 回 = await 外部说Of(类型)(根, 号, 文, 选项)
+        return { 编号: 号, 会话: null, [ACP ? 'ACP' : 类型 === 'codex' ? 'Codex' : 'Claude']: 回 }
       }
+      if (typeof 说 !== 'function') throw new Error('这里送不了话（没接 dsh 的会话）')
       await 保存项目附件(根, 附件)
       const 会话 = await 开(根, 号)
       await 说(会话, 附件需求原话(话.slice(0, 20_000), 附件))
@@ -544,14 +715,16 @@ async function 做节点动作(根, 要, { 说, 开 = 开对话, 继承 = 继承
       const 号 = 编号Of(要), 节 = 节点Of(库, 号)
       if (!节) throw new Error(`没有节点 ${号}`)
       if (!是外部类型(节.类型)) throw new Error(`${号} 不是外置节点`)
-      const 选 = 外部模型Of(要.外部模型)
+      const 选 = 外部模型Of(要.外部模型, 节.类型)
       改外部(库, 号, 外 => { const { 模型, ...余 } = 外 || {}; return 选 ? { ...余, 模型: 选 } : 余 })
       return { ok: true, 模型: 选 }
     }
     case 'Codex对话': {
       // 11-25：Codex 节点的对话页照这份画（11-26 Claude Code 节点同一份格式，谁＝claude，也走这里）（你说的、它说的、命令、改的文件、出的图、出错、结束）。
       if (!节点Of(库, 编号Of(要))) throw new Error(`没有节点 ${编号Of(要)}`)
-      return { ok: true, 条们: await 读Codex对话(根, 编号Of(要)) }
+      const 编号 = 编号Of(要), 条们 = await 读Codex对话(根, 编号)
+      const 现场 = ACP现场(根, 编号)
+      return { ok: true, 条们: [...条们, ...现场.条们], ...(现场.权限们.length ? { 权限们: 现场.权限们 } : {}) }
     }
     case '看过': {
       // 滚到底确认已看过结果。待回答的问题继续留在收件箱。
@@ -595,7 +768,17 @@ async function 首句起名(根, 号, 会话, 话) {
   api.会话.标?.(agent, `${号} ${名字}`)
 }
 
-export function 平台HTTP(json, { projectRootOf, onChange, ctx, 外部状态 = async () => null, 会话简况 = () => ({}), 说, 项目根们 = async () => [], 没开始 = null, 队员 = null }) {
+export function 外部工具可用(共享能力, 根, 编号) {
+  const 库 = 根 && 编号 ? 开信息库(根) : null
+  const Agent = 库 && Agent按类型[节点Of(库, String(编号))?.类型]
+  // 旧桥接进程获取目录时可能还没带节点号。此时只在所有 Agent 都允许时列出工具。
+  return Agent ? 共享能力[Agent.key] !== false : Object.values(共享能力).every(Boolean)
+}
+
+export function 平台HTTP(json, { projectRootOf, onChange, ctx, 外部状态 = async () => null, 会话简况 = () => ({}), 说, 项目根们 = async () => [],
+  列出DSH, 读取DSH, 没开始 = null, 队员 = null, 共享能力Of = () => ({}) }) {
+  const 导入环境Of = 根 => 创建导入环境({ 列出DSH, 读取DSH,
+    项目根们: async () => [...new Set([根, ...await 项目根们()])] })
   return async (req, res) => {
     try {
       if (req.method === 'GET') {
@@ -608,9 +791,22 @@ export function 平台HTTP(json, { projectRootOf, onChange, ctx, 外部状态 = 
         // 顶栏的 DeepSeek 余额（11-28）：账号的，不分项目；走 dsh 自己的 deepseekAccount（DeepSeek余额.js）。
         if (问.has('DeepSeek余额')) return json(res, 200, { ok: true, value: await 读DeepSeek余额(ctx).catch(() => ({ 失败: true })) })
         const 根0 = await projectRootOf({ 项目: 问.get('项目'), session: 问.get('session') })
+        if (问.has('导入来源') || 问.has('外部会话')) {
+          validateConnectionRequest(req)
+          if (!根0 || !开信息库(根0)) throw new Error('找不到这个项目')
+          const 环境 = 导入环境Of(根0)
+          if (问.has('导入来源')) return json(res, 200, { ok: true, value: await 导入来源列表(环境) })
+          const 页 = Number(问.get('页') || 0)
+          if (!Number.isSafeInteger(页) || 页 < 0) throw new Error('页码无效')
+          return json(res, 200, { ok: true, value: await 外部会话列表(问.get('外部会话'), 页, 问.get('搜索') ?? '', 环境) })
+        }
         // Codex、Claude Code 节点的 MCP 服务来要 propose_nodes 的说明和参数（11-26，host/src/分工MCP.mjs）：和普通节点那把同一份，照这个项目现算。
-        if (问.has('分工工具')) { const 能 = 可派外置(根0, process.env.BLUEPRINT_AGENTS_RECORD || null); return json(res, 200, { ok: true, value: { description: 分工说明(根0, 能), inputSchema: 分工参数(能), 纸条: { description: 纸条说明(), inputSchema: 纸条参数 },
-          媒体: { 目录: { description: 工具说明('media_catalog'), inputSchema: { type: 'object', properties: {}, additionalProperties: false } }, 调用: { description: 工具说明('media_call'), inputSchema: 外部媒体参数 } } } }) }
+        if (问.has('分工工具')) {
+          if (!外部工具可用(共享能力Of(), 根0, 问.get('编号'))) return json(res, 200, { ok: true, value: { 共享: false } })
+          const 能 = 可派外置(根0, process.env.BLUEPRINT_AGENTS_RECORD || null)
+          return json(res, 200, { ok: true, value: { description: 分工说明(根0, 能), inputSchema: 分工参数(能), 纸条: { description: 纸条说明(), inputSchema: 纸条参数 },
+            媒体: { 目录: { description: 工具说明('media_catalog'), inputSchema: { type: 'object', properties: {}, additionalProperties: false } }, 调用: { description: 工具说明('media_call'), inputSchema: 外部媒体参数 } } } })
+        }
         if (问.get('看') && 问.get('块')) return json(res, 200, { ok: true, value: { 文: await 块现在的字(ctx, 根0, 问.get('看'), 问.get('块')) } })
         if (问.has('加节点')) return json(res, 200, { ok: true, value: 加节点选项(根0, await 外部状态(根0)) })
         if (问.get('版本')) return json(res, 200, { ok: true, value: await 版本视图(根0, 问.get('版本'), 会话简况) })
@@ -622,6 +818,7 @@ export function 平台HTTP(json, { projectRootOf, onChange, ctx, 外部状态 = 
         return json(res, 200, { ok: true, value: await 平台视图(根0) })
       }
       const 要 = await 读身体(req, 项目请求上限)
+      if (要.动作 === '导入外部会话') validateConnectionRequest(req)
       // 插槽页上改「开场」（11-24 用户：「开场也要能改」）：开场.md 里开场、开工、继续三段，所有节点共用这一份。
       if (要.动作 === '改开场') { for (const 名 of 开场段名们) if (typeof 要.段们?.[名] === 'string') 改节('开场.md', 名, 要.段们[名]); return json(res, 200, { ok: true, value: 开场字() }) }
       // 专家页改的（专家那层、所有专家、所有项目）开着的项目里都看得到：每个项目推一下图纸（11-24 用户：「存到所有项目后开着的项目也要刷新」）。
@@ -634,21 +831,26 @@ export function 平台HTTP(json, { projectRootOf, onChange, ctx, 外部状态 = 
       if (要.动作 === '删模板' && !要.项目 && !要.session) return json(res, 200, { ok: true, value: 删模板(String(要.名 ?? '')) })
       const 根 = await projectRootOf({ 项目: 要.项目, session: 要.session })
       if (!根) return json(res, 400, { ok: false, message: '找不到这个项目' })
+      if (['摆方案', '递纸条', '媒体目录', '媒体调用'].includes(要.动作) && !外部工具可用(共享能力Of(), 根, 要.编号)) {
+        return json(res, 403, { ok: false, message: '已关闭此 Agent 的 Blueprint 工具共享' })
+      }
       // Codex、Claude Code 节点经 MCP 用媒体 API（11-30，要求账构 206）：和 DeepSeek 节点那两把同一份，key 留在后台，出的东西落进这个项目。
       if (要.动作 === '媒体目录' || 要.动作 === '媒体调用') {
         const 库 = 开信息库(根)
         if (!库 || !节点Of(库, String(要.编号 ?? ''))) return json(res, 400, { ok: false, message: `没有节点 ${要.编号}` })
         const 值 = 要.动作 === '媒体目录' ? await 媒体目录(ctx) : await 媒体调用(ctx, 要.参数 && typeof 要.参数 === 'object' ? 要.参数 : {}, { root: 根, signal: AbortSignal.timeout(310_000) })
         // 出的东西记进它的对话记录（和 Codex 自己出的图一样一条"图"），对话里当场看得到、文件廊里也有（11-30：新项目 32 的 Claude 出了图，哪里都看不到）。
-        const 谁 = 节点Of(库, String(要.编号)).类型 === 'codex' ? 'codex' : 'claude'
+        const agent = Agent按类型[节点Of(库, String(要.编号)).类型]
+        const 谁 = agent?.驱动 === 'ACP' ? agent.key : agent?.类型 === 'codex' ? 'codex' : 'claude'
         for (const 件 of 值.files || []) await 记对话(根, String(要.编号), { 谁, 类: '图', 文件: 接相对(根, 件.path) })
         return json(res, 200, { ok: true, value: { 文: JSON.stringify(值) } })
       }
-      if (['加节点', '改节点', '确认方案'].includes(要.动作)) {
+      if (['加节点', '改节点', '确认方案', '新建对话分支'].includes(要.动作)) {
         const 库 = 开信息库(根)
         const 方案 = 库 && 要.动作 === '确认方案' ? 方案Of(库, 要.号) : null
+        const 换Agent = 要.动作 === '新建对话分支' && 库 && 节点Of(库, 上一层Of(要))?.类型 !== 要.类型
         const 类型们 = 方案?.状态 === '待定' ? 方案.节点们.filter(项 => !项.删 && (!项.改 || 节点Of(库, 项.改)?.类型 !== 项.类型)).map(项 => 项.类型)
-          : 要.动作 === '加节点' || (要.动作 === '改节点' && 库 && 节点Of(库, String(要.编号 ?? ''))?.类型 !== 要.类型) ? [要.类型] : []
+          : 要.动作 === '加节点' || 换Agent || (要.动作 === '改节点' && 库 && 节点Of(库, String(要.编号 ?? ''))?.类型 !== 要.类型) ? [要.类型] : []
         const 键们 = 类型们.filter(型 => Object.hasOwn(外置键Of, 型)).map(型 => 外置键Of[型])
         if (键们.length) {
           const 状态 = await 外部状态(根, { 立即: true })
@@ -656,7 +858,9 @@ export function 平台HTTP(json, { projectRootOf, onChange, ctx, 外部状态 = 
           if (不可选) throw new Error(`${不可选.名字} 尚未启用或未就绪，请到 Agent 选择检查`)
         }
       }
-      const 节点的 = await 节点动作(根, 要, { 说, ...(没开始 ? { 没开始 } : {}), 队员 })
+      const 读母会话 = 会话 => 会话观察(ctx?.get('sessionQuery'), 会话, source => source.events)
+      const 节点的 = await 节点动作(根, 要, { 说, ...(没开始 ? { 没开始 } : {}), 队员, 读母会话,
+        ...(要.动作 === '导入外部会话' ? { 导入环境: 导入环境Of(根) } : {}) })
       if (节点的 !== undefined) { onChange?.(根); return json(res, 200, { ok: true, value: 节点的 }) }
       let 回 = null
       /** 动了所有项目那层：别的项目没自己改过的马上就看到（逐层查找，11-24），推一下它们的图纸。 */

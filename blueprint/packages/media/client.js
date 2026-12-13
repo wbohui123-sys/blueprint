@@ -596,23 +596,21 @@ function 接上语言(ctx) {
           })) : h("p", { className: "bp-sk-empty", role: "status" },
             搜词 ? 译("没有匹配的连接") : 连接们.length ? 译("这一类没有连接") : 译("暂无连接，选择服务商或添加连接。"))));
     }
-    // 左窗「Agent 选择」页（生成.mjs 原样嵌进 媒体页.js 的 factory，React 与 h 用那里的）。2026-10-18 用户照样稿定：
-    // 三张卡 —— DSH agent（Blueprint 自己的节点；模型和思考深度就是项目的全局模型）、Codex、Claude Code；三家至少开一家：外部都关着时 DSH 锁在开（10-18 用户定）；
-    // 每张一张打勾清单，每步一行：外部两家是就绪（程序、登录、测试三盏灯＋「检测」）、模型、选择偏好，DSH 是模型、选择偏好。开关在卡头。
-    // 程序和登录亮了才能选模型，三盏全亮才能改选择偏好、打开开关；已经开着的，灯灭了也能关（10-18 用户照样稿定）。
-    // 开关、模型即时保存，偏好离开输入框时保存。登录、测试结果本机共用。
+const Agent管理目录 = [{"key":"dsh","名":"DeepSeek Harness","驱动":"内置"},{"key":"codex","名":"Codex","驱动":"原生"},{"key":"claudeCode","名":"Claude Code","驱动":"原生"},{"key":"antigravity","名":"Google Antigravity","驱动":"ACP","安装页":"https://antigravity.google/docs/getting-started/?tab=cli#setup","安装目标":"CLI"},{"key":"pi","名":"Pi","驱动":"ACP","安装页":"https://pi.dev/","登录提示":"在 Pi 终端输入 /login，选择 OpenCode Go、GitHub Copilot 或其他服务，再回到这里检测。"},{"key":"kimiCode","名":"Kimi Code","驱动":"ACP","安装页":"https://moonshotai.github.io/kimi-code/en/guides/getting-started","安装目标":"CLI"},{"key":"miniMaxCode","名":"MiniMax Code","驱动":"ACP","安装页":"https://github.com/MiniMax-AI/minimax-code/blob/main/docs/installation.md","安装目标":"CLI"},{"key":"grok","名":"Grok Build","驱动":"ACP","安装页":"https://docs.grok.com/build/overview#install","安装目标":"CLI"}];
+    // 左窗 Agent 管理。名单来自 Agent 目录，开关和就绪状态从 Studio 读取。
     const 子代理接口 = "/studio/api/subagents";
-    const 子代理们 = [
-      { key: "codex", 名: "Codex", get 出处() { return 译("OpenAI · 用你的 ChatGPT 额度"); } },
-      { key: "claudeCode", 名: "Claude Code", get 出处() { return 译("Anthropic · 用你的 Claude 额度"); } },
-    ];
-    // 灯名也是检测阶段的值（阶段[key] === "测试"），显示时才按语言换。
-    const 灯名 = ["程序", "登录", "测试"];
-    const 灯显示 = 名 => ({ 程序: 译("程序"), 登录: 译("登录"), 测试: 译("测试") })[名] ?? 名;
     async function 子代理请求(path = "", body) {
+      const 时限 = path === "/try" ? 150_000 : path.startsWith("/models") ? 75_000 : path === "/check" || path.startsWith("/magpie") || !path || path.startsWith("?") ? 30_000 : 0;
+      const signal = 时限 ? AbortSignal.timeout(时限) : undefined;
+      const 超时 = () => new Error(译("Agent 检测超时，请重试。"));
       const response = await fetch(子代理接口 + path, { method: body ? "POST" : "GET", credentials: "same-origin", cache: "no-store",
-        ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
-      const data = await response.json().catch(() => null);
+        signal, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) }).catch(error => {
+        throw signal?.aborted ? 超时() : error;
+      });
+      const data = await response.json().catch(() => {
+        if (signal?.aborted) throw 超时();
+        return null;
+      });
       if (!data) throw new Error(译("这一页的服务还没加载，重启 Blueprint 后再打开"));
       if (!data.ok) throw new Error(data.message || 译("操作失败"));
       return data.value;
@@ -640,34 +638,90 @@ function 接上语言(ctx) {
       } };
     }
     // 11-25 用户：「目录不是应该每次重新读吗」——每次打开都让后台重查（refresh=1，不吃后台十分钟的缓存），读回来之前先显示上次的。
-    const 外部模型目录 = 缓存模型目录("blueprint.subagent-models", () => 子代理请求("/models?refresh=1"), next => !!next?.codex?.模型们?.length);
+    const 外部模型目录们 = new Map();
+    function 外部模型目录Of(会话) {
+      const q = 会话 ? "&session=" + encodeURIComponent(会话) : "";
+      if (!外部模型目录们.has(q)) 外部模型目录们.set(q, 缓存模型目录("blueprint.subagent-models" + q,
+        () => 子代理请求("/models?refresh=1" + q), next => !!next?.codex?.模型们?.length));
+      return 外部模型目录们.get(q);
+    }
     const 项目模型目录 = 缓存模型目录("blueprint.project-models", () => 全局模型请求("llm.models"), next => !!next?.groups?.some(group => group.models?.length));
-    const 可存设置 = value => ({ 开关: value?.开关, 模型: value?.模型, 偏好: value?.偏好,
+    const 可存设置 = value => ({ 模型: value?.模型,
       ...(value?.全局模型 ? { 全局模型: { provider: value.全局模型.provider, model: value.全局模型.model, ...(value.全局模型.reasoningEffort ? { reasoningEffort: value.全局模型.reasoningEffort } : {}) } } : {}) });
-    // 清单的一行：打勾／卡住／编号，步骤名，内容，行尾按钮。
-    function 子代理步(n, title, state, content, button, extra = {}) {
-      return h("li", { "data-state": state, ...extra },
-        h("span", { className: "bpa-mark", "aria-hidden": true }, state === "ok" ? "✓" : state === "bad" ? "!" : n),
-        h("span", { className: "bpa-k" }, title),
-        h("span", { className: "bpa-v" }, content),
-        button || null);
+    const 登录提示Of = item => item.key === "pi" ? 译("在 Pi 终端输入 /login，选择 OpenCode Go、GitHub Copilot 或其他服务，再回到这里检测。")
+      : item.登录提示 || 译("已打开终端，登录后点「检测」");
+    const Magpie已选 = model => typeof model === "string" && model.startsWith("magpie:");
+    function 设置行(标题, 内容, 操作 = null) {
+      return h("div", { key: 标题, className: "bpa-field" },
+        h("span", { className: "bpa-k" }, 标题),
+        h("div", { className: "bpa-v" }, 内容, 操作));
     }
     function 子代理页({ sessionId, node, 新项目, active = true }) {
       const 会话 = 新项目 ? null : (sessionId || node?.nodeSession || node?.session || null);
       const q = 会话 ? `?session=${encodeURIComponent(会话)}` : "";
+      const 外部模型目录 = 外部模型目录Of(会话);
       use界面语言(React);
+      const 共享设置ID = React.useId();
       const [value, setValue] = React.useState(null);
       const [目录, set目录] = React.useState(() => 外部模型目录.value);
+      const [ACP目录, setACP目录] = React.useState({});
       const [全局目录, set全局目录] = React.useState(() => 项目模型目录.value);
+      const [Magpie, setMagpie] = React.useState(null);
+      const [Magpie操作, setMagpie操作] = React.useState("");
+      const [Magpie错误, setMagpie错误] = React.useState("");
       const [busy, setBusy] = React.useState("");
       const [话, set话] = React.useState({});
       const [waiting, setWaiting] = React.useState("");
       const [编辑, set编辑] = React.useState(null);
-      // 正在检测到哪一盏：{ codex: "程序" | "登录" | "测试" }。
+      const [展开, set展开] = React.useState(() => new Set());
+      const [初检中, set初检中] = React.useState(true);
+      // 先查程序和登录，必要时才发一条测试消息。
       const [阶段, set阶段] = React.useState({});
       const 到 = (key, name) => set阶段(old => ({ ...old, [key]: name }));
       const alive = React.useRef(true);
+      const Magpie手动序 = React.useRef(0);
+      const Magpie在操作 = React.useRef(false);
       React.useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+      React.useEffect(() => {
+        if (!active) return;
+        let 本次 = true;
+        const 查 = () => {
+          if (Magpie在操作.current) return;
+          const 手动序 = ++Magpie手动序.current;
+          const 可写 = () => 本次 && 手动序 === Magpie手动序.current;
+          子代理请求("/magpie?refresh=1").then(结果 => { if (可写()) setMagpie(结果); },
+            () => { if (可写()) setMagpie(旧 => 旧 ?? { 已连接: false }); });
+        };
+        查();
+        window.addEventListener("focus", 查);
+        return () => { 本次 = false; window.removeEventListener("focus", 查); };
+      }, [active]);
+      const Magpie启用 = Magpie?.已启用 !== false;
+      const Magpie可用 = Magpie启用 && Magpie?.已连接 === true && !Magpie.目录失败;
+      const 网关模型标识 = Magpie可用 ? JSON.stringify(Magpie.模型们 || []) : "";
+      const 上次网关模型标识 = React.useRef(JSON.stringify([true, ""]));
+      React.useEffect(() => {
+        const 标识 = JSON.stringify([Magpie启用, 网关模型标识]);
+        if (上次网关模型标识.current === 标识) return;
+        上次网关模型标识.current = 标识;
+        if (!新项目) 项目模型目录.read().then(next => { if (alive.current) set全局目录(next); }).catch(() => {});
+        window.dispatchEvent(new Event("blueprint-agents-readiness-changed"));
+        window.dispatchEvent(new Event("blueprint-models-changed"));
+      }, [网关模型标识, Magpie启用, 新项目]);
+      const 操作Magpie = async (操作, body) => {
+        if (Magpie在操作.current) return;
+        Magpie手动序.current++;
+        Magpie在操作.current = true;
+        setMagpie操作(操作); setMagpie错误("");
+        try {
+          const 结果 = await 子代理请求("/magpie/" + 操作, body);
+          if (alive.current) {
+            setMagpie(结果);
+            if (结果.已连接) void 读外部目录();
+          }
+        } catch (error) { if (alive.current) setMagpie错误(error.message); }
+        finally { Magpie在操作.current = false; if (alive.current) setMagpie操作(""); }
+      };
       const 当前会话 = React.useRef(会话);
       当前会话.current = 会话;
       // 检测响应可能晚于保存返回：只更新就绪信息，不能拿旧配置覆盖已保存的文字。
@@ -695,14 +749,17 @@ function 接上语言(ctx) {
       React.useEffect(() => {
         let 本次 = true;
         set编辑(null); setValue(null); set话({}); setBusy(""); setWaiting(""); set阶段({});
+        set目录(外部模型目录.value); setACP目录({});
+        set初检中(true);
         子代理请求(q).then(async first => {
           if (!本次) return;
           setValue(first);
           const next = await 子代理请求("/check", { session: 会话 });
           if (本次) 更新检测(next);
-        }).catch(error => { if (本次) 说("page", "page", error.message, true); });
+        }).catch(error => { if (本次) 说("page", "page", error.message, true); })
+          .finally(() => { if (本次) set初检中(false); });
         外部模型目录.read().then(next => { if (本次) set目录(next); },
-          error => { if (本次) set目录({ ...error.目录, ...外部模型目录.value, 错: error.message }); });
+          error => { if (本次) set目录({ ...外部模型目录.value, ...error.目录, 错: error.message }); });
         if (!新项目) 项目模型目录.read().then(next => { if (本次) set全局目录(next); },
           error => { if (本次) set全局目录({ ...项目模型目录.value, 错: error.message }); });
         return () => { 本次 = false; };
@@ -718,7 +775,7 @@ function 接上语言(ctx) {
           try {
             const next = 检测 ? await 子代理请求("/check", {}) : await 子代理请求();
             if (!可写 || 本次 !== 次) return;
-            setValue(old => old ? { ...old, 开关: next.开关 } : old);
+            setValue(old => old ? { ...old, 开关: next.开关, 共享能力: next.共享能力 } : old);
             set编辑(old => old ? { ...old, 开关: next.开关 } : old);
             更新检测(next);
           } catch (error) { if (可写 && 本次 === 次) 说("page", "ready", error.message, true); }
@@ -730,46 +787,61 @@ function 接上语言(ctx) {
       }, [会话, 新项目, active]);
       const 基准 = value;
       const 设置 = 编辑 || 基准;
-      const 未保存 = !!value && JSON.stringify(可存设置(设置)) !== JSON.stringify(可存设置(基准));
-      // 11-26 用户：「去掉这个按钮，改了就是保存，不用特意保存一下」（开关拨开了没点右下的保存，项目里一直是关的，节点派不出 Codex）。
-      // 开关、下拉一改就存；选择偏好打字时先放在草稿里，离开输入框就存。存不进去（后台查程序、登录没过）就回到存着的那份、在页顶说原因。
-      const 最新草稿 = React.useRef(null);
-      最新草稿.current = 编辑;
+      const Agent表 = new Map(Agent管理目录.map(item => [item.key, item]));
+      for (const item of value?.目录 || []) Agent表.set(item.key, { ...Agent表.get(item.key), ...item });
+      const 子代理们 = [...Agent表.values()];
+      const 可选Magpie = key => Magpie可用 && Magpie.适配执行者?.includes(key) && Magpie.模型们?.length > 0;
+      const 展开的ACP = 子代理们.filter(({ key, 驱动 }) => 驱动 === "ACP" && 展开.has(key) && value?.检查?.[key]?.程序?.在
+        && (可选Magpie(key) || Magpie已选(设置?.模型?.[key]?.model) || (value.检查[key].登录 !== false && !value.测试?.[key]?.需要登录))).map(item => item.key).join(",");
+      const ACP设置 = JSON.stringify(展开的ACP.split(",").map(key => value?.模型?.[key] || null));
+      React.useEffect(() => {
+        if (!active || !展开的ACP) return;
+        let 本次 = true;
+        for (const key of 展开的ACP.split(",")) {
+          const path = "/models?agent=" + encodeURIComponent(key) + "&refresh=1" + (q ? "&" + q.slice(1) : "");
+          子代理请求(path).then(next => {
+            if (本次) setACP目录(旧 => ({ ...旧, [key]: next?.[key] || {} }));
+          }, error => {
+            if (本次) setACP目录(旧 => ({ ...旧, [key]: { 错: error.message } }));
+          });
+        }
+        return () => { 本次 = false; };
+      }, [会话, 展开的ACP, ACP设置, value?.状态序, active, 网关模型标识]);
+      // 开关和模型即时保存。失败时回到已保存的设置。
+      const 最新修改 = React.useRef(null);
+      const 读外部目录 = async () => {
+        try {
+          const next = await 外部模型目录.read();
+          if (alive.current && 当前会话.current === 会话) set目录(next);
+        } catch { /* 保存已经完成，目录会在下次打开时重新读取。 */ }
+      };
       const 存 = (next, 开关变更 = {}) => run("page", "save", async () => {
         说("page", "save", "");
         const 原 = 可存设置(基准), 新 = 可存设置(next);
-        新.偏好 = Object.fromEntries(Object.entries(新.偏好).map(([key, text]) => [key, text.trim()]));
-        const 改动 = Object.fromEntries(["模型", "偏好"].map(栏 => [栏, Object.fromEntries(Object.entries(新[栏])
-          .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(原[栏][key])))]));
-        改动.开关 = 开关变更;
-        if (Object.values(改动.偏好).some(text => text.length > 500)) throw new Error(译("选择偏好最多 500 字"));
+        const 改动 = { 开关: 开关变更, 模型: Object.fromEntries(Object.entries(新.模型)
+          .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(原.模型[key]))) };
         const body = { 改动, ...(JSON.stringify(新.全局模型) !== JSON.stringify(原.全局模型) ? { 全局模型: 新.全局模型 } : {}) };
         let saved;
         try { saved = 新项目 ? await 子代理请求("/defaults", body) : await 子代理请求("/save", { session: 会话, ...body }); }
-        catch (error) { if (alive.current && 当前会话.current === 会话 && 最新草稿.current === next) set编辑(null); throw error; }
-        // 存的时候又打了字（输入框不锁），草稿留着，离开输入框再存一次。
+        catch (error) {
+          const 实际 = body.全局模型 ? await 子代理请求(q).catch(() => null) : null;
+          if (alive.current && 当前会话.current === 会话 && 最新修改.current === next) {
+            if (实际) setValue(current => ({ ...current, 全局模型: 实际.全局模型 }));
+            set编辑(null);
+          }
+          throw error;
+        }
         if (alive.current && 当前会话.current === 会话) {
-          if (最新草稿.current === next) set编辑(null);
+          if (最新修改.current === next) set编辑(null);
           if (saved.默认保存错误) 说("page", "save", 译("项目已保存，新建默认保存失败：{error}", { error: saved.默认保存错误 }), true);
           else 说("page", "save", 译("已保存"));
+          if ("codex" in 改动.模型 || "claudeCode" in 改动.模型) void 读外部目录();
         }
         // 顶栏的额度（11-30 用户：「我把外置节点关掉，上面的剩余额度也消失，打开就出现」）：存好了就告诉它马上重查开着哪家，不等它每分钟那一次。
         if (Object.keys(开关变更).length) try { window.dispatchEvent(new Event("blueprint-agents-changed")); } catch {}
         return saved;
       });
-      const 改设置 = (next, 开关变更) => { 最新草稿.current = next; set编辑(next); 存(next, 开关变更); };
-      const 改草稿 = next => { 最新草稿.current = next; set编辑(next); 说("page", "save", ""); };
-      // 11-25：存着的 Codex 模型不在这个账号的目录里（真跑：gpt-6.1-sol 用 ChatGPT 登录用不了），直接换成目录里的
-      // （先挑内置默认 gpt-6-astra，没有就第一个）并存下；不另写提示。同一个存着的模型只换一次，存不进去也不反复试。
-      const 存的codex = 设置?.模型?.codex?.model || "";
-      const 换过 = React.useRef("");
-      React.useEffect(() => {
-        const 列 = 目录?.codex?.模型们 || [];
-        if (!value || !可改 || busy || !列.length || !存的codex || 列.some(row => row.id === 存的codex) || 换过.current === 存的codex) return;
-        换过.current = 存的codex;
-        const 新 = 列.find(row => row.id === "gpt-6-astra") || 列[0];
-        改设置({ ...设置, 模型: { ...设置.模型, codex: { model: 新.id, effort: 新.默认档 || 设置.模型?.codex?.effort || "" } } });
-      }, [目录, 存的codex, !!value, !!busy]);
+      const 改设置 = (next, 开关变更) => { 最新修改.current = next; set编辑(next); 存(next, 开关变更); };
       // 在终端里登录时，每 4 秒查一次，登上就停；最多等 3 分钟。
       React.useEffect(() => {
         if (!waiting) return;
@@ -791,13 +863,17 @@ function 接上语言(ctx) {
       const toggle = (item, on) => 改设置({ ...设置, 开关: { ...设置.开关, [item.key]: on } }, { [item.key]: on });
       // 去登录：开终端跑原生登录。本来没登录的，每 4 秒查一次，登上就自动再检测；
       // 状态显示登着、是测试说登录失效的，查登录状态看不出区别，让用户登完自己点「检测」。
-      const login = item => run(item.key, "ready", async () => {
+      const login = (item, region) => run(item.key, "ready", async () => {
         const 已登录 = value?.检查?.[item.key]?.登录 === true;
-        try { await 子代理请求("/login", { key: item.key }); }
-        catch (error) { throw new Error(error.message + 译("：") + (value?.检查?.[item.key]?.登录命令 || "")); }
+        try { await 子代理请求("/login", { key: item.key, region }); }
+        catch (error) {
+          const 命令 = region ? "" : value?.检查?.[item.key]?.登录命令;
+          if (命令) throw new Error(error.message + 译("：") + 命令);
+          throw error;
+        }
         if (!alive.current || 当前会话.current !== 会话) return;
-        if (!已登录) setWaiting(item.key);
-        说(item.key, "ready", 已登录 ? 译("已打开终端，在那里重新登录，登完点「检测」") : "");
+        if (!已登录 && item.驱动 !== "ACP") setWaiting(item.key);
+        说(item.key, "ready", 已登录 || item.驱动 === "ACP" ? 登录提示Of(item) : "");
         return 子代理请求(q);
       });
       // 安装（11-30）：dsh 不随装 Codex、Claude Code。请 dsh 装和当前版本同一份的提供方包（只装包、不启用官方插件），装完后台重新检测这一家。
@@ -808,8 +884,7 @@ function 接上语言(ctx) {
         说(item.key, "ready", next?.安装?.要重启 ? 译("装好了，退出 DeepSeek Harness 再打开后生效") : "");
         return next;
       });
-      // 检测：程序 → 登录 → 测试，一盏一盏往下查，哪盏没过就停在那盏。测试真跑一句话、花一点额度，最多两分钟。
-      async function 检测(key) {
+      async function 检测(key, 只刷新 = false) {
         说(key, "ready", "");
         到(key, "程序");
         try {
@@ -817,61 +892,72 @@ function 接上语言(ctx) {
           if (!alive.current || 当前会话.current !== 会话) return;
           更新检测(next);
           const c = next?.检查?.[key];
-          if (!c?.程序?.在) return;
-          到(key, "登录");
-          if (c.登录 !== true) return;
-          到(key, "测试");
+          if (!c) throw new Error(译("服务未返回此 Agent 的检测结果。"));
+          if (只刷新 || !c.程序?.在) return;
+          const ACP = 子代理们.some(item => item.key === key && item.驱动 === "ACP");
           const 选的 = 设置?.模型?.[key] || {};
+          if (c.登录 !== true && !(ACP && c.登录 == null) && !Magpie已选(选的.model)) return;
+          到(key, "测试");
           const after = await 子代理请求("/try", { key, session: 会话, model: 选的.model || "", effort: 选的.effort || "" });
           if (alive.current && 当前会话.current === 会话) 更新检测(after);
         } catch (error) { if (alive.current && 当前会话.current === 会话) 说(key, "ready", error.message, true); }
         finally { if (alive.current && 当前会话.current === 会话) 到(key, ""); }
       }
       const 选模型 = (item, model, effort) => 改设置({ ...设置, 模型: { ...设置.模型, [item.key]: { model, effort } } });
-      // 灰：外部两家三盏灯没全亮时不能改。
-      const 偏好步 = (n, key, 名, 灰 = false) => {
-        const 文 = 设置?.偏好?.[key] ?? "";
-        return 子代理步(n, 译("选择偏好"), 文.trim() && !灰 ? "ok" : "wait",
-            // 存的时候不锁输入框（锁了会丢掉光标）；离开输入框、改过了就存。
-            h("textarea", { rows: 2, value: 文, disabled: 灰 || !value || !可改, "aria-label": 译("什么时候优先用 {name}", { name: 名 }),
-              placeholder: 译("什么样的活优先交给 {name}", { name: 名 }), onChange: event => 改草稿({ ...设置, 偏好: { ...设置.偏好, [key]: event.target.value } }),
-              onBlur: () => { if (未保存 && !busy) 存(设置); } }),
-          null, { className: `bpa-when${灰 ? " bpa-off" : ""}` });
-      };
-      // 没装：程序都不在，模型列表读不到是当然的，不报「加载失败」那一长串（12-02 用户：「安装都没装好不需要显示」）。
-      const 模型选择 = (item, 灰 = false, 没装 = false) => {
-        const 选的 = 设置?.模型?.[item.key] || { model: "", effort: "" }, 关 = 灰 || !value || !!busy || !可改;
-        const 有目录 = !!目录?.[item.key]?.模型们?.length, 错 = 目录?.[item.key]?.错 || (item.key === "codex" ? 目录?.错 : "");
-        const 提示 = 没装 ? "" : 错 ? (有目录 ? 译("模型列表加载失败，仍显示上次的列表：{error}", { error: 错 }) : 译("模型列表加载失败：{error}", { error: 错 })) : !有目录 ? 译("正在加载模型列表…") : "";
-        let 模型们, 档们;
-        if (item.key === "codex") {
-          模型们 = 目录?.codex?.模型们 || [];
-          // 目录是这个账号能用的（`codex debug models`）；存的不在里面时上面那个 effect 已经换掉，这里不硬塞。目录还没读到时照旧显示存的。
-          if (选的.model && !模型们.length) 模型们 = [{ id: 选的.model, 名字: 选的.model, 档们: [], 默认档: "" }];
-          const 这个 = 模型们.find(row => row.id === 选的.model);
-          档们 = 这个?.档们?.length ? 这个.档们 : (选的.effort ? [选的.effort] : []);
-        } else {
-          模型们 = 目录?.claudeCode?.模型们 || [{ id: "", 名字: 译("跟随账号默认") }];
-          档们 = ["", ...(目录?.claudeCode?.档们 || [])];
-        }
-        // Codex 换模型时，思考程度回到新模型自带的那档。
-        const 换模型 = model => 选模型(item, model, item.key === "codex" ? (模型们.find(row => row.id === model)?.默认档 || 选的.effort) : 选的.effort);
-        return h(React.Fragment, null, h("span", { className: "bpa-pick", "aria-busy": !有目录 && !错 },
-          h("select", { "aria-label": 译("{name}用的模型", { name: item.名 }), title: 译("模型"),
-            value: 选的.model, disabled: 关 || !有目录, onChange: event => 换模型(event.target.value) },
-            模型们.map(row => h("option", { key: row.id || "默认", value: row.id }, row.名字))),
-          h("select", { "aria-label": 译("{name}的思考程度", { name: item.名 }), title: 译("思考程度"), value: 选的.effort, disabled: 关 || !有目录, onChange: event => 选模型(item, 选的.model, event.target.value) },
-            档们.map(effort => h("option", { key: effort || "default", value: effort }, effort || "default")))),
+      const 档名 = effort => effort === "off" ? 译("关闭思考") : effort ? effort[0].toUpperCase() + effort.slice(1) : 译("未读取到");
+      const 模型选择 = (item, 灰 = false) => {
+        const 选的 = 设置?.模型?.[item.key] || {}, 关 = 灰 || !value || !!busy || !可改;
+        const ACP = item.驱动 === "ACP";
+        const 目 = ACP ? ACP目录[item.key] : 目录?.[item.key], 当前 = 目?.当前;
+        const 原生 = (目?.模型们 || []).filter(row => row.id && row.来源 !== "magpie");
+        const 代理目录 = new Map((目?.模型们 || []).filter(行 => 行.来源 === "magpie").map(行 => [行.id, 行]));
+        const 网关 = 可选Magpie(item.key) ? Magpie.模型们.map(行 => 代理目录.get(行.id) || { ...行, 档们: [] }) : [];
+        const 模型们 = [...原生, ...网关];
+        const 当前匹配 = 目?.设置 && 目.设置.model === (选的.model || "") && 目.设置.effort === (选的.effort || "");
+        const 模型 = (当前匹配 ? 当前?.model : "") || 选的.model || 当前?.model || "";
+        const 来自Magpie = Magpie已选(模型);
+        const 该模型 = 模型们.find(row => row.id === 模型);
+        const 配置模型 = 该模型 || (当前匹配 ? 模型们.find(row => row.id === 选的.model) : null);
+        const 档 = (当前匹配 ? 当前?.effort : "") || 选的.effort || (模型 === 当前?.model ? 当前.effort : "") || 配置模型?.默认档 || "";
+        const 档们 = (配置模型?.档们 ?? (来自Magpie || (ACP && 模型 !== 当前?.model) ? [] : 目?.档们) ?? []).filter(effort => effort && effort !== "default");
+        const 有目录 = 模型们.length > 0 || 来自Magpie, 错 = 目?.错 || (item.key === "codex" ? 目录?.错 : "");
+        const 提示 = 来自Magpie && Magpie && !该模型 ? 译("此 Magpie 模型暂不可用，也可以改选原生模型。")
+          : ACP && 灰 ? "" : 错 ? (有目录 ? 译("模型列表加载失败，仍显示上次的列表：{error}", { error: 错 }) : 译("模型列表加载失败：{error}", { error: 错 })) : !目 ? 译("正在加载模型列表…") : "";
+        const 换模型 = model => {
+          if (model === 模型 || (!model && !来自Magpie)) return;
+          const row = 模型们.find(row => row.id === model);
+          const effort = ACP || row?.来源 === "magpie" || 来自Magpie ? "" : item.key === "codex" ? row?.默认档 || "" : 选的.effort || "";
+          选模型(item, model, effort);
+        };
+        return h(React.Fragment, null, h("span", { className: "bpa-pick", "aria-busy": !目 && !错 && (!ACP || !灰) },
+          h("select", { "aria-label": 译("{name}用的模型", { name: item.名 }), title: 译("默认模型"),
+            value: 模型, disabled: 关 || !有目录, onChange: event => 换模型(event.target.value) },
+            [...(!该模型 ? [h("option", { key: 模型 || "未读", value: 模型, disabled: true }, 来自Magpie ? "Magpie · " + 模型.slice(7) : 模型 || 译("未读取到"))] : []),
+              ...(来自Magpie ? [h("option", { key: "native-default", value: "" }, 译("原生默认模型"))] : []),
+              ...原生.map(row => h("option", { key: row.id, value: row.id }, row.名字 || row.id)),
+              ...(网关.length ? [h("optgroup", { key: "magpie", label: "Magpie" }, 网关.map(row => h("option", { key: row.id, value: row.id }, row.名字 || row.id)))] : [])]),
+          h("select", { "aria-label": 译("{name}的思考程度", { name: item.名 }), title: 译("思考程度"), value: 档,
+            disabled: 关 || !档们.length,
+            onChange: event => { if (event.target.value && event.target.value !== 档) 选模型(item, 选的.model || "", event.target.value); } },
+            !档们.includes(档) ? h("option", { key: 档 || "未读", value: 档, disabled: true }, 档名(档)) : null,
+            ...档们.map(effort => h("option", { key: effort, value: effort }, 档名(effort))))),
           提示 ? h("span", { className: "bpa-note", role: "status" }, 提示) : null);
       };
       // DSH 卡：模型和思考深度就是项目的全局模型（跟图纸顶上那一项同一个设置）。新建项目时表单里已经有模型那一行，这里不再放第二套。
       const 全局选择 = () => {
         const 值 = 设置?.全局模型 || null, 有目录 = !!全局目录?.groups?.some(group => group.models?.length), 关 = !value || !!busy || !会话 || !有目录;
         const 单 = [];
-        for (const g of 全局目录?.groups || []) for (const m of g.models || [])
-          单.push({ provider: g.id, model: m.id, 名字: m.name || m.id, 档们: (m.reasoning && m.reasoning.efforts) || [] });
+        for (const g of 全局目录?.groups || []) {
+          if (g.id === "blueprint-magpie" && !Magpie可用) continue;
+          for (const m of g.models || [])
+            单.push({ provider: g.id, model: m.id, 名字: m.name || m.id, 档们: (m.reasoning && m.reasoning.efforts) || [] });
+        }
         let 当前 = 值 ? 单.find(x => x.provider === 值.provider && x.model === 值.model) : null;
-        if (值 && !当前) { 当前 = { provider: 值.provider, model: 值.model, 名字: 值.model, 档们: [] }; 单.unshift(当前); }
+        const 网关不可用 = 值?.provider === "blueprint-magpie" && !当前;
+        if (值 && !当前) {
+          当前 = { provider: 值.provider, model: 值.model, 名字: 值.model, 档们: [], disabled: 网关不可用 };
+          单.unshift(当前);
+        }
         const 档们 = 当前?.档们?.length ? 当前.档们 : (值?.reasoningEffort ? [{ id: 值.reasoningEffort }] : []);
         const 改 = (provider, model, effort) => 改设置({ ...设置, 全局模型: { provider, model, ...(effort ? { reasoningEffort: effort } : {}) } });
         const 换模型 = key => {
@@ -881,93 +967,169 @@ function 接上语言(ctx) {
           const 档 = 选.档们.some(x => x.id === 值?.reasoningEffort) ? 值.reasoningEffort : "";
           改(选.provider, 选.model, 档);
         };
+        const 原生 = 单.filter(x => x.provider !== "blueprint-magpie");
+        const 网关 = 单.filter(x => x.provider === "blueprint-magpie");
+        const 选项 = x => h("option", { key: `${x.provider}|${x.model}`, value: `${x.provider}|${x.model}`, disabled: x.disabled }, x.名字);
         return h(React.Fragment, null, h("span", { className: "bpa-pick", "aria-busy": !有目录 && !全局目录?.错 },
           h("select", { "aria-label": 译("DSH agent 用的模型（项目的全局模型）"), title: 全局目录?.错 ? 译("查不到可选的模型：{error}", { error: 全局目录.错 }) : 译("模型"), value: 当前 ? `${当前.provider}|${当前.model}` : "", disabled: 关, onChange: event => 换模型(event.target.value) },
-            [!当前 ? h("option", { key: "无", value: "" }, 译("还没选模型")) : null, ...单.map(x => h("option", { key: `${x.provider}|${x.model}`, value: `${x.provider}|${x.model}` }, x.名字))]),
-          h("select", { "aria-label": 译("DSH agent 的思考程度"), title: 译("思考程度"), value: 值?.reasoningEffort || "", disabled: 关 || !当前, onChange: event => 改(当前.provider, 当前.model, event.target.value) },
+            [!当前 ? h("option", { key: "无", value: "" }, 译("还没选模型")) : null, ...原生.map(选项),
+              ...(网关.length ? [h("optgroup", { key: "magpie", label: "Magpie" }, 网关.map(选项))] : [])]),
+          h("select", { "aria-label": 译("DSH agent 的思考程度"), title: 译("思考程度"), value: 值?.reasoningEffort || "", disabled: 关 || !当前 || 网关不可用, onChange: event => 改(当前.provider, 当前.model, event.target.value) },
             [!值?.reasoningEffort ? h("option", { key: "default", value: "" }, "default") : null,
               ...档们.map(x => h("option", { key: x.id, value: x.id }, x.id))])),
-          全局目录?.错 || !有目录 ? h("span", { className: "bpa-note", role: "status" }, 全局目录?.错 ? (有目录 ? 译("模型列表加载失败，仍显示上次的列表：{error}", { error: 全局目录.错 }) : 译("模型列表加载失败：{error}", { error: 全局目录.错 })) : 译("正在加载模型列表…")) : null);
+          网关不可用 && Magpie ? h("span", { className: "bpa-note", role: "status" }, 译("此 Magpie 模型暂不可用，也可以改选原生模型。"))
+            : 全局目录?.错 || !有目录 ? h("span", { className: "bpa-note", role: "status" }, 全局目录?.错 ? (有目录 ? 译("模型列表加载失败，仍显示上次的列表：{error}", { error: 全局目录.错 }) : 译("模型列表加载失败：{error}", { error: 全局目录.错 })) : 译("正在加载模型列表…")) : null);
       };
-      const 开关状态 = (on, 就绪 = true) => value ? h("span", { className: "bpa-switch-status", "data-on": on && 就绪 ? "" : undefined },
-        on ? 就绪 ? 译("已启用") : 译("已开启，暂不可用") : 译("已停用")) : null;
-      // DSH 卡：开关跟另外两家一样；Codex、Claude Code 都关着时锁在开。关着＝整块的活不交给它，拆活、安排的节点照旧是它，所以模型照样能改。
-      const dshCard = () => {
-        const 锁着 = !设置?.开关?.codex && !设置?.开关?.claudeCode, on = 锁着 || 设置?.开关?.dsh !== false;
-        const 模型 = 新项目 ? 子代理步(1, 译("模型"), "ok", 译("跟表单里选的一样"))
-          : 子代理步(1, 译("模型"), 设置?.全局模型 ? "ok" : "wait",
-            全局选择());
-        const 提示 = 锁着 ? 译("Codex、Claude Code 都关着，DSH agent 不能关。") : !on ? 译("关着：整块的活只交给打开的 Codex、Claude Code；拆活、安排还是 DSH agent 在做。") : "";
-        return h("section", { key: "dsh", className: "bpa-card", "data-on": on ? "" : undefined, "aria-label": "DSH agent" },
+      const 状态 = (文字, 已启用 = false) => h("span", {
+        className: "bpa-switch-status", "data-on": 已启用 ? "" : undefined,
+      }, 文字);
+      const 按钮 = (文字, onClick, disabled = false) => h("button", {
+        type: "button", className: "bpa-btn",
+        disabled: !!busy || disabled, onClick,
+      }, 文字);
+      const 拨钮 = (item, on, disabled, title) => h("button", {
+        type: "button", role: "switch", className: "bpa-switch", "aria-checked": on,
+        "aria-label": item.key === "dsh" ? 译("允许 Blueprint 把活交给 DSH agent") : 译("允许 Blueprint 把活交给 {name}", { name: item.名 }),
+        title, disabled: !value || !!busy || !可改 || disabled, onClick: () => toggle(item, !on),
+      }, h("i", { "aria-hidden": true }));
+      const 工具共享 = item => {
+        const on = value?.共享能力?.[item.key] !== false;
+        const id = `${共享设置ID}-${item.key}`;
+        return h("div", { key: "share-tools", className: "bpa-share" },
+          h("div", { className: "bpa-share-copy" },
+            h("label", { htmlFor: id }, 译("共享 Blueprint 工具")),
+            h("p", { id: `${id}-description` }, 译("允许此 Agent 在本机所有项目中使用分工、纸条和媒体工具。"))),
+          h("button", { id, type: "button", role: "switch", className: "bpa-switch", "aria-checked": on,
+            "aria-describedby": `${id}-description`, disabled: !value || !!busy, onClick: () => run("page", "save", async () => {
+              说("page", "save", "");
+              const saved = await 子代理请求("/switch", { session: 会话, key: "共享能力", agent: item.key, on: !on });
+              if (alive.current && 当前会话.current === 会话) 说("page", "save", 译("已保存"));
+              return saved;
+            }),
+          }, h("i", { "aria-hidden": true })));
+      };
+      const 行 = (item, 当前状态, { 开关, 操作, 详情, 消息 } = {}) => {
+        const 打开 = 展开.has(item.key);
+        const 展开钮 = 详情 ? h("button", {
+          type: "button", className: "bpa-expand",
+          "aria-label": 译("{name} 的设置", { name: item.名 }), "aria-expanded": 打开,
+          onClick: () => set展开(旧 => {
+            const 新 = new Set(旧);
+            if (!新.delete(item.key)) 新.add(item.key);
+            return 新;
+          }),
+        }, h("i", { "aria-hidden": true })) : null;
+        return h("section", { key: item.key, className: "bpa-agent", "aria-label": item.名 },
           h("header", { className: "bpa-head" },
-            h("b", null, "DSH agent"), h("span", null, 译("Blueprint 自己的节点 · 用项目选的模型")),
-            开关状态(on),
-            h("button", { type: "button", role: "switch", "aria-checked": on, "aria-label": 译("允许 Blueprint 把活交给 DSH agent"),
-              title: !可改 ? 译("先打开一个项目") : 锁着 ? 译("Codex、Claude Code 都关着时，DSH agent 不能关") : on ? 译("点一下关上") : 译("点一下打开"), className: "bpa-switch",
-              disabled: !value || !!busy || !可改 || 锁着, onClick: () => toggle({ key: "dsh" }, !on) }, h("span", null))),
-          提示 ? h("p", { className: "bpa-card-hint" }, 提示) : null,
-          h("ol", { className: "bpa-steps" }, 模型, 偏好步(2, "dsh", "DSH agent")));
+            h("b", { className: "bpa-name" }, item.名),
+            当前状态,
+            h("div", { className: "bpa-controls" },
+              h("div", { className: "bpa-next-action" }, 操作), 开关, 展开钮)),
+          消息 ? h("p", { className: "bpa-row-message", role: 消息.bad ? "alert" : "status" }, 消息.text) : null,
+          详情 ? h("div", { className: "bpa-detail", hidden: !打开 }, 详情) : null);
       };
-      // 三盏灯：亮、不亮，正在查的那盏闪。检测时从查的那盏往后都先灭掉。
-      const 灯们 = item => {
-        const c = value?.检查?.[item.key], 测 = 测试结果Of(item.key);
-        const 真 = [c?.程序?.在 === true, false, false];
-        真[1] = 真[0] && c.登录 === true;
-        真[2] = 真[1] && 测?.通过 === true;
-        const 查到 = 阶段[item.key] ? 灯名.indexOf(阶段[item.key]) : c ? -1 : 0;
-        return 真.map((on, i) => 查到 >= 0 && i >= 查到 ? (i === 查到 ? "now" : "off") : on ? "on" : "off");
+      const 内置行 = item => {
+        const 外部开着 = 子代理们.some(x => x.驱动 !== "内置" && 设置?.开关?.[x.key]);
+        const on = !外部开着 || 设置?.开关?.[item.key] !== false;
+        const 提示 = !可改 ? 译("先打开一个项目") : !外部开着 ? 译("至少保留一个 Agent 启用。") : !on ? 译("DeepSeek Harness 仍可拆分和安排工作。") : "";
+        return 行(item, 状态(on ? 译("已启用") : 译("未打开"), on), {
+          开关: 拨钮(item, on, !外部开着, 提示),
+          详情: 设置行(译("默认模型"), 新项目 ? 译("跟表单里选的一样") : 全局选择()),
+        });
       };
-      // 每家记最近一次测试；换模型不灭灯（10-18 用户）。
       const 测试结果Of = key => typeof value?.测试?.[key]?.通过 === "boolean" ? value.测试[key] : null;
-      const 去句号 = text => String(text || "").replace(/[。.！!]\s*$/, "");
-      const card = item => {
-        const key = item.key, c = value?.检查?.[key], 测 = 测试结果Of(key), on = !!设置?.开关?.[key];
-        const m = 话[key], 话于 = step => m?.step === step ? m : null;
-        const 灯 = 灯们(item), 查着 = !!阶段[key], 等登录 = waiting === key;
-        const 程序亮 = c?.程序?.在 === true, 登录亮 = 程序亮 && c.登录 === true, 全亮 = value?.就绪?.[key] === true;
-        const 按钮 = (文字, onClick, extra = {}) => h("button", { type: "button", className: "bpa-btn", onClick, disabled: !!busy || 查着 || extra.disabled }, 文字);
-        const 就绪话 = 话于("ready");
-        const 说明 = 就绪话?.text
-          || (查着 ? (阶段[key] === "测试" ? 译("正在检测：{stage}（真跑一句话，最多两分钟）……", { stage: 灯显示(阶段[key]) }) : 译("正在检测：{stage}……", { stage: 灯显示(阶段[key]) }))
-          : 等登录 ? 译("等你在终端里登录，登完会自动再检测")
-          : !c ? 译("正在检测：程序……")
-          : !程序亮 ? ""
-          : !登录亮 ? (c.登录 === false ? 译("还没登录：点「去登录」在终端里登录，登完会自动再检测") : 译("登录状态查不清：{detail}。点「去登录」重新登录", { detail: c.说明 }))
-          : !测 ? ""
-          : !测.通过 ? (测.需要登录 ? 译("测试没过：登录失效了（{detail}），点「去登录」重新登录", { detail: 去句号(测.说明) }) : 译("测试没过：{detail}。换个模型再点「检测」", { detail: 去句号(测.说明) }))
-          : "");
-        const 要去登录 = !查着 && 程序亮 && (!登录亮 || 测?.需要登录 === true);
-        const 要安装 = !查着 && !!c && !程序亮;
-        const 就绪 = 子代理步(1, 译("就绪"), 全亮 && !查着 && !就绪话?.bad ? "ok" : 查着 || !c || (登录亮 && !测) || 等登录 ? "wait" : "bad",
-          h(React.Fragment, null,
-            h("span", { className: "bpa-lamps" }, 灯名.map((名, i) => h("span", { key: 名, className: "bpa-lamp", "data-lamp": 灯[i] }, h("i", { "aria-hidden": true }), 灯显示(名),
-              h("span", { className: "bpa-sr" }, 灯[i] === "on" ? 译("：通过") : 灯[i] === "now" ? 译("：正在检测") : 译("：没通过"))))),
-            说明 ? h("span", { className: "bpa-note", role: 就绪话?.bad ? "alert" : undefined }, 说明) : null),
-          h("span", { className: "bpa-acts" },
-            要安装 ? 按钮(译("安装"), () => install(item)) : null,
-            要去登录 ? 按钮(译("去登录"), () => login(item), { disabled: 等登录 }) : null,
-            按钮(查着 ? 译("检测中…") : 译("检测"), () => 检测(key), { disabled: !value || 等登录 })),
-          { className: "bpa-ready" });
-        const 模型可选 = 登录亮 && !查着;
-        const 模型 = !模型可选
-          ? 子代理步(2, 译("模型"), "wait", 模型选择(item, true, !!c && !程序亮), null, { className: "bpa-off" })
-          : 子代理步(2, 译("模型"), "ok", 模型选择(item));
-        return h("section", { key, className: "bpa-card", "data-on": on ? "" : undefined, "aria-label": item.名 },
-          h("header", { className: "bpa-head" },
-            h("b", null, item.名), h("span", null, item.出处),
-            开关状态(on, 全亮),
-            h("button", { type: "button", role: "switch", "aria-checked": on, "aria-label": 译("允许 Blueprint 把活交给 {name}", { name: item.名 }),
-              title: !可改 ? 译("先打开一个项目") : on ? 译("点一下关上") : 全亮 ? 译("点一下打开") : 译("三盏灯都亮了才能打开"), className: "bpa-switch",
-              disabled: !value || !!busy || 查着 || !可改 || (!on && !全亮), onClick: () => toggle(item, !on) }, h("span", null))),
-          h("ol", { className: "bpa-steps" }, 就绪, 模型, 偏好步(3, key, item.名, !全亮 || 查着)));
+      const 外部行 = item => {
+        const { key } = item, ACP = item.驱动 === "ACP";
+        const c = value?.检查?.[key], 测 = 测试结果Of(key), on = !!设置?.开关?.[key];
+        const 查着 = !!阶段[key], 等登录 = waiting === key, 安装中 = busy === key + ":ready" && !!c && !c.程序?.在;
+        const 有程序 = c?.程序?.在 === true, 登录亮 = 有程序 && c.登录 === true;
+        const 走Magpie = Magpie已选(设置?.模型?.[key]?.model);
+        const model = 设置?.模型?.[key]?.model;
+        const 就绪 = 走Magpie ? 有程序 && Magpie可用 && 测?.通过 === true && 测.model === model && !!Magpie?.模型们?.some(行 => 行.id === model)
+          : value?.就绪?.[key] === true;
+        const 要登录 = 有程序 && !走Magpie && (测?.需要登录 === true || c.登录 === false || (!ACP && !登录亮));
+        const 禁用操作 = 查着 || 等登录;
+        const 运行消息 = 话[key]?.step === "ready" && 话[key].text ? 话[key] : null;
+        const 后端有Agent = value?.目录?.some(项 => 项.key === key) ?? Object.hasOwn(value?.开关 || {}, key);
+        const 需重启 = !!item.安装页 && !!value && !c && (!后端有Agent || 运行消息?.text === "没有这家 Agent");
+        const 未知状态 = 需重启 ? 译("需重启") : 初检中 ? 译("检测中…") : 译("状态暂不可用");
+        const 未安装 = !!c && !有程序;
+        const 安装CLI = item.安装目标 === "CLI";
+        const 缺程序状态 = 安装CLI ? 译("未安装 CLI") : 译("未安装");
+        const 状态字 = 安装中 ? 译("安装中…") : 查着 ? 译("检测中…") : 等登录 ? 译("等待登录…")
+          : 需重启 ? 未知状态 : 未安装 ? 缺程序状态 : 就绪 ? (on ? 译("已启用") : 译("未打开")) : on ? 译("已开启，暂不可用") : !c ? 未知状态
+          : 要登录 ? 译("待登录") : 测?.通过 === false ? 译("检测未通过") : 译("待检测");
+        const 检测钮 = (只刷新 = false) => 按钮(!c ? 译("重试") : 只刷新 ? 译("刷新状态") : 译("检测"),
+          () => 检测(key, 只刷新), !value || 禁用操作 || (!c && 初检中));
+        const 登录钮 = (文字, region) => 按钮(文字, () => login(item, region), 禁用操作);
+        const 安装钮 = () => item.安装页
+          ? h("a", { className: "bpa-btn", href: item.安装页, target: "_blank", rel: "noopener noreferrer", title: 译("安装指南") }, 安装CLI ? 译("安装 CLI") : 译("安装"))
+          : 按钮(译("安装"), () => install(item), 禁用操作);
+        const 主操作 = 安装中 || 禁用操作 ? null
+          : 需重启 ? 安装钮()
+          : !c ? (value && !初检中 ? 检测钮(true) : null)
+          : !有程序 ? 安装钮() : 要登录 ? 登录钮(译("登录")) : !就绪 ? 检测钮() : null;
+        const 程序状态 = 安装中 ? 译("安装中…") : !c ? (查着 ? 译("检测中…") : 未知状态) : 有程序 ? 译("已安装") : 缺程序状态;
+        const 登录状态 = 测?.需要登录 || c?.登录 === false || 等登录 ? 译("待登录") : 登录亮 ? 译("已登录") : 译("登录状态未知");
+        const 测试状态 = 阶段[key] === "测试" ? 译("测试中…") : 就绪 ? 译("测试通过")
+          : !要登录 && 测?.通过 === false ? 译("检测未通过") : 译("待测试");
+        const 消息 = 需重启 ? null : 运行消息;
+        const 测试提示 = 测?.需要登录 && item.登录提示 ? 登录提示Of(item) : 测?.说明;
+        // 登录状态未知的 ACP Agent 要试跑一轮，才能确认用户在终端登录后是否已可用。
+        const 只刷新 = !有程序 || (要登录 && (!ACP || c.登录 != null));
+        const 检测信息 = 需重启 ? 译("重启 Blueprint 后可检测此 Agent。")
+          : !c ? (!初检中 && !查着 && !消息 ? 译("服务未返回此 Agent 的检测结果。") : "") : !有程序 ? c.程序?.说明 : 测?.通过 === false ? 测试提示
+          : !ACP && c.登录 == null ? c.说明 : "";
+        const 版本 = 有程序 ? c.程序.版本 : "";
+        const 状态段 = (文字, 当前 = false, 子项 = null) => h("span", {
+          className: "bpa-checkpoint", "data-current": 当前 ? "" : undefined,
+        }, 文字, 子项);
+        const 详情 = [
+          设置行(译("就绪"), h(React.Fragment, null,
+            h("div", { className: "bpa-readiness" },
+              h("div", { className: "bpa-checkpoints", "aria-live": "polite" },
+                状态段(程序状态, !!c && !有程序, 版本 ? h("code", { className: "bpa-version", title: 版本 }, 版本) : null),
+                有程序 && !走Magpie && (!ACP || c.登录 != null || 测?.需要登录) ? 状态段(登录状态, 要登录) : null,
+                有程序 ? 状态段(测试状态, 就绪 || !要登录) : null),
+              h("div", { className: "bpa-diagnostics-actions" },
+                有程序 && key === "kimiCode" ? 登录钮(译("中国大陆登录"), "mainland-cn") : null,
+                有程序 && !走Magpie && !要登录 ? 登录钮(ACP && !就绪 ? 译("登录") : 译("重新登录")) : null,
+                !需重启 && (就绪 || 要登录 || !有程序) ? 检测钮(只刷新) : null)),
+            检测信息 ? h("p", { className: "bpa-diagnostic" }, 检测信息) : null)),
+          ACP || !c || 有程序 ? 设置行(译("默认模型"), 模型选择(item, 查着 || (!有程序 || (!走Magpie && !可选Magpie(key)
+            && (ACP ? 要登录 : !登录亮))))) : null,
+          工具共享(item),
+        ];
+        const 开关 = 拨钮(item, on, 查着 || (!on && !就绪), !可改
+          ? 译("先打开一个项目") : !on && !就绪 ? 译("通过检测后即可启用") : "");
+        return 行(item, 状态(状态字, on && 就绪 && !禁用操作), { 开关, 操作: 主操作, 详情, 消息 });
       };
+      const 保存状态 = busy === "page:save" ? 译("保存中…") : 话.page?.step === "save" && !话.page.bad ? 话.page.text : "";
+      const Magpie提示 = Magpie?.连接问题 === "start-manually" ? 译("启动 Magpie 后再连接。")
+        : Magpie?.连接问题 === "not-installed" ? 译("安装 Magpie 后再连接。")
+        : Magpie?.连接问题 === "open-failed" ? 译("无法打开 Magpie，请手动打开。")
+        : Magpie?.连接问题 ? 译("还没连上，请确认 Magpie 已运行后重试。") : "";
       return h("div", { className: "bpa-page" },
-        新项目 || 会话 ? null : h("p", { className: "bpa-lede" }, 译("先打开一个项目，再在这里设它用哪些 Agent。")),
+        h("h2", { className: "bpa-title" }, 译("Agent 管理")),
         value?.错 || 话.page?.bad ? h("p", { className: "bpa-error", role: "alert" }, value?.错 || 话.page.text) : null,
-        dshCard(), 子代理们.map(card),
-        // 没有保存按钮了（11-26）：页尾只说存到哪一步。
-        h("footer", { className: "bpa-save" },
-          h("span", { role: "status" }, busy === "page:save" ? 译("保存中…") : 话.page?.step === "save" && !话.page.bad ? 话.page.text : "")));
+        h("section", { className: "bpa-magpie bpa-head", "aria-label": "Magpie" },
+          h("span", { className: "bpa-name" }, "Magpie"),
+          h("span", { className: "bpa-magpie-status", role: "status" }, 状态(Magpie操作 === "connect" ? 译("正在连接 Magpie…") : !Magpie ? 译("检测中…") : !Magpie启用 ? 译("已停用") : Magpie.目录失败 ? 译("模型目录暂不可用")
+            : Magpie.已连接 ? (Magpie.模型们?.length ? 译("已连接") : 译("还没有可用模型"))
+              : Magpie.已安装 ? 译("已安装，未连接") : 译("未连接"), Magpie启用 && Magpie?.已连接)),
+          h("div", { className: "bpa-magpie-actions" },
+            Magpie启用 && Magpie?.已安装 === false ? h("a", { className: "bpa-btn", href: "https://usemagpie.ai/", target: "_blank", rel: "noopener noreferrer" }, 译("安装 Magpie")) : null,
+            Magpie启用 && Magpie && !Magpie.已连接 ? h("button", { type: "button", "aria-label": 译("连接 Magpie"), disabled: !!Magpie操作,
+              title: Magpie.已安装 ? 译("打开 Magpie 后点连接") : undefined, onClick: () => void 操作Magpie("connect", {}) }, 译("连接")) : null,
+            h("button", { type: "button", role: "switch", className: "bpa-switch", "aria-label": 译("使用 Magpie"),
+              "aria-checked": !!Magpie && Magpie启用, disabled: !Magpie || !!Magpie操作, onClick: () => void 操作Magpie("switch", { on: !Magpie启用 }) }, h("i", { "aria-hidden": true }))),
+          Magpie错误 || Magpie提示 ? h("p", { className: "bpa-magpie-message", role: Magpie错误 ? "alert" : "status" }, Magpie错误 || Magpie提示) : null),
+        h("div", { className: "bpa-roster" }, 子代理们.map(item => {
+          if (item.驱动 === "内置") return 内置行(item);
+          if (item.驱动 === "待接入") return 行(item, 状态(译("待接入")));
+          return 外部行(item);
+        })),
+        h("span", { className: "bpa-save", role: "status" }, 保存状态));
     }
     // 左窗「软件」页（生成.mjs 原样嵌进 媒体页.js 的 factory，React 与 h 用那里的）。10-24 用户：跟 skill 页差不多 ——
     // 类别、名称、这台电脑装没装、一键安装。清单和装法在 studio 的 软件.js，本机共用、不分项目。
@@ -1470,4 +1632,4 @@ const 技能情境 = Object.freeze([
   }
 });
 
-{ const tag = document.getElementById("blueprint-media/media.css") ?? document.createElement("style"); tag.id = "blueprint-media/media.css"; tag.textContent = "@scope (.bpm) { :scope {\n  --canvas:#FFFFFF; --surface:#FFFFFF; --canvas-overlay-fill:rgba(255,255,255,.72);\n  /* 左侧白色画布、右侧淡灰工作底、浅灰页签；全局顶栏单独使用黑白。 */\n  --workspace:#F6F6F6; --frame:#F0F0F0; --section:#E9E9E9;\n  --header-fill:#000000; --header-ink:#F5F5F5; --header-muted:#B8B8B8;\n  --header-line:#777777; --header-hover:#242424;\n  --anchor-fill:#595959; --anchor-hover:#656565; --anchor-muted:#D5D5D5;\n  --hairline:#E6E6E6; --line-strong:#CFCFCF;\n  --ink:#171717; --ink-2:#626262; --ink-3:#707070;\n  --sys-fill:#171717;  --sys-border:#9B9B9B;  --sys-ink:#FFFFFF;\n  /* 根位置用浅灰节点顶栏与中性边线；品牌、身份边线和选中提示各自取值。 */\n  --sys-head:#F0F0F0; --sys-muted:#C7C7C7;\n  --brand-border:#171717; --selection-line:#171717;\n  --topbar-h:44px; --tabs-h:32px; --trace-head-h:32px;\n  /* 工作清单、图纸、对话共用状态色。纸面留白，文字与小图标取深色。 */\n  --st-run-rail:#8FDDBD;  --st-run-paper:#FFFFFF;  --st-run-line:#171717;  --st-run-ink:#0B2820;\n  --st-done-rail:#14A177; --st-done-paper:#EAF4EF; --st-done-line:#C9E0D6; --st-done-ink:#183D2D;\n  --st-wait-rail:#E9A100; --st-wait-paper:#FFF7E2; --st-wait-line:#EFC24E; --st-wait-ink:#3A2600;\n  --st-idle-rail:#B4B4B4; --st-idle-paper:#E4E4E4; --st-idle-line:#B4B4B4; --st-idle-ink:#393E3A;\n  --st-ask-rail:#F2601C;  --st-ask-paper:#FFF0E6;  --st-ask-line:#F59A66;  --st-ask-ink:#3A1400;\n  --st-stop-rail:#D64535; --st-stop-paper:#FFF0EE; --st-stop-line:#F0897C; --st-stop-ink:#110300;\n  --st-dead-rail:#3C424A; --st-dead-paper:#22252A; --st-dead-line:#363B41; --st-dead-ink:#A7AFB7;\n  /* ===== 家具自己的「坏了 / 要你看一眼」—— **无色相** =====\n     颜色是节点状态的，家具一分不占。它靠明度、线宽说话：\n     正常文字 --ink-2，坏了的 --bad-ink（墨到底）；正常边线 --hairline，坏了的\n     --bad-line（重三档）；--bad-solid 是整块反白的错误卡。\n     2026-08-28：这一组是从 `--hold-*` 手里换下来的 —— 那是四角色时代节点身份的\n     粉色，被界面借去当\"出错\"，**一个颜色两个意思**，连同 --plan-* / --go-* /\n     --rise-* / --stop-card 一起删干净了。 */\n  --bad-fill:#F5F5F5; --bad-line:#707070; --bad-ink:#171717;\n  --bad-solid:#333333; --bad-solid-ink:#FFFFFF;\n  /* 轨迹表那几种 tag：靠**明度**分，不靠色相（原来借的是三种节点身份色）。 */\n  --tag-ctx:#EDEDED; --tag-msg:#F5F5F5; --tag-tool:#E0E0E0; --tag-line:#CFCFCF;\n  --pass:#2E7D43; --pass-tint:#E3F0E6;\n  --chip:#F5F5F5;\n  --edge-live:#B8B8B8; --edge-plan:#C8C8C8; --edge-dead:#4F4F4F;\n  --edge-goal:#8A8A8A;\n  --grid-minor:rgba(23,23,23,.035); --grid-major:rgba(23,23,23,.075);\n  --font-ui:-apple-system,system-ui,\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;\n  --font-mono:ui-monospace,\"SF Mono\",Menlo,\"Cascadia Mono\",Consolas,monospace;\n  /* stream.css 要的四个别名(对话流渲染器用的那几个)。\n     色令牌两边同名,只有纸、两族字面、基线律在这边叫别的名字。 */\n  --paper:var(--canvas);\n  --font-text:var(--font-ui);\n  --font-mach:var(--font-mono);\n  --base:24px;    /* 一切竖向尺寸是它的整数倍或半数 */} #api-dialog{padding:0;border:1px solid var(--line-strong,#cfcfcf);background:var(--surface,#fff);color:var(--ink,#171717);width:min(1040px,94vw);height:min(780px,90dvh);max-width:none;max-height:none;box-shadow:0 24px 80px #0002;font:13px/1.5 system-ui,-apple-system,sans-serif}\n#api-dialog::backdrop{background:rgba(23,23,23,.28)}\n#api-dialog *{box-sizing:border-box}\n#api-dialog [hidden]{display:none!important}\n#api-dialog button,#api-dialog input,#api-dialog select{font:inherit;color:inherit}\n#api-dialog button{cursor:pointer;border:1px solid var(--line-strong,#cfcfcf);background:#fff;padding:7px 12px;line-height:1.3;border-radius:3px}\n#api-dialog button:hover{background:var(--chip,#f5f5f5);border-color:#9b9b9b}\n#api-dialog button:disabled{cursor:default;opacity:.45}\n#api-dialog button:focus-visible,#api-dialog input:focus-visible,#api-dialog select:focus-visible{outline:2px solid #171717;outline-offset:2px}\n#api-dialog .api-primary{background:#171717;color:#fff;border-color:#171717}\n#api-dialog .api-primary:hover{background:#333}\n.api-shell{height:100%;display:flex;flex-direction:column}\n.api-header{padding:20px 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--hairline,#e6e6e6);flex-shrink:0}\n.api-header h2{font-size:18px;font-weight:650;margin:0 0 3px;letter-spacing:-.4px}\n.api-muted{font-size:12px;color:var(--ink-2,#626262)}\n.api-header .api-heading{flex:1}\n#api-dialog .api-close{border:0;font-size:22px;padding:4px 8px;background:transparent}\n.api-workspace{display:grid;grid-template-columns:246px minmax(0,1fr);min-height:0;flex:1}\n.api-sidebar{background:var(--workspace,#f6f6f6);border-right:1px solid var(--hairline,#e6e6e6);display:flex;flex-direction:column;min-height:0}\n.api-sidebar-top{padding:18px 16px 12px}\n.api-sidebar-top label{display:block;text-transform:uppercase;font-size:10px;font-weight:650;letter-spacing:1.3px;color:#626262;margin-bottom:9px}\n#api-dialog .api-search{width:100%;border:1px solid #ddd;background:#fff;padding:8px 10px;border-radius:3px}\n.api-connections{overflow:auto;padding:0 10px 14px;flex:1}\n.api-connection-card{position:relative;margin-bottom:8px;border:1px solid #ddd;background:#fff;border-radius:3px;overflow:hidden}\n.api-connection-card[data-selected=true]{border-color:#171717;box-shadow:inset 2px 0 #171717}\n#api-dialog .api-connection{display:block;width:100%;text-align:left;padding:10px 46px 10px 11px;border:0;border-radius:0;background:transparent}\n#api-dialog .api-connection:hover{background:#f5f5f5}\n#api-dialog .api-connection-delete{position:absolute;right:9px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;line-height:1}\n.api-connection-name{display:flex;gap:8px;align-items:center;font-weight:600;font-size:13px}\n.api-connection-detail{margin-top:5px;color:#626262;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.api-dot{width:6px;height:6px;border-radius:100%;background:#171717;flex-shrink:0}\n.api-dot.hollow{background:transparent;box-shadow:inset 0 0 0 1px #999}\n.api-badge{margin-left:auto;display:inline-block;white-space:nowrap;font-size:9px;letter-spacing:.2px;font-weight:500;border:1px solid #ddd;padding:1px 5px;color:#626262}\n.api-side-note{padding:13px 16px;border-top:1px solid #e6e6e6;font-size:11px;color:#707070}\n.api-main{min-width:0;display:flex;flex-direction:column;overflow:hidden}\n.api-content{flex:1;min-height:0;overflow:auto;padding:22px 28px}\n.api-form-title{display:flex;align-items:center;gap:12px;margin-bottom:20px}\n.api-form-title h3{font-size:16px;letter-spacing:-.3px;font-weight:600;margin:0;flex:1}\n.api-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}\n.api-field{display:flex;flex-direction:column;gap:6px;margin-bottom:16px;min-width:0}\n.api-field label{font-size:12px;font-weight:550}\n.api-field input,.api-field select{width:100%;padding:9px 10px;border:1px solid #cfcfcf;border-radius:3px;background:#fff;height:37px;min-width:0}\n.api-field input:read-only{background:#f6f6f6;color:#707070}\n.api-field .api-hint{color:#707070;font-size:11px;line-height:1.5}\n.api-mono{font-family:ui-monospace,SFMono-Regular,Menlo,\"Cascadia Mono\",Consolas,monospace!important;font-size:12px!important}\n.api-key-wrap{display:flex;border:1px solid #cfcfcf;border-radius:3px;overflow:hidden}\n.api-key-wrap input{border:0}\n#api-dialog .api-key-eye{border:0;border-left:1px solid #e6e6e6;flex-shrink:0;border-radius:0;font-size:11px}\n.api-section{padding-top:20px;margin-top:3px;border-top:1px solid #e6e6e6}\n.api-section-heading{display:flex;align-items:center;gap:8px;margin-bottom:12px}\n.api-section-heading h4{font-size:12px;margin:0;font-weight:600;flex:1}\n#api-dialog .api-small{padding:5px 9px;font-size:11px}\n.api-models{display:flex;flex-direction:column;gap:8px}\n.api-model{border:1px solid #e1e1e1;padding:10px;border-radius:3px}\n.api-model-top{display:flex;align-items:center;gap:8px}\n.api-model-top input{width:100%;min-width:0;border:1px solid #ddd;padding:7px 8px;border-radius:2px;height:32px}\n#api-dialog .api-model-remove{padding:4px 8px;font-size:18px;border:0;color:#707070;background:transparent}\n.api-model details{margin-top:8px}\n.api-model summary{cursor:pointer;color:#707070;font-size:11px}\n.api-media-operations{display:flex;flex-wrap:wrap;gap:10px 16px;border:0;padding:0;margin:12px 0 4px}\n.api-media-operations legend{font-size:11px;color:#626262;margin-bottom:8px}\n.api-media-operations label{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer}\n.api-media-operations input{accent-color:#171717}\n.api-field textarea{width:100%;padding:9px 10px;min-height:72px;resize:vertical;border:1px solid #cfcfcf;border-radius:3px;background:#fff}\n.api-model-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}\n.api-model-options .api-field{margin-bottom:0}\n.api-model-options .api-field label{font-size:11px;color:#626262}\n.api-model-options input,.api-model-options select{height:32px;padding:5px 7px;font-size:11px}\n.api-advanced{margin-top:17px;font-size:12px}\n.api-advanced summary{cursor:pointer;color:#626262;margin-bottom:12px}\n.api-footer{border-top:1px solid #e6e6e6;padding:14px 24px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;flex-shrink:0;background:#fff}\n.api-status{flex:1;min-width:160px;font-size:11px;color:#626262;line-height:1.5;white-space:pre-line}\n.api-status[data-error=true]{color:#171717;font-weight:550}\n.api-welcome{padding:22px 0}\n.api-welcome-mark{width:42px;height:42px;display:flex;align-items:center;justify-content:center;background:#f0f0f0;border:1px solid #e6e6e6;margin-bottom:20px}\n.api-welcome h3{font-size:22px;font-weight:600;letter-spacing:-.6px;line-height:1.4;margin:0 0 10px}\n.api-welcome p{max-width:430px;color:#626262;font-size:13px;line-height:1.8;margin:0 0 24px}\n.api-preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}\n#api-dialog .api-preset{padding:17px 15px;text-align:left;border-color:#e1e1e1;background:#fff}\n.api-preset small{display:block;font-size:10px;margin-top:6px;color:#707070;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.api-saved-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:18px;margin-top:18px;border-top:1px solid #e6e6e6}\n.api-saved-actions select{max-width:240px;min-width:120px;padding:6px;border:1px solid #cfcfcf;border-radius:3px;background:#fff}\n.api-picker{border:1px solid #171717;background:#fafafa;padding:12px;margin:10px 0}\n.api-picker-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}\n.api-picker-head strong{flex:1;font-size:12px}\n.api-picker-list{max-height:220px;overflow:auto;background:#fff;border:1px solid #e6e6e6;margin:10px 0}\n.api-picker-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #f0f0f0;cursor:pointer}\n.api-picker-row span{overflow-wrap:anywhere}\n.api-empty{padding:16px;color:#707070;font-size:12px;border:1px dashed #ddd;line-height:1.7}\n.api-notice{font-size:11px;color:#626262;background:#f6f6f6;padding:10px 12px;margin-bottom:16px;line-height:1.7;border-left:2px solid #cfcfcf}\n.api-delete-confirm{padding:12px;background:#f6f6f6;border:1px solid #aaa;margin:14px 0;font-size:12px}\n.api-delete-confirm p{margin:8px 0 12px;line-height:1.7}\n#api-dialog .api-danger{border-color:#171717;color:#171717;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}\n.api-form-title .api-danger{padding:8px 12px!important;font-size:12px!important}\n@media(max-width:720px){#api-dialog{width:96vw;height:94dvh}.api-workspace{grid-template-columns:170px minmax(0,1fr)}.api-content{padding:18px 16px}.api-header{padding:16px}.api-grid,.api-preset-grid,.api-model-options{grid-template-columns:1fr;gap:0}.api-preset{margin-bottom:8px}.api-footer{padding:12px 16px}.api-sidebar-top{padding:14px 10px}.api-connection-name{font-size:12px}}\n@media(max-width:480px){.api-workspace{display:flex;flex-direction:column}.api-sidebar{max-height:155px;border-right:0;border-bottom:1px solid #ddd}.api-sidebar-top{padding:8px 10px}.api-sidebar-top label,.api-side-note{display:none}.api-connections{display:flex;overflow:auto;align-items:flex-start;gap:8px;padding:0 8px 6px;flex-shrink:0}.api-connection-card{min-width:175px;max-width:200px;flex-shrink:0}.api-main{flex:1;min-height:0}.api-header h2{font-size:16px}.api-header .api-muted{font-size:10px}.api-badge{display:none}.api-status{min-width:100%;order:2}}\n }\n.bpm{container:bpm/inline-size;min-width:0;width:100%}\n.bpm #api-dialog{position:relative;inset:auto;margin:0;width:100%;max-width:none;height:auto;border:0;box-shadow:none;z-index:auto;background:transparent}\n.bpm #api-dialog[open]{display:block}\n.bpm .api-shell{height:auto}\n.bpm :is(.api-header,.api-sidebar){display:none}\n.bpm .api-workspace{display:block}\n.bpm .api-main{overflow:visible}\n.bpm .api-content{overflow:visible;padding:6px 0 0}\n.bpm .api-footer{padding:10px 0 2px;border-top-color:var(--bp-line);background:none}\n.bpm #api-dialog button{height:auto;line-height:1.3}\n.bpm #api-dialog :is(button,input,select,textarea,.api-connection-card,.api-key-wrap,.api-model){border-radius:0}\n.bpm-adding .api-welcome{padding:0}\n.bpm-adding :is(.api-welcome-mark,.api-welcome h3,.api-welcome p){display:none}\n.bpm-adding .api-footer [data-action=refresh]{display:none}\n.bp-sk-add.bpm-add{margin:10px 14px;justify-items:stretch}\n.bpm-detail{padding:4px 14px 12px}\n@container bpm (max-width:640px){.bpm .api-grid,.bpm .api-preset-grid,.bpm .api-model-options{grid-template-columns:1fr;gap:0}.bpm .api-preset{margin-bottom:8px}}\n.bpa-page{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:14px 16px 16px;background:var(--bp-surface);color:var(--bp-ink);font:12px/1.6 var(--bp-font-ui)}\n.bpa-page button{height:26px;padding:0 10px;border:1px solid var(--bp-control);background:var(--bp-surface);color:var(--bp-ink);font:500 12px/24px var(--bp-font-ui);cursor:pointer}\n.bpa-page button:hover:not(:disabled){background:var(--bp-hover)}\n.bpa-page button:active:not(:disabled){background:var(--bp-selected)}\n.bpa-page button:disabled{color:var(--bp-disabled);cursor:default}\n.bpa-page :focus-visible{outline:2px solid var(--bp-focus);outline-offset:1px}\n.bpa-lede{margin:0;color:var(--bp-secondary)}\n.bpa-error{margin:0;padding:8px 10px;border:2px solid var(--bp-ink);font-weight:600}\n.bpa-save{position:sticky;bottom:-16px;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 0;background:var(--bp-surface);border-top:1px solid var(--bp-line)}\n.bpa-save span{color:var(--bp-secondary)}\n.bpa-page .bpa-save button{height:30px;padding:0 18px}\n.bpa-card{flex:none;border:1px solid var(--bp-line);background:var(--bp-surface)}\n.bpa-card[data-on]{border-color:var(--bp-control)}\n.bpa-head{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--bp-line)}\n.bpa-head b{font:600 14px/20px var(--bp-font-ui)}\n.bpa-head span{flex:1;min-width:0;color:var(--bp-secondary)}\n.bpa-head .bpa-switch-status{flex:none;white-space:nowrap;font-size:11px}\n.bpa-switch-status[data-on]{color:var(--bp-ink)}\n.bpa-page .bpa-switch{flex:none;position:relative;width:38px;height:22px;padding:0;border:1px solid var(--bp-control);background:var(--bp-soft);transition:background-color .16s ease-out,border-color .16s ease-out}\n.bpa-switch span{position:absolute;top:3px;left:3px;width:14px;height:14px;background:var(--bp-control);transition:transform .16s ease-out,background-color .16s ease-out}\n.bpa-page .bpa-switch[aria-checked=true]{background:var(--bp-ink);border-color:var(--bp-ink)}\n.bpa-switch[aria-checked=true] span{transform:translateX(16px);background:var(--bp-surface)}\n.bpa-page .bpa-switch:hover:not(:disabled){border-color:var(--bp-ink)}\n.bpa-page .bpa-switch[aria-checked=true]:hover:not(:disabled){background:var(--bp-secondary)}\n.bpa-page .bpa-switch:disabled{opacity:.5}\n/* 打勾清单：每步一行。做好的墨色实心 ✓，卡住的 2px 墨框「!」加粗，没轮到的空心编号——只靠明度和线宽，不加色相（只有就绪那行的灯用状态绿）。 */\n.bpa-steps{list-style:none;margin:0;padding:2px 12px}\n.bpa-steps li{display:grid;grid-template-columns:18px 52px minmax(0,1fr) auto;align-items:center;column-gap:10px;min-height:38px;padding:6px 0;border-bottom:1px solid var(--bp-line)}\n.bpa-steps li:last-child{border-bottom:0}\n.bpa-mark{flex:none;box-sizing:border-box;width:18px;height:18px;display:grid;place-items:center;border:1px solid var(--bp-control);font:600 11px/1 var(--bp-font-mono);color:var(--bp-muted)}\n.bpa-steps li[data-state=ok] .bpa-mark{background:var(--bp-ink);border-color:var(--bp-ink);color:var(--bp-surface)}\n.bpa-steps li[data-state=bad] .bpa-mark{border:2px solid var(--bp-ink);color:var(--bp-ink)}\n.bpa-k{font-weight:600;white-space:nowrap}\n.bpa-v{min-width:0;color:var(--bp-secondary);overflow-wrap:anywhere}\n.bpa-steps li[data-state=bad] .bpa-v{color:var(--bp-ink);font-weight:600}\n.bpa-btn{flex:none}\n.bpa-pick{display:flex;flex-wrap:wrap;gap:6px}\n.bpa-pick select{flex:1 1 120px;min-width:0;height:28px;padding:0 6px;border:1px solid var(--bp-control);border-radius:4px;background:var(--bp-surface);color:var(--bp-ink);font:12px/26px var(--bp-font-ui)}\n.bpa-pick select:first-child{flex:1 1 110px}\n.bpa-pick select:last-child{flex:1.4 1 150px}\n.bpa-pick select:hover:not(:disabled){border-color:var(--bp-ink)}\n.bpa-pick select:disabled{color:var(--bp-disabled)}\n.bpa-note{display:block;margin-top:4px}\n/* 卡头下面一行：开关拨不动的原因（加粗）；DSH 锁着开、关着时说清楚意味着什么（浅色）。 */\n.bpa-card-error{margin:0;padding:6px 12px;border-bottom:1px solid var(--bp-line);color:var(--bp-ink);font-weight:600}\n.bpa-card-hint{margin:0;padding:6px 12px;border-bottom:1px solid var(--bp-line);color:var(--bp-secondary)}\n/* 选择偏好：两行输入框占满内容和按钮两列，打勾和步骤名对着第一行。 */\n.bpa-steps li.bpa-when{align-items:start}\n.bpa-steps li.bpa-when .bpa-mark,.bpa-steps li.bpa-when .bpa-k{margin-top:5px}\n.bpa-steps li.bpa-when .bpa-v{grid-column:3 / 5;color:var(--bp-secondary);font-weight:400}\n.bpa-steps li.bpa-when textarea{display:block;box-sizing:border-box;width:100%;min-height:48px;padding:5px 7px;border:1px solid var(--bp-control);border-radius:4px;background:var(--bp-surface);color:var(--bp-ink);font:12px/1.5 var(--bp-font-ui);resize:vertical}\n.bpa-steps li.bpa-when textarea:hover:not(:disabled){border-color:var(--bp-ink)}\n.bpa-steps li.bpa-when textarea:disabled{color:var(--bp-disabled)}\n.bpa-steps li.bpa-when[data-state=bad] .bpa-note{color:var(--bp-ink);font-weight:600}\n/* 就绪一行：程序、登录、测试三盏灯。亮是实心翡翠绿（跟图纸上运行中、完成同一个状态色），不亮是空心灰圈，正在查的那盏轻轻闪；右边「去登录」「检测」。 */\n.bpa-lamps{display:flex;flex-wrap:wrap;gap:14px;align-items:center}\n.bpa-lamp{display:inline-flex;align-items:center;gap:6px;color:var(--bp-muted);font-weight:500}\n.bpa-lamp i{width:9px;height:9px;border-radius:50%;box-sizing:border-box;border:1.5px solid var(--bp-control);background:transparent}\n.bpa-lamp[data-lamp=on]{color:var(--bp-ink)}\n.bpa-lamp[data-lamp=on] i{border-color:var(--st-run-rail,#14A177);background:var(--st-run-rail,#14A177)}\n.bpa-lamp[data-lamp=now] i{border-color:var(--st-run-rail,#14A177);animation:bpa-lamp 1s ease-in-out infinite}\n@keyframes bpa-lamp{50%{background:color-mix(in srgb,var(--st-run-rail,#14A177) 45%,transparent)}}\n.bpa-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}\n.bpa-acts{display:flex;gap:6px;align-self:start}\n.bpa-steps li.bpa-ready{align-items:start}\n.bpa-steps li.bpa-ready .bpa-mark,.bpa-steps li.bpa-ready .bpa-k{margin-top:1px}\n.bpa-steps li.bpa-ready[data-state=bad] .bpa-v{font-weight:400;color:var(--bp-secondary)}\n.bpa-steps li.bpa-ready[data-state=bad] .bpa-note{color:var(--bp-ink);font-weight:600}\n/* 灯没亮够时灰掉的一行：步骤名和小字一起变淡，输入框垫浅灰。 */\n.bpa-steps li.bpa-off .bpa-k,.bpa-steps li.bpa-off .bpa-note{color:var(--bp-disabled)}\n.bpa-steps li.bpa-when.bpa-off textarea{background:var(--bp-soft)}\n@media (prefers-reduced-motion:reduce){.bpa-page .bpa-switch,.bpa-switch span{transition:none}.bpa-lamp[data-lamp=now] i{animation:none;background:color-mix(in srgb,var(--st-run-rail,#14A177) 45%,transparent)}}\n\n/* 四页共用的底子（.bps-page）：直角、黑白；按钮定高。Skill、软件、专家、媒体 API 都套它，再套 .bp-sk-page 的骨架。 */\n.bps-page{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:14px 16px 16px;background:var(--bp-surface);color:var(--bp-ink);font:12px/1.6 var(--bp-font-ui)}\n.bps-page button{flex:none;height:26px;padding:0 10px;border:1px solid var(--bp-control);background:var(--bp-surface);color:var(--bp-ink);font:500 12px/24px var(--bp-font-ui);cursor:pointer}\n.bps-page button:hover:not(:disabled){background:var(--bp-hover)}\n.bps-page button:active:not(:disabled){background:var(--bp-selected)}\n.bps-page button:disabled{color:var(--bp-disabled);cursor:default}\n.bps-page :focus-visible{outline:2px solid var(--bp-focus);outline-offset:1px}\n.bps-lede{flex:1;min-width:0;margin:0;color:var(--bp-secondary)}\n.bps-error{margin:0;padding:8px 10px;border:2px solid var(--bp-ink);font-weight:600}\n/* 软件页（11-24 照 Skill 页）：只有自己多出来的几样——Homebrew 提示放在页头里（同 Skill 的「添加」块），状态灯四种，失败原因常显。 */\n.bps-brew{grid-template-columns:minmax(0,1fr) auto;align-items:center}\n.bps-brew p{display:flex;flex-direction:column}\n.bps-brew strong{color:var(--bp-ink);font-weight:600}\n.bp-sk-state[data-state=on]::before{color:var(--st-run-rail,#14A177);background:currentColor}\n.bp-sk-state[data-state=busy]{color:var(--bp-ink)}\n.bp-sk-state[data-state=busy]::before{color:var(--st-run-rail,#14A177);animation:bps-lamp 1s ease-in-out infinite}\n.bp-sk-state[data-state=bad]{font-weight:600;color:var(--bp-ink)}\n/* 装好的没有按钮：留出同宽的一格，状态灯上下对齐。 */\n.bps-row .bp-sk-line{grid-template-columns:minmax(0,1fr) 46px}\n.bps-row .bp-sk-line .bp-sk-toggle{width:100%}\n.bps-why{margin:0;padding:0 14px 8px;color:var(--bp-ink);font-weight:600;line-height:17px;white-space:pre-wrap}\n.bp-sk-detail code{font:11px var(--bp-font-mono)}\n@keyframes bps-lamp{50%{background:color-mix(in srgb,var(--st-run-rail,#14A177) 45%,transparent)}}\n@media (prefers-reduced-motion:reduce){.bp-sk-state[data-state=busy]::before{animation:none;background:color-mix(in srgb,var(--st-run-rail,#14A177) 45%,transparent)}}\n\n.bp-sk-page{padding:0;gap:0;overflow:hidden}\n.bp-sk-top{display:grid;gap:10px;padding:12px 14px 10px;border-bottom:1px solid var(--bp-line)}\n.bp-sk-heading,.bp-sk-actions,.bp-sk-filters{display:flex;align-items:center;flex-wrap:wrap;gap:6px}\n.bp-sk-heading{justify-content:space-between}\n.bp-sk-heading h2{margin:0;font-size:16px;line-height:22px}\n.bp-sk-heading p{font-size:11px}\n.bps-page .bp-sk-primary,.bps-page .bp-sk-primary:is(:hover,:active):not(:disabled){background:var(--bp-ink);color:var(--bp-surface);border-color:var(--bp-ink)}\n.bp-sk-search{box-sizing:border-box;width:100%;min-width:0;height:30px;padding:0 8px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:inherit}\n.bp-sk-filters button[aria-pressed=true]{background:var(--bp-selected);border-color:var(--bp-ink)}\n.bp-sk-filters button span{margin-inline-start:5px;color:var(--bp-secondary);font-family:var(--bp-font-mono)}\n.bp-sk-add{display:grid;justify-items:start;gap:7px;padding:8px 10px;border:1px solid var(--bp-line);color:var(--bp-secondary);overflow-wrap:anywhere}\n.bp-sk-add p{margin:0}\n.bp-sk-results{flex:1;min-height:0;overflow:auto}\n.bp-sk-list{margin:0;padding:0;list-style:none}\n.bp-sk-item{border-bottom:1px solid var(--bp-line)}\n.bp-sk-item .bp-sk-row{display:grid;grid-template-columns:minmax(0,1fr) auto 8px;align-items:center;gap:8px;width:100%;height:auto;min-height:44px;padding:5px 14px;border:0;line-height:16px;text-align:left}\n.bp-sk-row:focus-visible{outline-offset:-2px}\n.bp-sk-row[aria-expanded=true]{background:var(--bp-selected)}\n.bp-sk-copy{display:grid;min-width:0;gap:1px}\n.bp-sk-copy strong{font:600 12px/16px var(--bp-font-mono);overflow-wrap:anywhere}\n/* 来源（12-02）：名字后面一个小字标，本项目／dsh／agents／插件。 */\n.bp-sk-source{margin-left:8px;padding:0 5px;border:1px solid var(--bp-line);color:var(--bp-secondary);font:500 10px/14px var(--bp-font-ui);font-style:normal;white-space:nowrap}\n.bp-sk-toggle:disabled[title]{cursor:not-allowed;opacity:.55}\n.bp-sk-copy>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--bp-secondary);font-weight:400}\n.bp-sk-row[aria-expanded=true] .bp-sk-copy>span{white-space:normal;overflow-wrap:anywhere}\n.bp-sk-state{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--bp-secondary)}\n.bp-sk-state::before{content:\"\";width:5px;height:5px;border:1px solid currentColor;border-radius:50%}\n.bp-sk-state[data-state=ready]::before{color:var(--st-run-rail,#14A177);background:currentColor}\n.bp-sk-state[data-state=blocked]{font-weight:600;color:var(--bp-ink)}\n.bp-sk-chevron{width:5px;height:5px;border-right:1px solid;border-bottom:1px solid;transform:rotate(-45deg)}\n.bp-sk-row[aria-expanded=true] .bp-sk-chevron{transform:rotate(45deg)}\n.bp-sk-detail{display:grid;gap:6px;padding:6px 14px 10px}\n.bp-sk-condition,.bp-sk-detail p{margin:0;color:var(--bp-secondary)}\n.bp-sk-body{margin:0;max-height:19rem;overflow:auto;padding:8px;border:1px solid var(--bp-line);font:11px/1.6 var(--bp-font-mono);white-space:pre-wrap;overflow-wrap:anywhere}\n.bp-sk-empty,.bp-sk-page>.bps-lede,.bp-sk-page>.bps-error{margin:10px 14px;color:var(--bp-secondary)}\n.bp-sk-page>.bps-lede{flex:none}\n\n.bp-sk-scenarios{display:flex;gap:4px;overflow:auto;padding:2px}\n.bp-sk-scenarios button{white-space:nowrap;border-color:transparent}\n.bp-sk-scenarios button[aria-pressed=true]{background:var(--bp-ink);color:var(--bp-surface);border-color:var(--bp-ink)}\n.bp-sk-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding-right:10px}\n.bp-sk-item .bp-sk-row{padding-right:6px}\n.bp-sk-line .bp-sk-toggle{padding-inline:6px;font-size:11px}\n\n/* 专家页（11-24 完全照 Skill 页）：列表用 Skill 页的 .bp-sk-*；这里只有多出来的几样——行右边星标＋「修改」、编辑那一屏。直角、棱线、黑白。 */\n.bp-ms-acts{display:flex;align-items:center;gap:2px}\n.bp-ms-page .bp-ms-del{width:26px;height:26px;margin:0;padding:0;display:grid;place-items:center;border:0;background:none;color:var(--bp-muted,#b5b5b5);cursor:pointer}\n.bp-ms-page .bp-ms-del:hover:not(:disabled){color:var(--st-stop-ink,#a33)}\n.bp-ms-page .bp-ms-del:disabled{opacity:.35;cursor:default}\n.bp-ms-page .bp-ms-del svg{display:block}\n.bp-ms-page .bp-ms-star{width:26px;height:26px;margin:0;padding:0;border:0;background:none;color:var(--bp-muted,#b5b5b5);font-size:14px;line-height:26px;cursor:pointer}\n.bp-ms-page .bp-ms-star:hover:not(:disabled),.bp-ms-star[aria-pressed=true]{background:none;color:var(--bp-ink)}\n/* 系统自带／我建的：只是字，不带圆点（11-24 每张卡只有一张，没有原版和你那张之分）。 */\n.bp-ms-kind{font-size:10px;color:var(--bp-secondary);white-space:nowrap}\n/* 编辑那一屏：顶上「← 专家列表」、标题＋收藏删除、简单｜高级；下面滚动区是表单。 */\n.bp-ms-page .bp-ms-back{justify-self:start;height:22px;margin:0 0 -4px;padding:0;border:0;background:none;color:var(--bp-secondary);font:500 11.5px/22px var(--bp-font-ui,inherit)}\n.bp-ms-page .bp-ms-back:hover:not(:disabled){background:none;color:var(--bp-ink)}\n.bp-ms-edit-acts button[aria-pressed=true]{border-color:var(--bp-ink);color:var(--bp-ink)}\n.bp-ms-edit-acts .bp-ms-danger{color:var(--st-stop-ink,#a33)}\n.bp-ms-edit{display:grid;align-content:start;gap:8px;padding:12px 14px 14px}\n.bp-ms-edit label,.bp-ms-field{display:grid;gap:4px}\n.bp-ms-edit label>span,.bp-ms-field>span{font-size:11px;color:var(--bp-secondary)}\n.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select{box-sizing:border-box;width:100%;min-width:0;padding:5px 8px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:12px/1.5 inherit;resize:vertical}\n.bp-ms-edit input{height:30px}\n.bp-ms-edit :is(input,textarea,select):focus{outline:0;border-color:var(--bp-ink)}\n.bp-ms-note{margin:0;font-size:11px;color:var(--bp-secondary)}\n.bp-ms-foot{display:flex;justify-content:flex-end;gap:6px}\n/* 简单｜高级（11-23）：两格直角，选中墨底；高级里是整页插槽（platform 的插槽页，目标换成这位专家）。 */\n.bp-ms-level{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--bp-control,#cfcfcf)}\n.bp-ms-page .bp-ms-level button{height:28px;margin:0;padding:0 10px;border:0;border-radius:0;background:var(--bp-surface,#fff);color:var(--bp-ink);font:500 12px/28px var(--bp-font-ui,inherit);cursor:pointer}\n.bp-ms-page .bp-ms-level button+button{border-left:1px solid var(--bp-control,#cfcfcf)}\n.bp-ms-page .bp-ms-level button[aria-selected=true]{background:var(--bp-ink);color:var(--bp-surface,#fff)}\n.bp-ms-adv{margin:0 -14px}\n.bp-ms-adv-empty{display:grid;gap:10px;justify-items:start;padding:8px 0}\n/* 带的技能：一块一块摆，学插槽页的块（直角、细棱线）；「＋」是虚线块，点开下面列全部技能。 */\n.bp-ms-blocks{display:flex;flex-wrap:wrap;gap:6px;align-items:center}\n.bp-ms-block{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 9px;border:1px solid var(--bp-ink);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:12px/24px var(--bp-font-mono)}\n.bp-ms-page .bp-ms-block button{height:20px;width:18px;padding:0;border:0;background:none;color:var(--bp-secondary);font-size:13px;line-height:20px}\n.bp-ms-page .bp-ms-block button:hover:not(:disabled){background:none;color:var(--bp-ink)}\n.bp-ms-page .bp-ms-block.is-add{width:44px;padding:0;justify-content:center;border:1px dashed var(--bp-control);color:var(--bp-secondary);font:14px/24px var(--bp-font-ui)}\n.bp-ms-page .bp-ms-block.is-add[aria-expanded=true]{border-style:solid;border-color:var(--bp-ink);color:var(--bp-ink)}\n.bp-ms-pick{display:grid;gap:6px;margin-top:6px;padding:8px;border:1px solid var(--bp-ink)}\n.bp-ms-pick ul{max-height:240px;overflow:auto;margin:0;padding:0;list-style:none;border:1px solid var(--bp-control)}\n.bp-ms-pick li+li{border-top:1px solid var(--bp-line,#e6e6e6)}\n.bp-ms-page .bp-ms-pick li button{display:grid;width:100%;height:auto;padding:6px 8px;border:0;text-align:left;line-height:1.45;background:var(--bp-surface)}\n.bp-ms-pick li strong{font:500 12px var(--bp-font-mono)}\n.bp-ms-pick li span{color:var(--bp-secondary);font-weight:400;font-size:11.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}\n/* 这一类节点的模型（12-04）：列表行里一小段等宽字；编辑屏里那一块是图纸包的模型挑选（.bpc-add-model），这里只补字号和间距。 */\n.bp-ms-model{font:10px/1 var(--bp-font-mono,ui-monospace,monospace);color:var(--bp-secondary);white-space:nowrap;margin-right:8px}\n.bp-ms-model-field .bpc-add-model{margin:0}\n.bp-ms-model-field .bpc-add-model-title{font-size:11px;color:var(--bp-secondary)}\n.bp-ms-model-field .bpc-add-note{margin:6px 0 0;font-size:11px;line-height:1.5;color:var(--bp-secondary)}\n.bp-ms-model-field .bpc-add-pick{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;margin-top:8px}\n\n/* API 快接：卡片随内容撑高，状态行对齐；窄栏自动减少列数。 */\n.bpa-quick{margin:10px 14px 4px}\n.bpm-page h3{display:flex;align-items:baseline;gap:8px;margin:0 0 8px;font:600 12px/1.4 var(--bp-font-ui,inherit);color:var(--bp-ink)}\n.bpm-page h3 small{font-weight:400;font-size:11px;color:var(--bp-secondary)}\n.bpm-page .bpa-list-title{margin:16px 14px 6px}\n.bpm-page .bpa-list-title+.bp-sk-filters{margin:0 14px 6px}\n.bpa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:6px}\n.bps-page .bpa-card{box-sizing:border-box;display:grid;grid-template-rows:auto 1fr auto;align-content:start;gap:4px;min-width:0;height:auto;min-height:78px;margin:0;padding:8px 10px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);text-align:left;font:inherit;cursor:pointer}\n.bps-page .bpa-card:hover:not(:disabled){border-color:var(--bp-ink);background:var(--bp-surface)}\n.bps-page .bpa-card[aria-expanded=true]{border-color:var(--bp-ink);box-shadow:inset 0 0 0 1px var(--bp-ink)}\n.bpa-card strong{min-width:0;font-size:12.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}\n.bpa-card span{min-width:0;overflow-wrap:anywhere;font-size:11px;line-height:1.4;color:var(--bp-secondary)}\n.bpa-card em{display:inline-flex;align-items:center;gap:5px;margin-top:2px;font:normal 10.5px/1.4 var(--bp-font-ui,inherit);color:var(--bp-secondary)}\n.bpa-card em i{flex:none;width:7px;height:7px;border:1px solid var(--bp-control);background:var(--bp-surface)}\n.bpa-card[data-state=ready] em{color:var(--bp-ink)}\n.bpa-card[data-state=ready] em i{border-color:var(--bp-ink);background:var(--bp-ink)}\n.bpa-card[data-state=warn] em i{border-color:var(--bp-ink);background:linear-gradient(135deg,var(--bp-ink) 50%,var(--bp-surface) 50%)}\n.bpa-open{min-width:0;margin-top:10px;padding:10px 12px 12px;border:1px solid var(--bp-ink)}\n.bpa-open-title{margin:0 0 8px;font-weight:600;font-size:12px}\n.bpa-form{display:grid;gap:10px}\n.bpa-form label{display:grid;gap:4px}\n.bpa-form label>span{display:flex;align-items:baseline;gap:8px;font-size:11px;color:var(--bp-secondary)}\n.bpa-form :is(input:not([type=checkbox]),select){box-sizing:border-box;width:100%;min-width:0;height:30px;padding:0 8px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:inherit}\n.bpa-form :is(input,select):focus{outline:0;border-color:var(--bp-ink)}\n.bps-page .bpa-link{height:auto;margin:0 0 0 auto;padding:0;border:0;background:none;color:var(--bp-ink);font:500 11px/1.4 var(--bp-font-ui,inherit);text-decoration:underline;text-underline-offset:2px;cursor:pointer}\n.bps-page .bpa-link:hover:not(:disabled){background:none}\n.bpa-picks{max-height:180px;overflow:auto;margin:4px 0 0;padding:4px 8px;border:1px solid var(--bp-line);list-style:none}\n.bpa-picks label{display:flex;align-items:center;gap:6px;padding:2px 0;font-size:11.5px;color:var(--bp-ink)}\n.bpa-form .bpa-check{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--bp-ink)}\n.bpa-result p{margin:0;overflow-wrap:anywhere;font-size:11.5px;line-height:1.5;color:var(--st-stop-ink,#a33)}\n.bpa-result p[data-ok]{color:var(--bp-ink)}\n.bpa-foot{display:flex;justify-content:flex-end}\n\n.bpm-page .bp-sk-heading>div:first-child{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px;min-width:0}\n.bpm-page .bp-sk-heading .bps-lede{flex:none}\n.bpm-page .bp-sk-top{flex:none}\n.bpm-page .bpa-card:focus-visible{outline-offset:2px}\n"; if (!tag.isConnected) document.head.appendChild(tag); }
+{ const tag = document.getElementById("blueprint-media/media.css") ?? document.createElement("style"); tag.id = "blueprint-media/media.css"; tag.textContent = "@scope (.bpm) { :scope {\n  --canvas:#FFFFFF; --surface:#FFFFFF; --canvas-overlay-fill:rgba(255,255,255,.72);\n  /* 左侧白色画布、右侧淡灰工作底、浅灰页签；全局顶栏单独使用黑白。 */\n  --workspace:#F6F6F6; --frame:#F0F0F0; --section:#E9E9E9;\n  --header-fill:#000000; --header-ink:#F5F5F5; --header-muted:#B8B8B8;\n  --header-line:#777777; --header-hover:#242424;\n  --anchor-fill:#595959; --anchor-hover:#656565; --anchor-muted:#D5D5D5;\n  --hairline:#E6E6E6; --line-strong:#CFCFCF;\n  --ink:#171717; --ink-2:#626262; --ink-3:#707070;\n  --sys-fill:#171717;  --sys-border:#9B9B9B;  --sys-ink:#FFFFFF;\n  /* 根位置用浅灰节点顶栏与中性边线；品牌、身份边线和选中提示各自取值。 */\n  --sys-head:#F0F0F0; --sys-muted:#C7C7C7;\n  --brand-border:#171717; --selection-line:#171717;\n  --topbar-h:44px; --tabs-h:32px; --trace-head-h:32px;\n  /* 工作清单、图纸、对话共用状态色。纸面留白，文字与小图标取深色。 */\n  --st-run-rail:#8FDDBD;  --st-run-paper:#FFFFFF;  --st-run-line:#171717;  --st-run-ink:#0B2820;\n  --st-done-rail:#14A177; --st-done-paper:#EAF4EF; --st-done-line:#C9E0D6; --st-done-ink:#183D2D;\n  --st-wait-rail:#E9A100; --st-wait-paper:#FFF7E2; --st-wait-line:#EFC24E; --st-wait-ink:#3A2600;\n  --st-idle-rail:#B4B4B4; --st-idle-paper:#E4E4E4; --st-idle-line:#B4B4B4; --st-idle-ink:#393E3A;\n  --st-ask-rail:#F2601C;  --st-ask-paper:#FFF0E6;  --st-ask-line:#F59A66;  --st-ask-ink:#3A1400;\n  --st-stop-rail:#D64535; --st-stop-paper:#FFF0EE; --st-stop-line:#F0897C; --st-stop-ink:#110300;\n  --st-dead-rail:#3C424A; --st-dead-paper:#22252A; --st-dead-line:#363B41; --st-dead-ink:#A7AFB7;\n  /* ===== 家具自己的「坏了 / 要你看一眼」—— **无色相** =====\n     颜色是节点状态的，家具一分不占。它靠明度、线宽说话：\n     正常文字 --ink-2，坏了的 --bad-ink（墨到底）；正常边线 --hairline，坏了的\n     --bad-line（重三档）；--bad-solid 是整块反白的错误卡。\n     2026-08-28：这一组是从 `--hold-*` 手里换下来的 —— 那是四角色时代节点身份的\n     粉色，被界面借去当\"出错\"，**一个颜色两个意思**，连同 --plan-* / --go-* /\n     --rise-* / --stop-card 一起删干净了。 */\n  --bad-fill:#F5F5F5; --bad-line:#707070; --bad-ink:#171717;\n  --bad-solid:#333333; --bad-solid-ink:#FFFFFF;\n  /* 轨迹表那几种 tag：靠**明度**分，不靠色相（原来借的是三种节点身份色）。 */\n  --tag-ctx:#EDEDED; --tag-msg:#F5F5F5; --tag-tool:#E0E0E0; --tag-line:#CFCFCF;\n  --pass:#2E7D43; --pass-tint:#E3F0E6;\n  --chip:#F5F5F5;\n  --edge-live:#B8B8B8; --edge-plan:#C8C8C8; --edge-dead:#4F4F4F;\n  --edge-goal:#8A8A8A;\n  --grid-minor:rgba(23,23,23,.035); --grid-major:rgba(23,23,23,.075);\n  --font-ui:-apple-system,system-ui,\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;\n  --font-mono:ui-monospace,\"SF Mono\",Menlo,\"Cascadia Mono\",Consolas,monospace;\n  /* stream.css 要的四个别名(对话流渲染器用的那几个)。\n     色令牌两边同名,只有纸、两族字面、基线律在这边叫别的名字。 */\n  --paper:var(--canvas);\n  --font-text:var(--font-ui);\n  --font-mach:var(--font-mono);\n  --base:24px;    /* 一切竖向尺寸是它的整数倍或半数 */} #api-dialog{padding:0;border:1px solid var(--line-strong,#cfcfcf);background:var(--surface,#fff);color:var(--ink,#171717);width:min(1040px,94vw);height:min(780px,90dvh);max-width:none;max-height:none;box-shadow:0 24px 80px #0002;font:13px/1.5 system-ui,-apple-system,sans-serif}\n#api-dialog::backdrop{background:rgba(23,23,23,.28)}\n#api-dialog *{box-sizing:border-box}\n#api-dialog [hidden]{display:none!important}\n#api-dialog button,#api-dialog input,#api-dialog select{font:inherit;color:inherit}\n#api-dialog button{cursor:pointer;border:1px solid var(--line-strong,#cfcfcf);background:#fff;padding:7px 12px;line-height:1.3;border-radius:3px}\n#api-dialog button:hover{background:var(--chip,#f5f5f5);border-color:#9b9b9b}\n#api-dialog button:disabled{cursor:default;opacity:.45}\n#api-dialog button:focus-visible,#api-dialog input:focus-visible,#api-dialog select:focus-visible{outline:2px solid #171717;outline-offset:2px}\n#api-dialog .api-primary{background:#171717;color:#fff;border-color:#171717}\n#api-dialog .api-primary:hover{background:#333}\n.api-shell{height:100%;display:flex;flex-direction:column}\n.api-header{padding:20px 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--hairline,#e6e6e6);flex-shrink:0}\n.api-header h2{font-size:18px;font-weight:650;margin:0 0 3px;letter-spacing:-.4px}\n.api-muted{font-size:12px;color:var(--ink-2,#626262)}\n.api-header .api-heading{flex:1}\n#api-dialog .api-close{border:0;font-size:22px;padding:4px 8px;background:transparent}\n.api-workspace{display:grid;grid-template-columns:246px minmax(0,1fr);min-height:0;flex:1}\n.api-sidebar{background:var(--workspace,#f6f6f6);border-right:1px solid var(--hairline,#e6e6e6);display:flex;flex-direction:column;min-height:0}\n.api-sidebar-top{padding:18px 16px 12px}\n.api-sidebar-top label{display:block;text-transform:uppercase;font-size:10px;font-weight:650;letter-spacing:1.3px;color:#626262;margin-bottom:9px}\n#api-dialog .api-search{width:100%;border:1px solid #ddd;background:#fff;padding:8px 10px;border-radius:3px}\n.api-connections{overflow:auto;padding:0 10px 14px;flex:1}\n.api-connection-card{position:relative;margin-bottom:8px;border:1px solid #ddd;background:#fff;border-radius:3px;overflow:hidden}\n.api-connection-card[data-selected=true]{border-color:#171717;box-shadow:inset 2px 0 #171717}\n#api-dialog .api-connection{display:block;width:100%;text-align:left;padding:10px 46px 10px 11px;border:0;border-radius:0;background:transparent}\n#api-dialog .api-connection:hover{background:#f5f5f5}\n#api-dialog .api-connection-delete{position:absolute;right:9px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;line-height:1}\n.api-connection-name{display:flex;gap:8px;align-items:center;font-weight:600;font-size:13px}\n.api-connection-detail{margin-top:5px;color:#626262;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.api-dot{width:6px;height:6px;border-radius:100%;background:#171717;flex-shrink:0}\n.api-dot.hollow{background:transparent;box-shadow:inset 0 0 0 1px #999}\n.api-badge{margin-left:auto;display:inline-block;white-space:nowrap;font-size:9px;letter-spacing:.2px;font-weight:500;border:1px solid #ddd;padding:1px 5px;color:#626262}\n.api-side-note{padding:13px 16px;border-top:1px solid #e6e6e6;font-size:11px;color:#707070}\n.api-main{min-width:0;display:flex;flex-direction:column;overflow:hidden}\n.api-content{flex:1;min-height:0;overflow:auto;padding:22px 28px}\n.api-form-title{display:flex;align-items:center;gap:12px;margin-bottom:20px}\n.api-form-title h3{font-size:16px;letter-spacing:-.3px;font-weight:600;margin:0;flex:1}\n.api-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}\n.api-field{display:flex;flex-direction:column;gap:6px;margin-bottom:16px;min-width:0}\n.api-field label{font-size:12px;font-weight:550}\n.api-field input,.api-field select{width:100%;padding:9px 10px;border:1px solid #cfcfcf;border-radius:3px;background:#fff;height:37px;min-width:0}\n.api-field input:read-only{background:#f6f6f6;color:#707070}\n.api-field .api-hint{color:#707070;font-size:11px;line-height:1.5}\n.api-mono{font-family:ui-monospace,SFMono-Regular,Menlo,\"Cascadia Mono\",Consolas,monospace!important;font-size:12px!important}\n.api-key-wrap{display:flex;border:1px solid #cfcfcf;border-radius:3px;overflow:hidden}\n.api-key-wrap input{border:0}\n#api-dialog .api-key-eye{border:0;border-left:1px solid #e6e6e6;flex-shrink:0;border-radius:0;font-size:11px}\n.api-section{padding-top:20px;margin-top:3px;border-top:1px solid #e6e6e6}\n.api-section-heading{display:flex;align-items:center;gap:8px;margin-bottom:12px}\n.api-section-heading h4{font-size:12px;margin:0;font-weight:600;flex:1}\n#api-dialog .api-small{padding:5px 9px;font-size:11px}\n.api-models{display:flex;flex-direction:column;gap:8px}\n.api-model{border:1px solid #e1e1e1;padding:10px;border-radius:3px}\n.api-model-top{display:flex;align-items:center;gap:8px}\n.api-model-top input{width:100%;min-width:0;border:1px solid #ddd;padding:7px 8px;border-radius:2px;height:32px}\n#api-dialog .api-model-remove{padding:4px 8px;font-size:18px;border:0;color:#707070;background:transparent}\n.api-model details{margin-top:8px}\n.api-model summary{cursor:pointer;color:#707070;font-size:11px}\n.api-media-operations{display:flex;flex-wrap:wrap;gap:10px 16px;border:0;padding:0;margin:12px 0 4px}\n.api-media-operations legend{font-size:11px;color:#626262;margin-bottom:8px}\n.api-media-operations label{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer}\n.api-media-operations input{accent-color:#171717}\n.api-field textarea{width:100%;padding:9px 10px;min-height:72px;resize:vertical;border:1px solid #cfcfcf;border-radius:3px;background:#fff}\n.api-model-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}\n.api-model-options .api-field{margin-bottom:0}\n.api-model-options .api-field label{font-size:11px;color:#626262}\n.api-model-options input,.api-model-options select{height:32px;padding:5px 7px;font-size:11px}\n.api-advanced{margin-top:17px;font-size:12px}\n.api-advanced summary{cursor:pointer;color:#626262;margin-bottom:12px}\n.api-footer{border-top:1px solid #e6e6e6;padding:14px 24px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;flex-shrink:0;background:#fff}\n.api-status{flex:1;min-width:160px;font-size:11px;color:#626262;line-height:1.5;white-space:pre-line}\n.api-status[data-error=true]{color:#171717;font-weight:550}\n.api-welcome{padding:22px 0}\n.api-welcome-mark{width:42px;height:42px;display:flex;align-items:center;justify-content:center;background:#f0f0f0;border:1px solid #e6e6e6;margin-bottom:20px}\n.api-welcome h3{font-size:22px;font-weight:600;letter-spacing:-.6px;line-height:1.4;margin:0 0 10px}\n.api-welcome p{max-width:430px;color:#626262;font-size:13px;line-height:1.8;margin:0 0 24px}\n.api-preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}\n#api-dialog .api-preset{padding:17px 15px;text-align:left;border-color:#e1e1e1;background:#fff}\n.api-preset small{display:block;font-size:10px;margin-top:6px;color:#707070;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.api-saved-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:18px;margin-top:18px;border-top:1px solid #e6e6e6}\n.api-saved-actions select{max-width:240px;min-width:120px;padding:6px;border:1px solid #cfcfcf;border-radius:3px;background:#fff}\n.api-picker{border:1px solid #171717;background:#fafafa;padding:12px;margin:10px 0}\n.api-picker-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}\n.api-picker-head strong{flex:1;font-size:12px}\n.api-picker-list{max-height:220px;overflow:auto;background:#fff;border:1px solid #e6e6e6;margin:10px 0}\n.api-picker-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #f0f0f0;cursor:pointer}\n.api-picker-row span{overflow-wrap:anywhere}\n.api-empty{padding:16px;color:#707070;font-size:12px;border:1px dashed #ddd;line-height:1.7}\n.api-notice{font-size:11px;color:#626262;background:#f6f6f6;padding:10px 12px;margin-bottom:16px;line-height:1.7;border-left:2px solid #cfcfcf}\n.api-delete-confirm{padding:12px;background:#f6f6f6;border:1px solid #aaa;margin:14px 0;font-size:12px}\n.api-delete-confirm p{margin:8px 0 12px;line-height:1.7}\n#api-dialog .api-danger{border-color:#171717;color:#171717;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}\n.api-form-title .api-danger{padding:8px 12px!important;font-size:12px!important}\n@media(max-width:720px){#api-dialog{width:96vw;height:94dvh}.api-workspace{grid-template-columns:170px minmax(0,1fr)}.api-content{padding:18px 16px}.api-header{padding:16px}.api-grid,.api-preset-grid,.api-model-options{grid-template-columns:1fr;gap:0}.api-preset{margin-bottom:8px}.api-footer{padding:12px 16px}.api-sidebar-top{padding:14px 10px}.api-connection-name{font-size:12px}}\n@media(max-width:480px){.api-workspace{display:flex;flex-direction:column}.api-sidebar{max-height:155px;border-right:0;border-bottom:1px solid #ddd}.api-sidebar-top{padding:8px 10px}.api-sidebar-top label,.api-side-note{display:none}.api-connections{display:flex;overflow:auto;align-items:flex-start;gap:8px;padding:0 8px 6px;flex-shrink:0}.api-connection-card{min-width:175px;max-width:200px;flex-shrink:0}.api-main{flex:1;min-height:0}.api-header h2{font-size:16px}.api-header .api-muted{font-size:10px}.api-badge{display:none}.api-status{min-width:100%;order:2}}\n }\n.bpm{container:bpm/inline-size;min-width:0;width:100%}\n.bpm #api-dialog{position:relative;inset:auto;margin:0;width:100%;max-width:none;height:auto;border:0;box-shadow:none;z-index:auto;background:transparent}\n.bpm #api-dialog[open]{display:block}\n.bpm .api-shell{height:auto}\n.bpm :is(.api-header,.api-sidebar){display:none}\n.bpm .api-workspace{display:block}\n.bpm .api-main{overflow:visible}\n.bpm .api-content{overflow:visible;padding:6px 0 0}\n.bpm .api-footer{padding:10px 0 2px;border-top-color:var(--bp-line);background:none}\n.bpm #api-dialog button{height:auto;line-height:1.3}\n.bpm #api-dialog :is(button,input,select,textarea,.api-connection-card,.api-key-wrap,.api-model){border-radius:0}\n.bpm-adding .api-welcome{padding:0}\n.bpm-adding :is(.api-welcome-mark,.api-welcome h3,.api-welcome p){display:none}\n.bpm-adding .api-footer [data-action=refresh]{display:none}\n.bp-sk-add.bpm-add{margin:10px 14px;justify-items:stretch}\n.bpm-detail{padding:4px 14px 12px}\n@container bpm (max-width:640px){.bpm .api-grid,.bpm .api-preset-grid,.bpm .api-model-options{grid-template-columns:1fr;gap:0}.bpm .api-preset{margin-bottom:8px}}\n.bpa-page {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow: auto;\n  container-type: inline-size;\n  padding: 16px;\n  background: var(--bp-surface);\n  color: var(--bp-ink);\n  font: 13px/1.5 var(--bp-font-ui);\n}\n.bpa-title {\n  margin: 0 0 12px;\n  font: 650 16px/1.4 var(--bp-font-ui);\n}\n.bpa-roster {\n  margin: 0;\n  border: 1px solid var(--bp-line);\n}\n.bpa-magpie {\n  border: 1px solid var(--bp-line);\n  margin-bottom: 12px;\n}\n.bpa-magpie-actions {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  align-items: center;\n  gap: 6px;\n}\n.bpa-magpie-message {\n  grid-column: 1 / -1;\n  margin: 0 0 4px;\n  color: var(--bp-secondary);\n}\n.bpa-agent + .bpa-agent { border-top: 1px solid var(--bp-line); }\n.bpa-head {\n  box-sizing: border-box;\n  display: grid;\n  grid-template-columns: minmax(0, 1.6fr) minmax(68px, 1fr) auto;\n  align-items: center;\n  min-height: 48px;\n  column-gap: 10px;\n  padding: 4px 10px 4px 12px;\n}\n.bpa-name { font-weight: 650; overflow-wrap: anywhere; }\n.bpa-switch-status {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  color: var(--bp-secondary);\n  font-size: 12px;\n}\n.bpa-switch-status[data-on] { color: var(--bp-ink); }\n.bpa-switch-status[data-on]::before {\n  content: \"\";\n  flex: 0 0 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--st-run-rail, #14a177);\n}\n.bpa-controls {\n  display: grid;\n  grid-template-columns: 86px 34px 24px;\n  align-items: center;\n  gap: 8px;\n}\n.bpa-next-action {\n  display: flex;\n  justify-content: flex-end;\n}\n.bpa-page :where(button, a.bpa-btn) {\n  box-sizing: border-box;\n  height: 28px;\n  padding: 0 8px;\n  border: 1px solid var(--bp-control);\n  background: var(--bp-surface);\n  color: var(--bp-ink);\n  font: 500 12px/26px var(--bp-font-ui);\n  white-space: nowrap;\n  cursor: pointer;\n}\n.bpa-page a.bpa-btn { display: inline-block; text-decoration: none; }\n.bpa-page :is(button:not(:disabled), a.bpa-btn):hover { background: var(--bp-hover); }\n.bpa-page button:disabled { color: var(--bp-disabled); cursor: default; }\n.bpa-page :focus-visible { outline: 2px solid var(--bp-focus); outline-offset: 1px; }\n.bpa-page .bpa-expand {\n  grid-column: 3;\n  justify-self: end;\n  display: inline-flex;\n  justify-content: center;\n  align-items: center;\n  width: 24px;\n  padding: 0;\n  border-color: transparent;\n  background: transparent;\n  color: var(--bp-secondary);\n}\n.bpa-expand i {\n  display: block;\n  width: 6px;\n  height: 6px;\n  border-bottom: 1.5px solid currentColor;\n  border-right: 1.5px solid currentColor;\n  transform: translateY(-2px) rotate(45deg);\n}\n.bpa-expand[aria-expanded=true] i { transform: translateY(2px) rotate(225deg); }\n.bpa-detail { padding: 3px 12px 7px; border-top: 1px solid var(--bp-line); background: var(--bp-soft); }\n.bpa-detail[hidden] { display: none; }\n.bpa-field {\n  display: grid;\n  grid-template-columns: 74px minmax(0, 1fr);\n  align-items: start;\n  gap: 6px 8px;\n  padding: 8px 0;\n}\n.bpa-field + .bpa-field { border-top: 1px solid var(--bp-line); }\n.bpa-share {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: start;\n  gap: 10px;\n  padding: 8px 0;\n  border-top: 1px solid var(--bp-line);\n}\n.bpa-share-copy { overflow-wrap: anywhere; }\n.bpa-share-copy label { font-weight: 650; }\n.bpa-share-copy p { margin: 2px 0 0; color: var(--bp-secondary); font-size: 12px; }\n.bpa-k { padding-top: 4px; font-weight: 600; }\n.bpa-v { min-width: 0; color: var(--bp-secondary); overflow-wrap: anywhere; }\n.bpa-page .bpa-switch {\n  grid-column: 2;\n  position: relative;\n  width: 34px;\n  height: 20px;\n  padding: 0;\n  background: var(--bp-soft);\n}\n.bpa-switch i {\n  position: absolute;\n  top: 3px;\n  left: 3px;\n  width: 12px;\n  height: 12px;\n  background: var(--bp-control);\n}\n.bpa-page .bpa-switch[aria-checked=true] { background: var(--bp-ink); border-color: var(--bp-ink); }\n.bpa-page .bpa-switch[aria-checked=true]:hover:not(:disabled) { background: var(--bp-ink); }\n.bpa-switch[aria-checked=true] i { transform: translateX(14px); background: var(--bp-surface); }\n.bpa-page .bpa-switch:disabled { opacity: .5; }\n.bpa-pick { display: flex; flex-wrap: wrap; gap: 6px; }\n.bpa-pick select {\n  box-sizing: border-box;\n  min-width: 0;\n  border: 1px solid var(--bp-control);\n  background: var(--bp-surface);\n  color: var(--bp-ink);\n  font: 12px/1.5 var(--bp-font-ui);\n}\n.bpa-pick select { flex: 1 1 96px; height: 28px; padding: 0 5px; }\n.bpa-page select:disabled { color: var(--bp-disabled); }\n.bpa-readiness {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 5px 12px;\n  min-height: 28px;\n}\n.bpa-checkpoints {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  gap: 2px 7px;\n  font-size: 12px;\n}\n.bpa-checkpoint { display: inline-flex; align-items: baseline; gap: 5px; }\n.bpa-checkpoint + .bpa-checkpoint::before { content: \"·\"; margin-right: 2px; color: var(--bp-muted); }\n.bpa-checkpoint[data-current] { font-weight: 600; color: var(--bp-ink); }\n.bpa-diagnostics-actions {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  margin-inline-start: auto;\n  gap: 5px;\n}\n.bpa-diagnostics-actions:empty { display: none; }\n.bpa-version {\n  max-width: 11ch;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--bp-secondary);\n  font: 11px/1.5 var(--bp-font-mono);\n}\n.bpa-diagnostic { margin: 4px 0 0; font-size: 12px; }\n.bpa-note { display: block; margin-top: 4px; font-size: 12px; }\n.bpa-row-message, .bpa-error { margin: 0; padding: 0 12px 8px; font-size: 12px; overflow-wrap: anywhere; }\n.bpa-row-message[role=alert], .bpa-error { font-weight: 600; }\n.bpa-error { padding: 0 0 8px; }\n.bpa-save { display: block; padding-top: 6px; color: var(--bp-secondary); font-size: 12px; text-align: right; }\n.bpa-save:empty { padding: 0; }\n@container (max-width: 330px) {\n  .bpa-head { grid-template-columns: minmax(0, 1fr) auto; gap: 0 5px; padding: 6px 8px 6px 10px; }\n  .bpa-name { grid-column: 1; grid-row: 1; }\n  .bpa-switch-status { grid-column: 1; grid-row: 2; }\n  .bpa-controls { grid-column: 2; grid-row: 1 / 3; gap: 5px; }\n  .bpa-magpie-status { grid-column: 1; grid-row: 2; }\n  .bpa-magpie-actions { grid-column: 2; grid-row: 1 / 3; }\n  .bpa-field { grid-template-columns: 1fr; }\n}\n\n/* 四页共用的底子（.bps-page）：直角、黑白；按钮定高。Skill、软件、专家、媒体 API 都套它，再套 .bp-sk-page 的骨架。 */\n.bps-page{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:14px 16px 16px;background:var(--bp-surface);color:var(--bp-ink);font:12px/1.6 var(--bp-font-ui)}\n.bps-page button{flex:none;height:26px;padding:0 10px;border:1px solid var(--bp-control);background:var(--bp-surface);color:var(--bp-ink);font:500 12px/24px var(--bp-font-ui);cursor:pointer}\n.bps-page button:hover:not(:disabled){background:var(--bp-hover)}\n.bps-page button:active:not(:disabled){background:var(--bp-selected)}\n.bps-page button:disabled{color:var(--bp-disabled);cursor:default}\n.bps-page :focus-visible{outline:2px solid var(--bp-focus);outline-offset:1px}\n.bps-lede{flex:1;min-width:0;margin:0;color:var(--bp-secondary)}\n.bps-error{margin:0;padding:8px 10px;border:2px solid var(--bp-ink);font-weight:600}\n/* 软件页（11-24 照 Skill 页）：只有自己多出来的几样——Homebrew 提示放在页头里（同 Skill 的「添加」块），状态灯四种，失败原因常显。 */\n.bps-brew{grid-template-columns:minmax(0,1fr) auto;align-items:center}\n.bps-brew p{display:flex;flex-direction:column}\n.bps-brew strong{color:var(--bp-ink);font-weight:600}\n.bp-sk-state[data-state=on]::before{color:var(--st-run-rail,#14A177);background:currentColor}\n.bp-sk-state[data-state=busy]{color:var(--bp-ink)}\n.bp-sk-state[data-state=busy]::before{color:var(--st-run-rail,#14A177);animation:bps-lamp 1s ease-in-out infinite}\n.bp-sk-state[data-state=bad]{font-weight:600;color:var(--bp-ink)}\n/* 装好的没有按钮：留出同宽的一格，状态灯上下对齐。 */\n.bps-row .bp-sk-line{grid-template-columns:minmax(0,1fr) 46px}\n.bps-row .bp-sk-line .bp-sk-toggle{width:100%}\n.bps-why{margin:0;padding:0 14px 8px;color:var(--bp-ink);font-weight:600;line-height:17px;white-space:pre-wrap}\n.bp-sk-detail code{font:11px var(--bp-font-mono)}\n@keyframes bps-lamp{50%{background:color-mix(in srgb,var(--st-run-rail,#14A177) 45%,transparent)}}\n@media (prefers-reduced-motion:reduce){.bp-sk-state[data-state=busy]::before{animation:none;background:color-mix(in srgb,var(--st-run-rail,#14A177) 45%,transparent)}}\n\n.bp-sk-page{padding:0;gap:0;overflow:hidden}\n.bp-sk-top{display:grid;gap:10px;padding:12px 14px 10px;border-bottom:1px solid var(--bp-line)}\n.bp-sk-heading,.bp-sk-actions,.bp-sk-filters{display:flex;align-items:center;flex-wrap:wrap;gap:6px}\n.bp-sk-heading{justify-content:space-between}\n.bp-sk-heading h2{margin:0;font-size:16px;line-height:22px}\n.bp-sk-heading p{font-size:11px}\n.bps-page .bp-sk-primary,.bps-page .bp-sk-primary:is(:hover,:active):not(:disabled){background:var(--bp-ink);color:var(--bp-surface);border-color:var(--bp-ink)}\n.bp-sk-search{box-sizing:border-box;width:100%;min-width:0;height:30px;padding:0 8px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:inherit}\n.bp-sk-filters button[aria-pressed=true]{background:var(--bp-selected);border-color:var(--bp-ink)}\n.bp-sk-filters button span{margin-inline-start:5px;color:var(--bp-secondary);font-family:var(--bp-font-mono)}\n.bp-sk-add{display:grid;justify-items:start;gap:7px;padding:8px 10px;border:1px solid var(--bp-line);color:var(--bp-secondary);overflow-wrap:anywhere}\n.bp-sk-add p{margin:0}\n.bp-sk-results{flex:1;min-height:0;overflow:auto}\n.bp-sk-list{margin:0;padding:0;list-style:none}\n.bp-sk-item{border-bottom:1px solid var(--bp-line)}\n.bp-sk-item .bp-sk-row{display:grid;grid-template-columns:minmax(0,1fr) auto 8px;align-items:center;gap:8px;width:100%;height:auto;min-height:44px;padding:5px 14px;border:0;line-height:16px;text-align:left}\n.bp-sk-row:focus-visible{outline-offset:-2px}\n.bp-sk-row[aria-expanded=true]{background:var(--bp-selected)}\n.bp-sk-copy{display:grid;min-width:0;gap:1px}\n.bp-sk-copy strong{font:600 12px/16px var(--bp-font-mono);overflow-wrap:anywhere}\n/* 来源（12-02）：名字后面一个小字标，本项目／dsh／agents／插件。 */\n.bp-sk-source{margin-left:8px;padding:0 5px;border:1px solid var(--bp-line);color:var(--bp-secondary);font:500 10px/14px var(--bp-font-ui);font-style:normal;white-space:nowrap}\n.bp-sk-toggle:disabled[title]{cursor:not-allowed;opacity:.55}\n.bp-sk-copy>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--bp-secondary);font-weight:400}\n.bp-sk-row[aria-expanded=true] .bp-sk-copy>span{white-space:normal;overflow-wrap:anywhere}\n.bp-sk-state{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--bp-secondary)}\n.bp-sk-state::before{content:\"\";width:5px;height:5px;border:1px solid currentColor;border-radius:50%}\n.bp-sk-state[data-state=ready]::before{color:var(--st-run-rail,#14A177);background:currentColor}\n.bp-sk-state[data-state=blocked]{font-weight:600;color:var(--bp-ink)}\n.bp-sk-chevron{width:5px;height:5px;border-right:1px solid;border-bottom:1px solid;transform:rotate(-45deg)}\n.bp-sk-row[aria-expanded=true] .bp-sk-chevron{transform:rotate(45deg)}\n.bp-sk-detail{display:grid;gap:6px;padding:6px 14px 10px}\n.bp-sk-condition,.bp-sk-detail p{margin:0;color:var(--bp-secondary)}\n.bp-sk-body{margin:0;max-height:19rem;overflow:auto;padding:8px;border:1px solid var(--bp-line);font:11px/1.6 var(--bp-font-mono);white-space:pre-wrap;overflow-wrap:anywhere}\n.bp-sk-empty,.bp-sk-page>.bps-lede,.bp-sk-page>.bps-error{margin:10px 14px;color:var(--bp-secondary)}\n.bp-sk-page>.bps-lede{flex:none}\n\n.bp-sk-scenarios{display:flex;gap:4px;overflow:auto;padding:2px}\n.bp-sk-scenarios button{white-space:nowrap;border-color:transparent}\n.bp-sk-scenarios button[aria-pressed=true]{background:var(--bp-ink);color:var(--bp-surface);border-color:var(--bp-ink)}\n.bp-sk-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding-right:10px}\n.bp-sk-item .bp-sk-row{padding-right:6px}\n.bp-sk-line .bp-sk-toggle{padding-inline:6px;font-size:11px}\n\n/* 专家页（11-24 完全照 Skill 页）：列表用 Skill 页的 .bp-sk-*；这里只有多出来的几样——行右边星标＋「修改」、编辑那一屏。直角、棱线、黑白。 */\n.bp-ms-acts{display:flex;align-items:center;gap:2px}\n.bp-ms-page .bp-ms-del{width:26px;height:26px;margin:0;padding:0;display:grid;place-items:center;border:0;background:none;color:var(--bp-muted,#b5b5b5);cursor:pointer}\n.bp-ms-page .bp-ms-del:hover:not(:disabled){color:var(--st-stop-ink,#a33)}\n.bp-ms-page .bp-ms-del:disabled{opacity:.35;cursor:default}\n.bp-ms-page .bp-ms-del svg{display:block}\n.bp-ms-page .bp-ms-star{width:26px;height:26px;margin:0;padding:0;border:0;background:none;color:var(--bp-muted,#b5b5b5);font-size:14px;line-height:26px;cursor:pointer}\n.bp-ms-page .bp-ms-star:hover:not(:disabled),.bp-ms-star[aria-pressed=true]{background:none;color:var(--bp-ink)}\n/* 系统自带／我建的：只是字，不带圆点（11-24 每张卡只有一张，没有原版和你那张之分）。 */\n.bp-ms-kind{font-size:10px;color:var(--bp-secondary);white-space:nowrap}\n/* 编辑那一屏：顶上「← 专家列表」、标题＋收藏删除、简单｜高级；下面滚动区是表单。 */\n.bp-ms-page .bp-ms-back{justify-self:start;height:22px;margin:0 0 -4px;padding:0;border:0;background:none;color:var(--bp-secondary);font:500 11.5px/22px var(--bp-font-ui,inherit)}\n.bp-ms-page .bp-ms-back:hover:not(:disabled){background:none;color:var(--bp-ink)}\n.bp-ms-edit-acts button[aria-pressed=true]{border-color:var(--bp-ink);color:var(--bp-ink)}\n.bp-ms-edit-acts .bp-ms-danger{color:var(--st-stop-ink,#a33)}\n.bp-ms-edit{display:grid;align-content:start;gap:8px;padding:12px 14px 14px}\n.bp-ms-edit label,.bp-ms-field{display:grid;gap:4px}\n.bp-ms-edit label>span,.bp-ms-field>span{font-size:11px;color:var(--bp-secondary)}\n.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select{box-sizing:border-box;width:100%;min-width:0;padding:5px 8px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:12px/1.5 inherit;resize:vertical}\n.bp-ms-edit input{height:30px}\n.bp-ms-edit :is(input,textarea,select):focus{outline:0;border-color:var(--bp-ink)}\n.bp-ms-note{margin:0;font-size:11px;color:var(--bp-secondary)}\n.bp-ms-foot{display:flex;justify-content:flex-end;gap:6px}\n/* 简单｜高级（11-23）：两格直角，选中墨底；高级里是整页插槽（platform 的插槽页，目标换成这位专家）。 */\n.bp-ms-level{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--bp-control,#cfcfcf)}\n.bp-ms-page .bp-ms-level button{height:28px;margin:0;padding:0 10px;border:0;border-radius:0;background:var(--bp-surface,#fff);color:var(--bp-ink);font:500 12px/28px var(--bp-font-ui,inherit);cursor:pointer}\n.bp-ms-page .bp-ms-level button+button{border-left:1px solid var(--bp-control,#cfcfcf)}\n.bp-ms-page .bp-ms-level button[aria-selected=true]{background:var(--bp-ink);color:var(--bp-surface,#fff)}\n.bp-ms-adv{margin:0 -14px}\n.bp-ms-adv-empty{display:grid;gap:10px;justify-items:start;padding:8px 0}\n/* 带的技能：一块一块摆，学插槽页的块（直角、细棱线）；「＋」是虚线块，点开下面列全部技能。 */\n.bp-ms-blocks{display:flex;flex-wrap:wrap;gap:6px;align-items:center}\n.bp-ms-block{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 9px;border:1px solid var(--bp-ink);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:12px/24px var(--bp-font-mono)}\n.bp-ms-page .bp-ms-block button{height:20px;width:18px;padding:0;border:0;background:none;color:var(--bp-secondary);font-size:13px;line-height:20px}\n.bp-ms-page .bp-ms-block button:hover:not(:disabled){background:none;color:var(--bp-ink)}\n.bp-ms-page .bp-ms-block.is-add{width:44px;padding:0;justify-content:center;border:1px dashed var(--bp-control);color:var(--bp-secondary);font:14px/24px var(--bp-font-ui)}\n.bp-ms-page .bp-ms-block.is-add[aria-expanded=true]{border-style:solid;border-color:var(--bp-ink);color:var(--bp-ink)}\n.bp-ms-pick{display:grid;gap:6px;margin-top:6px;padding:8px;border:1px solid var(--bp-ink)}\n.bp-ms-pick ul{max-height:240px;overflow:auto;margin:0;padding:0;list-style:none;border:1px solid var(--bp-control)}\n.bp-ms-pick li+li{border-top:1px solid var(--bp-line,#e6e6e6)}\n.bp-ms-page .bp-ms-pick li button{display:grid;width:100%;height:auto;padding:6px 8px;border:0;text-align:left;line-height:1.45;background:var(--bp-surface)}\n.bp-ms-pick li strong{font:500 12px var(--bp-font-mono)}\n.bp-ms-pick li span{color:var(--bp-secondary);font-weight:400;font-size:11.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}\n/* 这一类节点的模型（12-04）：列表行里一小段等宽字；编辑屏里那一块是图纸包的模型挑选（.bpc-add-model），这里只补字号和间距。 */\n.bp-ms-model{font:10px/1 var(--bp-font-mono,ui-monospace,monospace);color:var(--bp-secondary);white-space:nowrap;margin-right:8px}\n.bp-ms-model-field .bpc-add-model{margin:0}\n.bp-ms-model-field .bpc-add-model-title{font-size:11px;color:var(--bp-secondary)}\n.bp-ms-model-field .bpc-add-note{margin:6px 0 0;font-size:11px;line-height:1.5;color:var(--bp-secondary)}\n.bp-ms-model-field .bpc-add-pick{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;margin-top:8px}\n\n/* API 快接：卡片随内容撑高，状态行对齐；窄栏自动减少列数。 */\n.bpa-quick{margin:10px 14px 4px}\n.bpm-page h3{display:flex;align-items:baseline;gap:8px;margin:0 0 8px;font:600 12px/1.4 var(--bp-font-ui,inherit);color:var(--bp-ink)}\n.bpm-page h3 small{font-weight:400;font-size:11px;color:var(--bp-secondary)}\n.bpm-page .bpa-list-title{margin:16px 14px 6px}\n.bpm-page .bpa-list-title+.bp-sk-filters{margin:0 14px 6px}\n.bpa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:6px}\n.bps-page .bpa-card{box-sizing:border-box;display:grid;grid-template-rows:auto 1fr auto;align-content:start;gap:4px;min-width:0;height:auto;min-height:78px;margin:0;padding:8px 10px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);text-align:left;font:inherit;cursor:pointer}\n.bps-page .bpa-card:hover:not(:disabled){border-color:var(--bp-ink);background:var(--bp-surface)}\n.bps-page .bpa-card[aria-expanded=true]{border-color:var(--bp-ink);box-shadow:inset 0 0 0 1px var(--bp-ink)}\n.bpa-card strong{min-width:0;font-size:12.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}\n.bpa-card span{min-width:0;overflow-wrap:anywhere;font-size:11px;line-height:1.4;color:var(--bp-secondary)}\n.bpa-card em{display:inline-flex;align-items:center;gap:5px;margin-top:2px;font:normal 10.5px/1.4 var(--bp-font-ui,inherit);color:var(--bp-secondary)}\n.bpa-card em i{flex:none;width:7px;height:7px;border:1px solid var(--bp-control);background:var(--bp-surface)}\n.bpa-card[data-state=ready] em{color:var(--bp-ink)}\n.bpa-card[data-state=ready] em i{border-color:var(--bp-ink);background:var(--bp-ink)}\n.bpa-card[data-state=warn] em i{border-color:var(--bp-ink);background:linear-gradient(135deg,var(--bp-ink) 50%,var(--bp-surface) 50%)}\n.bpa-open{min-width:0;margin-top:10px;padding:10px 12px 12px;border:1px solid var(--bp-ink)}\n.bpa-open-title{margin:0 0 8px;font-weight:600;font-size:12px}\n.bpa-form{display:grid;gap:10px}\n.bpa-form label{display:grid;gap:4px}\n.bpa-form label>span{display:flex;align-items:baseline;gap:8px;font-size:11px;color:var(--bp-secondary)}\n.bpa-form :is(input:not([type=checkbox]),select){box-sizing:border-box;width:100%;min-width:0;height:30px;padding:0 8px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:inherit}\n.bpa-form :is(input,select):focus{outline:0;border-color:var(--bp-ink)}\n.bps-page .bpa-link{height:auto;margin:0 0 0 auto;padding:0;border:0;background:none;color:var(--bp-ink);font:500 11px/1.4 var(--bp-font-ui,inherit);text-decoration:underline;text-underline-offset:2px;cursor:pointer}\n.bps-page .bpa-link:hover:not(:disabled){background:none}\n.bpa-picks{max-height:180px;overflow:auto;margin:4px 0 0;padding:4px 8px;border:1px solid var(--bp-line);list-style:none}\n.bpa-picks label{display:flex;align-items:center;gap:6px;padding:2px 0;font-size:11.5px;color:var(--bp-ink)}\n.bpa-form .bpa-check{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--bp-ink)}\n.bpa-result p{margin:0;overflow-wrap:anywhere;font-size:11.5px;line-height:1.5;color:var(--st-stop-ink,#a33)}\n.bpa-result p[data-ok]{color:var(--bp-ink)}\n.bpa-foot{display:flex;justify-content:flex-end}\n\n.bpm-page .bp-sk-heading>div:first-child{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px;min-width:0}\n.bpm-page .bp-sk-heading .bps-lede{flex:none}\n.bpm-page .bp-sk-top{flex:none}\n.bpm-page .bpa-card:focus-visible{outline-offset:2px}\n"; if (!tag.isConnected) document.head.appendChild(tag); }

@@ -222,8 +222,8 @@ html[data-blueprint-cinema] .bpc .bpc-brief-k{border:0;border-radius:4px;backgro
 html[data-blueprint-cinema] .bpc .bpc-command-strip{min-height:40px;padding:4px 7px;box-shadow:var(--cinema-highlight)}
 html[data-blueprint-cinema] .bpc .bpc-command-strip :is(.nkill,.nstart,.nmodel,.bpc-collab-control,.bpc-running-toggle){height:29px;min-height:29px}
 html[data-blueprint-cinema] .bpc .bpc-command-strip .bpc-running-mark{color:var(--skin-muted)}
-html[data-blueprint-cinema] .bpc .bpc-stage>.bpc-add{border-radius:4px;background:#1B1D20;box-shadow:inset 0 1px #ffffff06}
-html[data-blueprint-cinema] .bpc .bpc-stage>.bpc-add:hover{border-color:#90969D;background:#34383E}
+html[data-blueprint-cinema] .bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add){border-radius:4px;background:#1B1D20;box-shadow:inset 0 1px #ffffff06}
+html[data-blueprint-cinema] .bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add):hover{border-color:#90969D;background:#34383E}
 /* 清单是一张审片记录，各进度区有连续的阅读边界。 */
 html[data-blueprint-cinema] .bpc .bpc-board-header{
   align-items:center;padding:18px 20px 20px;border:1px solid var(--skin-line);border-radius:10px;

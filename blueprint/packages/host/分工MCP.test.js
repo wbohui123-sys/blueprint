@@ -42,7 +42,7 @@ test('MCP 服务：initialize、tools/list 向后台要说明和参数、tools/c
   assert.equal(列.result.tools[0].description, '把一份分工方案摆给用户……')
   assert.deepEqual(列.result.tools[0].inputSchema.required, ['nodes'])
   const 查 = new URL(后台.收到[0].路, 'http://x').searchParams
-  assert.ok(查.has('分工工具') && 查.get('项目') === '/项目/甲', '说明照这个项目现要')
+  assert.ok(查.has('分工工具') && 查.get('项目') === '/项目/甲' && 查.get('编号') === 'N5', '按这个项目、节点查可用工具')
   const 调 = await 问('tools/call', { name: 'propose_nodes', arguments: { nodes: [{ key: 'a', name: '美术', type: '普通' }] } })
   assert.equal(调.result.isError, undefined)
   assert.match(调.result.content[0].text, /^方案 F3 摆给用户了。\n- a → N9「美术」/)

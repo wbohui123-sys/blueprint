@@ -17,6 +17,15 @@ test('点模板：预览画成一棵没开始的树，号就是键', () => {
   assert.equal(树.project, '');
 });
 
+test('模板预览里修改过的外部模型重新打开可见，换执行者后移除旧设置', () => {
+  const 外部模型 = { model: 'gemini-active', effort: 'high' };
+  const { 预览, 值 } = 预览做(开预览(模), { 动作: '加节点', 类型: 'antigravity', 名字: '材料', 外部模型 });
+  const 模型Of = 预 => 台树(预览树Of(预)).nodes.find(n => n.号 === 值.编号)?.外部模型;
+  assert.deepEqual(模型Of(预览), 外部模型);
+  const 改了 = 预览做(预览, { 动作: '改节点', 编号: 值.编号, 类型: 'pi' });
+  assert.equal(模型Of(改了.预览), undefined);
+});
+
 test('改名、加、挪、删都只改预览；开始、说话、开对话回 null（要先建项目）', () => {
   let 预 = 开预览(模);
   const 做 = 要 => { const 果 = 预览做(预, 要); assert.ok(果, 要.动作); 预 = 果.预览; return 果.值; };

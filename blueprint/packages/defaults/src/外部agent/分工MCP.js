@@ -18,7 +18,7 @@ export function 设分工接口(fn) { if (typeof fn === 'function') 接口Of = f
 /** { command, args, env }：这个项目这个节点的那一份；后台接口不知道 → null（不挂）。 */
 export function 分工MCP(根, 编号) {
   let 接口 = ''
-  try { 接口 = String(接口Of() || '') } catch {}
+  try { 接口 = String(接口Of(根, 编号) || '') } catch {}
   if (!接口) return null
   const env = { ELECTRON_RUN_AS_NODE: '1', BLUEPRINT_API: 接口, BLUEPRINT_ROOT: String(根), BLUEPRINT_NODE: String(编号), HOME: process.env.HOME || homedir() }
   return { command: process.execPath, args: [分工MCP脚本], env }

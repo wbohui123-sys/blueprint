@@ -16,7 +16,7 @@ html[data-blueprint-soft-night] .bpc .ncompact.nblueprint.nseat{
   --seat-rule:var(--skin-control);--seat-hair:var(--skin-line);--seat-bed:var(--skin-inset);--seat-fill:var(--skin-surface)
 }
 html[data-blueprint-soft-night] .bpc .nseat .node-root-spine>.seat-spine-name{background:var(--skin-surface);color:var(--skin-secondary)}
-html[data-blueprint-soft-night] .bpc :is(.bhead,.band,.bfoot,.band>.cell,.nmodel>div,.nmenu div,.nknot,.nfold .cnt){border-color:var(--skin-line)}
+html[data-blueprint-soft-night] .bpc :is(.bhead,.band,.bfoot,.band>.cell,.nknot,.nfold .cnt){border-color:var(--skin-line)}
 html[data-blueprint-soft-night] .bpc .bhead .btype{border-color:var(--skin-control)}
 html[data-blueprint-soft-night] .bpc .bfoot .bar{background:var(--skin-inset)}
 html[data-blueprint-soft-night] .bpc .pn{background:var(--skin-soft)}
@@ -83,8 +83,8 @@ html[data-blueprint-soft-night] .bpc .bpc-home-ghost rect.strip{fill:var(--skin-
 html[data-blueprint-soft-night] .bpc :is(.bpc-command-strip,.bpc-plan-bar,.bpc-tools){background:var(--skin-surface);border-color:var(--skin-line);box-shadow:var(--soft-shadow)}
 html[data-blueprint-soft-night] .bpc .bpc-command-strip{--bpc-overlay-divider:var(--skin-line)}
 html[data-blueprint-soft-night] .bpc .bpc-tools{color:var(--skin-secondary);box-shadow:0 1px 2px #0002}
-html[data-blueprint-soft-night] .bpc :is(.bpc-command-strip .nmodel .seg.open,.bpc-command-strip .nmenu div.on,.bpc-tools button[aria-pressed=true]){background:var(--skin-selected);color:var(--skin-ink)}
-html[data-blueprint-soft-night] .bpc :is(.bpc-command-strip .nmodel>.nmenu,.bpc-collab-menu){background:var(--skin-raised);border-color:var(--skin-line);box-shadow:var(--soft-shadow-floating)}
+html[data-blueprint-soft-night] .bpc .bpc-tools button[aria-pressed=true]{background:var(--skin-selected);color:var(--skin-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-collab-menu{background:var(--skin-raised);border-color:var(--skin-line);box-shadow:var(--soft-shadow-floating)}
 html[data-blueprint-soft-night] .bpc .bpc-inbox{background:var(--skin-surface);border-color:var(--skin-line);border-radius:8px}
 html[data-blueprint-soft-night] .bpc .bpc-inbox-head{background:var(--skin-surface);color:var(--st-ask-ink);border-bottom:1px solid var(--skin-line);border-radius:7px 7px 0 0;box-shadow:inset 3px 0 var(--st-ask-rail)}
 html[data-blueprint-soft-night] .bpc .bpc-inbox[data-level=确认] .bpc-inbox-head{background:var(--skin-surface);color:var(--st-wait-ink);border-color:var(--skin-line);box-shadow:inset 3px 0 var(--st-wait-rail)}

@@ -1,6 +1,9 @@
 /** 字符统计只读原生账本；文件来源不参与实际请求计数。 */
-import { foldSurface, deriveEventMessage } from '@deepseek-ai/dsh-session'
+import * as session from '@deepseek-ai/dsh-session'
 import { 消息来自, 是上下文消息 } from './借来的/消息协议.js'
+
+// dsh 将账本回放移到了 session-store，旧版仍从 session 取得。
+const foldSurface = session.foldSurface ?? (await import('@deepseek-ai/dsh-session-store')).foldSurface
 
 export const 字符数 = text => [...String(text || '')].length
 const 正文 = message => (message?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n')
@@ -14,7 +17,7 @@ export function 请求提示统计(events) {
   try {
     // 使用请求当时的活动 surface，替换前的阶段与后来的消息都不计入。
     const prefix = events.slice(0, index + 1)
-    const messages = foldSurface(prefix).nodes.map(seq => deriveEventMessage(prefix[seq])).filter(Boolean)
+    const messages = foldSurface(prefix).nodes.map(seq => session.deriveEventMessage(prefix[seq])).filter(Boolean)
     动态提示 = messages.filter(m => 是上下文消息(m)
       && !消息来自(m, 'compact-checkpoint') && !消息来自(m, 'compact-basic'))
       .reduce((sum, m) => sum + 字符数(正文(m)), 0)

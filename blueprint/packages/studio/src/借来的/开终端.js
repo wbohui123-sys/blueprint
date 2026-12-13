@@ -10,8 +10,14 @@ const 单引号sh = text => `'${String(text).replace(/'/g, `'\\''`)}'`
 const 单引号ps = text => `'${String(text).replace(/'/g, "''")}'`
 
 /** 这台电脑的终端里怎么写这条命令（给用户复制用，也是窗口里实际跑的）：argv 是程序和参数。 */
-export function 终端命令(argv, platform = process.platform) {
-  return platform === 'win32' ? `& ${argv.map(单引号ps).join(' ')}` : argv.map(单引号sh).join(' ')
+export function 终端命令(argv, platform = process.platform, env = {}) {
+  if (platform !== 'win32') return argv.map(单引号sh).join(' ')
+  const 调用 = `& ${argv.map(单引号ps).join(' ')}`
+  const 设置 = Object.entries(env).map(([key, value]) => {
+    if (!/^[A-Za-z_]\w*$/.test(key)) throw new Error('终端环境变量名无效')
+    return `$env:${key} = ${单引号ps(value)}`
+  })
+  return [...设置, 调用].join('; ')
 }
 
 /** 能不能开：给界面判断要不要显示按钮。 */

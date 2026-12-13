@@ -26,7 +26,8 @@ import { 创建树摘要盘 } from './树摘要盘.js'
 import { 创建会话快照读取 } from './会话快照读取.js'
 import { 接项目分组 } from './项目分组.js'
 import { 项目名称HTTP } from './项目名称入口.js'
-import { 平台HTTP, 大师HTTP } from './平台入口.js'
+import { 平台HTTP, 大师HTTP, 外部工具可用 } from './平台入口.js'
+import { DSH对话消息 } from './本机会话来源.js'
 import { 记忆HTTP } from './记忆入口.js'
 import { 读项目名称, 项目显示名 } from './借来的/项目名称.js'
 import { 项目删除中 } from './借来的/项目删除状态.js'
@@ -44,6 +45,7 @@ import { 建项目, 打开文件夹, 空名字, 删除项目 } from './新项目
 import { 准备节点续工, 重启节点, 停下等回条, 拼公共前缀, 节点提示身份, 自动批准, 外部run清单, 听外部run变化, 停外部run, 停项目外部run, 外部在跑 } from './旧功能桩.js'
 import { 数据根, 项目存储, 项目位置们, 项目父目录, 项目路径 as 项目夹, 文字路径 } from './借来的/路径.js'
 import { 用户技能夹 } from '../../host/src/专家.js'
+import { 选单会话模型 } from '../../host/src/模型.js'
 import { 技能根们, 扫技能, 接插件技能, 改开关 } from '../../host/src/技能总表.js'
 import { 设分工接口 } from '../../defaults/src/外部agent/分工MCP.js'
 import { 模板草稿夹, 模板Of, 用模板 as 照模板开 } from '../../host/src/模板.js'
@@ -65,6 +67,7 @@ import { 创建任务廊预览 } from './任务廊预览.js'
 import { 列目录 } from './文件夹.js'
 import { 发送预览文件 } from './预览.js'
 import { createConnectionManager, connectionHandler } from './连接.js'
+import { 接Magpie模型 } from './Magpie模型.js'
 import { 项目操作会话, 检查项目操作 } from './项目操作.js'
 import { 树Of, 是外部类型, 状态表 } from './新名册.js'
 import { 对账回话提醒 } from './回话提醒.js'
@@ -2535,15 +2538,13 @@ export function 读取附件(session, payload) {
  */
 export async function 设会话思考(ctx, sessionId, 思考) {
   const controller = ctx.get('sessionController'), 默认 = ctx.get('agentDefaultModel')?.currentSelection()
-  if (typeof controller?.agents?.selectForNextRequest !== 'function') throw new Error('这个 dsh 没有单条会话的模型选择')
   if (!默认?.provider || !默认?.model) throw new Error('还没有默认模型')
   let 定
   try { 定 = await ctx.get('llm').resolveCallConfig({ provider: 默认.provider, model: 默认.model, reasoningEffort: 思考 }) }
   catch { return null }
-  const found = await controller.resolveAgent(sessionId)
-  if (found.error) throw found.error
   const selection = { provider: 定.provider, model: 定.model, ...(定.reasoningEffort === undefined ? {} : { reasoningEffort: String(定.reasoningEffort) }) }
-  controller.agents.selectForNextRequest(found.agent, selection)
+  const { error } = await 选单会话模型(controller, sessionId, selection)
+  if (error) throw error
   return selection
 }
 
@@ -5109,6 +5110,7 @@ export function apply(ctx, config) {
   // 图纸按项目文件夹盯（11-22）：信息.db 一变就重读树（新名册.js 的 树Of），跟上次推的不一样才推 `blueprint.tree`。
   图纸流 = 创建图纸实时({ send, read: 读项目树 })
   接项目分组(ctx, 项目位置们)
+  ctx.inject(['llm'], 接Magpie模型)
   const connections = createConnectionManager(ctx, { projectRoot: 项目位置们 })
   async function 项目计量Of(sessions, chosen, 根 = null) {
     const providers = (await connections.list()).providers
@@ -5195,6 +5197,7 @@ export function apply(ctx, config) {
   const manageSubagents = 子代理HTTP(json, { 管理端口: () => ctx.get('webServer')?.port, 默认设置: Agent默认设置,
     装: key => 装提供方(ctx.get('pluginManager'), key),
     全局模型Of: (session, root) => 全局模型(ctx, isAbsolute(session) ? null : session, root),
+    认项目,
     项目根Of: async session => { const found = await 项目文件夹(session); if (found.错) throw new Error(found.错); return found.dir },
     保存全局模型: (session, model, root) => 改模型(ctx, session, model, root),
     // 测试结果本机共用，跟画树摘要一样放在账本旁边的 dsh 存储里（`<DSH_HOME>/storages/blueprint_agents/`）。
@@ -5223,9 +5226,28 @@ export function apply(ctx, config) {
   const 说 = (会话, 话) => ctx.get('sessionController').prompt({ requestId: randomUUID(), sessionId: String(会话), mode: 'steer',
     content: [{ type: 'text', text: String(话) }] }, new AbortController().signal)
   // Codex、Claude Code 节点的 MCP 服务（11-26）要找到这里：告诉它 platform 接口开在哪个端口（defaults 外部agent/分工MCP.js）。
-  设分工接口(() => { const 端口 = ctx.get('webServer')?.port; return 端口 ? `http://127.0.0.1:${端口}/studio/api/platform` : '' })
-  const managePlatform = 平台HTTP(json, { projectRootOf: 认项目, onChange: 根 => 图纸流?.update(根), ctx, 外部状态: manageSubagents.外部状态, 会话简况, 说,
+  const 共享能力Of = () => Agent默认设置.readSync().共享能力
+  设分工接口((根, 编号) => {
+    const 端口 = ctx.get('webServer')?.port
+    return 端口 && 外部工具可用(共享能力Of(), 根, 编号) ? `http://127.0.0.1:${端口}/studio/api/platform` : ''
+  })
+  const managePlatform = 平台HTTP(json, { projectRootOf: 认项目, onChange: 根 => 图纸流?.update(根), ctx, 外部状态: manageSubagents.外部状态, 会话简况, 说, 共享能力Of,
     项目根们: async () => (await 项目们()).map(行 => 行.项目),
+    列出DSH: async () => (await listSessions()).filter(行 => 行.origin !== 'subagent').map(行 => {
+      const 库 = 行.项目 && 行.节点 ? 开内核库(行.项目) : null
+      const 节 = 库 ? 内核会话的节点(库, 行.id) : null
+      const 标题 = 会话简况(行.id).标题
+      return { id: 行.id, cwd: 行.cwd || '', at: 行.lastActive || 行.createdAt || 0,
+        title: (typeof 标题 === 'string' ? 标题 : '') || 节?.名字 || 行.项目名称 || '' }
+    }),
+    读取DSH: id => 会话观察(ctx.get('sessionQuery'), id, source => {
+      const 头 = source.header
+      if (头.origin === 'subagent') return null
+      const 消息们 = DSH对话消息(source.events)
+      const 标题 = source.projections?.values?.title
+      return { id, cwd: 头.cwd || '', at: 消息们.at(-1)?.at || 头.createdAt || 0,
+        title: typeof 标题 === 'string' ? 标题 : '', 消息们 }
+    }, { projectionMode: 'all' }),
     // 队员（11-27，内核 队员.js）：卡上的开始、暂停、在它的对话里说话，走 dsh 给子会话的那条路（dsh 自己的界面也是这条：停是 interruptByUser，说话是 prompt，
     // 没载着的 dsh 会在它的树根下面接回来）。照 dsh 原本的规矩，这里不另加规则。
     队员: { dsh: {

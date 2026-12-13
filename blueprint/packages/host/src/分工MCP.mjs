@@ -25,7 +25,8 @@ async function 问(请) {
 
 async function 工具们() {
   let 值 = {}
-  try { 值 = await 问({ 查: `?分工工具=1&项目=${encodeURIComponent(根)}` }) } catch { /* 连不上：几把都只写连不上 */ }
+  try { 值 = await 问({ 查: '?' + new URLSearchParams({ 分工工具: '1', 项目: 根, 编号 }) }) } catch { /* 连不上：几把都只写连不上 */ }
+  if (值.共享 === false) return []
   const 连不上的 = { description: 没连上, inputSchema: { type: 'object', properties: {} } }
   return [
     { name: 'propose_nodes', ...(值.description ? { description: 值.description, inputSchema: 值.inputSchema } : 连不上的) },

@@ -338,7 +338,7 @@
   padding:5px 7px;
   min-height:43px;
 }
-[data-blueprint-soft-workbench] .bpc :is(.bpc-collab-menu,.bpc-command-strip .nmodel>.nmenu,.bpc-running-panel) {
+[data-blueprint-soft-workbench] .bpc :is(.bpc-collab-menu,.bpc-running-panel) {
   border-color:var(--soft-line);
   border-radius:7px;
   box-shadow:var(--soft-shadow-floating);
@@ -389,12 +389,12 @@
   color:var(--soft-ink);
   background:var(--soft-attention);
 }
-[data-blueprint-soft-workbench] .bpc .bpc-stage>.bpc-add {
+[data-blueprint-soft-workbench] .bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add) {
   border-radius:50%;
   border-color:var(--soft-line);
   color:var(--soft-muted);
 }
-[data-blueprint-soft-workbench] .bpc .bpc-stage>.bpc-add:hover {
+[data-blueprint-soft-workbench] .bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add):hover {
   color:var(--soft-ink);
   border-color:var(--skin-control,#bfbfbf);
 }
@@ -452,10 +452,10 @@
   border-color:var(--skin-line);
   box-shadow:0 1px 2px #25252406;
 }
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-command-strip .nmodel .seg.open,.bpc-command-strip .nmenu div.on,.bpc-tools button[aria-pressed=true]) {
+[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-tools button[aria-pressed=true] {
   background:var(--skin-selected);
 }
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-collab-menu,.bpc-command-strip .nmodel>.nmenu,.bpc-running-panel) {
+[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-collab-menu,.bpc-running-panel) {
   background:var(--skin-reading);
   border-color:var(--skin-line);
 }
@@ -470,7 +470,7 @@
 [data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-running-panel {
   color:var(--skin-ink);
 }
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-running-row,.bpc-running-stop,.bpc-vs-card:not(.is-reset),.bpc-stage>.bpc-add) {
+[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-running-row,.bpc-running-stop,.bpc-vs-card:not(.is-reset),.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add) {
   background:var(--skin-surface);
   border-color:var(--skin-line);
 }

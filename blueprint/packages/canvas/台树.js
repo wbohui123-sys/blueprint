@@ -1,3 +1,4 @@
+import { 外部Agent们 } from '../defaults/src/外部agent/目录.js';
 // 图纸（自由蓝图，11-22，设计稿 `草稿/驾驶舱/自由蓝图设计稿-2026-11-22.md` 二到五节）：
 // 一张蓝图就是一张图，节点全部平级，只有"接在谁后面"。最上面一排是各个"第一个节点"（根），并排；每个节点后面接的节点排在它下面一排，
 // 照"序"从左往右。线只表示位置和关系，不表示谁管谁。空图中间一个加号（画布画）；有根以后，根那一排最右边旁边再一个加号，加又一个根。
@@ -8,8 +9,8 @@ export const 柔和台树规格 = { ...台树规格, 列缝: 28, 层距: 64, 根
 export const 工程台树规格 = { ...台树规格, 列缝: 18, 层距: 48, 根缝: 44 };
 
 /** 四种节点类型（后台的键不变）。卡顶写的字（11-23 用户定的叫法）：普通＝agent，外置的照产品名；自定义节点（键是专家）11-30 起写它那一类的名字，`专家: 'expert'` 只在没有名字时兜底。 */
-export const 类型们 = ['普通', '专家', 'codex', 'claude-code'];
-export const 类型字 = { 普通: 'agent', 专家: 'expert', codex: 'Codex', 'claude-code': 'Claude Code' };
+export const 类型们 = ['普通', '专家', ...外部Agent们.map(项 => 项.类型)];
+export const 类型字 = { 普通: 'agent', 专家: 'expert', ...Object.fromEntries(外部Agent们.map(项 => [项.类型, 项.名])) };
 /**
  * 一个节点的叫法，卡顶标签用（和内核 `节点叫法` 同一套）：agent、它那一类的名字（plan、Blender 建模……）、Codex、Claude Code。
  * plan 是系统自带的一张专家卡、叫法特殊；superagent（总管）11-23 晚撤了：用户「第一个节点本身就可以成为 superagent」，收件箱归最上面一排第一个节点（后台 `树.总管`）。
@@ -90,7 +91,10 @@ export function 台树(tree) {
     });
   }
   // 上一层不在图上（后台给错、删到一半）的当根画，不丢。
-  for (const n of nodes) if (n.上一层 && !在.has(n.上一层)) n.上一层 = null;
+  for (const n of nodes) {
+    if (n.上一层 && !在.has(n.上一层)) n.上一层 = null;
+    n.类型显示 = Object.hasOwn(类型字, n.类型) ? 类型字[n.类型] : '';
+  }
   // 渲染器只顺着 roots 走、不按上下级画线（线由 排台树 给）：每张卡都当它的根，照树的先后（先根，再一层层往下）。
   const 序们 = 层次(nodes), 全 = [];
   const 走 = n => { 全.push(n.node_id); for (const k of 序们.下.get(n.node_id)) 走(k); };

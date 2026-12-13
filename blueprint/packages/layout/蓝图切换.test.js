@@ -30,6 +30,15 @@ function ui({ current = 塔防, shown = true, status = new Map() } = {}) {
     return { calls, slots, render, find, all, text, open: () => { render(); slots[0] = true; return render(); } };
 }
 
+test('项目列表与项目更多操作菜单都没有导入入口', () => {
+    const f = ui();
+    const panel = f.open();
+    assert.doesNotMatch(f.text(panel), /导入会话/);
+    f.find(panel, item => item.props?.className === 'bp-switcher-more').props.onClick();
+    const menu = f.find(f.render(), item => item.props?.role === 'menu');
+    assert.deepEqual(f.all(menu, item => item.props?.role === 'menuitem').map(f.text), ['存成模板…', '重命名', '删除']);
+});
+
 test('收着时顶栏这枚钮叫「项目列表」（11-23）；当前蓝图的名字和路径在 title 里', () => {
     const f = ui();
     const closed = f.render();

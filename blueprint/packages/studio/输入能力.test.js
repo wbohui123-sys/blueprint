@@ -212,4 +212,7 @@ test('帮助那条会话的思考档：沿用默认模型、只换档位，只�
   assert.equal(picked.length, 1)
   await assert.rejects(设会话思考(ok, 'missing', 'low'), /no session/)
   await assert.rejects(设会话思考(ctxOf(async request => request, null), 's', 'low'), /还没有默认模型/)
+  const 新版 = { agents: { resolveAgent: async () => ({ agent: { model: { select: 选 => picked.push(选) } } }) } }
+  await 设会话思考({ get: key => key === 'sessionController' ? 新版 : ok.get(key) }, 's', 'low')
+  assert.deepEqual(picked.at(-1), { provider: 'deepseek', model: 'flash', reasoningEffort: 'low' })
 })

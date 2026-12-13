@@ -4,9 +4,13 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, mkdirSync, realpathSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { 开信息库, 关信息库, 节点Of, 开节点, 待你的, 改外部 } from './src/index.js'
 import { 程序覆盖 } from './src/外部agent/程序.js'
-import { Claude说, Claude停, Claude在跑, 读Claude对话, 关项目Claude, Claude清单 } from './src/外部agent/Claude会话.js'
+import { 写子代理设置 } from './src/外部agent/开关.js'
+import { 查Magpie } from './src/外部agent/Magpie.js'
+import { Claude说, Claude停, Claude在跑, 查Claude模型, 读Claude对话, 关项目Claude, Claude清单 } from './src/外部agent/Claude会话.js'
 
 const 在mac = process.platform === 'darwin'
 const 歇 = ms => new Promise(好 => setTimeout(好, ms))
@@ -42,8 +46,9 @@ function 做(m) {
   }, 30)
 }
 process.stdin.on('data', d => { 缓 += d; let i; while ((i = 缓.indexOf('\\n')) >= 0) { const l = 缓.slice(0, i); 缓 = 缓.slice(i + 1); if (!l.trim()) continue
-  const m = JSON.parse(l); appendFileSync(记, JSON.stringify({ ...m, argv }) + '\\n')
-  if (m.type === 'control_request' && m.request.subtype === 'initialize') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } })
+  const m = JSON.parse(l); appendFileSync(记, JSON.stringify({ ...m, argv, 网关: process.env.ANTHROPIC_BASE_URL }) + '\\n')
+  if (m.type === 'control_request' && m.request.subtype === 'initialize') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { models: [{ value: 'opus', resolvedModel: 'claude-opus-test[1m]', displayName: 'Opus', supportedEffortLevels: ['low', 'high'] }] } } })
+  else if (m.type === 'control_request' && m.request.subtype === 'get_settings') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { applied: { model: 'claude-opus-test[1m]', effort: 'high' } } } })
   else if (m.type === 'control_request' && m.request.subtype === 'interrupt') { out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } }); 排 = []; if (挂着) { 挂着 = null; out({ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: 会话 }); 忙 = false; 下一个() } }
   else if (m.type === 'user') {
     if (挂着) { 挂着 = null; out({ type: 'assistant', message: { content: [{ type: 'text', text: '收到插话，做好了。' }] } }); 完() }
@@ -61,6 +66,58 @@ process.stdin.on('end', () => { 关了 = true; if (!忙 && !排.length) process.
   const 调用们 = () => readFileSync(记, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
   return { 根, 库, 号, 调用们, 话们: () => 调用们().filter(c => c.type === 'user') }
 }
+
+test('Magpie 网关在同一端口重启后恢复目录，Claude 节点可接回原生会话',
+  { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
+    const { 根, 库, 号, 话们 } = 搭(t, [{ say: '做完了。' }])
+    const 原生网关 = process.env.ANTHROPIC_BASE_URL
+    const 原配置 = process.env.XDG_CONFIG_HOME
+    const 配置 = join(根, '本机网关配置')
+    mkdirSync(join(配置, 'magpie'), { recursive: true })
+    process.env.XDG_CONFIG_HOME = 配置
+    let 名 = 'Design'
+    const 网关 = createServer((req, res) => {
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify(req.url === '/api/hello' ? { name: 'magpie' } : { data: [{ id: 'group/design', display_name: 名 }] }))
+    })
+    const 启动 = async port => { 网关.listen(port, '127.0.0.1'); await once(网关, 'listening') }
+    const 停止 = () => new Promise((resolve, reject) => 网关.close(error => error ? reject(error) : resolve()))
+    t.after(async () => {
+      if (原配置 === undefined) delete process.env.XDG_CONFIG_HOME
+      else process.env.XDG_CONFIG_HOME = 原配置
+      if (网关.listening) await 停止()
+    })
+    await 启动(0)
+    const port = 网关.address().port
+    writeFileSync(join(配置, 'magpie', 'settings.json'), JSON.stringify({ port }))
+    t.mock.method(globalThis, 'fetch', async () => { throw new Error('模拟 DSH 的全局网络通道失效') })
+    const 模型 = 'magpie:group/design'
+    assert.equal((await 查Magpie()).模型们[0]?.名字, 'Design')
+    await 写子代理设置(根, { 模型: { claudeCode: { model: 模型 } } })
+    assert.equal(await Claude说(根, 号, '走 Magpie'), 'start')
+    await 等到(() => 节点Of(库, 号).外部?.state === 'done', '通过 Magpie 做完')
+    const [首轮] = 话们()
+    assert.equal(首轮.argv[首轮.argv.indexOf('--model') + 1], 'group/design')
+    assert.equal(new URL(首轮.网关).hostname, '127.0.0.1')
+    assert.equal(节点Of(库, 号).外部.model, 模型)
+    await 停止()
+    assert.equal((await 查Magpie()).已连接, false)
+    await assert.rejects(Claude说(根, 号, '再试一轮'), /Magpie 未连接/)
+    assert.equal(话们().length, 1)
+    名 = 'Design after restart'
+    await 启动(port)
+    assert.equal((await 查Magpie()).模型们[0]?.名字, 名)
+    await Claude说(根, 号, '重开 Magpie 后接着做')
+    await 等到(() => 节点Of(库, 号).外部?.state === 'done', '网关重开后做完')
+    assert.equal(话们()[1].argv[话们()[1].argv.indexOf('--resume') + 1], 'S1')
+    await 写子代理设置(根, { 模型: { claudeCode: { model: 'sonnet' } } })
+    await Claude说(根, 号, '用原生模型接着做')
+    await 等到(() => 节点Of(库, 号).外部?.state === 'done', '通过原生模型做完')
+    const 原生 = 话们()[2]
+    assert.equal(原生.网关, 原生网关)
+    assert.equal(原生.argv[原生.argv.indexOf('--model') + 1], 'sonnet')
+    assert.equal(原生.argv[原生.argv.indexOf('--resume') + 1], 'S1')
+  })
 
 test('Claude Code 会话：第一次带开场、之后 --resume 只送用户的话；做完程序就退；挂收件（有问号待回答、没有待确认）；对话记录', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
   const { 根, 库, 号, 调用们, 话们 } = 搭(t, [{ say: '模块拆好了。' }, { say: '要不要把接口也改了？' }])
@@ -83,6 +140,12 @@ test('Claude Code 会话：第一次带开场、之后 --resume 只送用户的�
     ['你', '话'], ['claude', '改文件'], ['claude', '命令'], ['claude', '话'], ['系统', '结束']])
   assert.equal(条们[1].文件们[0].路径, 'a.txt', '路径记成项目里的相对路径')
   assert.equal(条们[0].文, '先拆模块', '记录里只有用户的话，不带开场')
+  assert.deepEqual([条们[4].model, 条们[4].effort], ['claude-opus-test[1m]', 'high'])
+  assert.deepEqual(await 查Claude模型({ 根 }), {
+    模型们: [{ id: 'claude-opus-test[1m]', 名字: 'Opus', 档们: ['low', 'high'], 默认档: 'high' }],
+    当前: { model: 'claude-opus-test[1m]', effort: 'high' },
+  })
+  assert.equal(话们().length, 2)
 })
 
 test('Claude Code 会话：在做的时候说话送进这一轮；暂停打断，状态成停了；再说话接着原来的会话', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {

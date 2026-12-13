@@ -154,7 +154,10 @@ export function createConnectionManager(ctx, { projectRoot, fetch: fetcher = glo
     const descriptors = service(ctx, 'settings').describe()
     const removed = new Set(directory().filter(item => ['llm-deepseek', NS].includes(item.settingsNs)
       && isDeleted(at(descriptors.find(d => d.ns === item.settingsNs)?.value, item.settingsPath))).map(item => item.provider))
-    const cat = await service(ctx, 'sessionController').modelCatalog()
+    const modelController = ctx.get('modelController')
+    const cat = await (typeof modelController?.catalog === 'function'
+      ? modelController.catalog()
+      : service(ctx, 'sessionController').modelCatalog())
     return {
       ...cat,
       default: cat.default && (cat.routableProviders || []).includes(cat.default.provider) && !removed.has(cat.default.provider) ? cat.default : null,

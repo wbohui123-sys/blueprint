@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
-const 点外部 = source.slice(source.indexOf('              current.外部选中 = { id,'), source.indexOf('              current.onSelectNode(节点文档(node));\n              return;'));
+const 点外部 = source.split('\n').find(line => line.includes('current.外部选中 = 外部 ?'));
+assert.ok(点外部);
 const 起 = source.indexOf('      React.useLayoutEffect(() => {\n        const 外 = latest.current.外部选中;');
 const 跟选中 = source.slice(起, source.indexOf('/* 每次渲染器画完', 起));
 
@@ -13,7 +14,7 @@ function 画布() {
   const latest = { current: { 外部选中: null, tree: null, sessionId: null } };
   const 框住 = [];
   const mirrorRef = { current: { select: id => 框住.push(id ?? null) } };
-  const 记 = new Function('current', 'id', 点外部);
+  const 记 = new Function('current', 'id', 'doc', '外部', 点外部);
   const 跟 = new Function('React', 'latest', 'mirrorRef', 'sessionId', 'data', 'view', 跟选中);
   const 看 = (项目, sessionId) => {
     latest.current.tree = { project: 项目 };
@@ -21,7 +22,7 @@ function 画布() {
     跟({ useLayoutEffect: 做 => 做() }, latest, mirrorRef, sessionId, { tree: 项目 ? { project: 项目 } : null }, 'canvas');
     return 框住.at(-1);
   };
-  return { 看, 点: id => 记(latest.current, id) };
+  return { 看, 点: id => 记(latest.current, id, { root: latest.current.tree?.project }, true) };
 }
 
 test('点过的外部卡在本项目里一直框着（树刷新也一样）', () => {

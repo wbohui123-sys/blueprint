@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require("react");
     const 传送门 = (() => { try { return require("react-dom")?.createPortal || null; } catch { return null; } })();
     const h = React.createElement;
-    // 模型先用 flex 缩到可读的最小宽度，实际仍放不下时才逐项隐藏。
+    // 按工具栏可用宽度收紧控件。
     function 适配项目工具栏(chrome) {
       const strip = chrome.querySelector('.bpc-command-strip');
       if (!strip) return;
@@ -12,17 +12,15 @@ window.__ModuleLoader__.load({
       const 停 = strip.querySelector('.nkill')?.closest('.nkz'), 启 = strip.querySelector('.nstart')?.closest('.nkz');
       if (停 && 启 && 停.parentNode === 启.parentNode && 停.compareDocumentPosition(启) & Node.DOCUMENT_POSITION_FOLLOWING) 停.before(启);
       if (!chrome.clientWidth) return;
-      for (let level = 0; level <= 4; level++) {
-        strip.dataset.fit = String(level);
-        const style = getComputedStyle(strip);
-        const controls = [...strip.querySelectorAll('.nkz,.nmodel,.bpc-command-tail')]
-          .filter(control => control.getClientRects().length);
-        const width = controls.reduce((sum, control) => {
-          const css = getComputedStyle(control);
-          return sum + control.getBoundingClientRect().width + parseFloat(css.marginLeft) + parseFloat(css.marginRight);
-        }, 0) + Math.max(0, controls.length - 1) * parseFloat(style.columnGap);
-        if (width <= strip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + .5) break;
-      }
+      strip.dataset.fit = '0';
+      const style = getComputedStyle(strip);
+      const controls = [...strip.querySelectorAll('.nkz,.bpc-command-tail')]
+        .filter(control => control.getClientRects().length);
+      const width = controls.reduce((sum, control) => {
+        const css = getComputedStyle(control);
+        return sum + control.getBoundingClientRect().width + parseFloat(css.marginLeft) + parseFloat(css.marginRight);
+      }, 0) + Math.max(0, controls.length - 1) * parseFloat(style.columnGap);
+      if (width > strip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + .5) strip.dataset.fit = '1';
     }
     async function rpc(method, payload, signal) {
       const response = await fetch('/studio/api/rpc', { method: 'POST', credentials: 'same-origin', signal,
@@ -178,6 +176,7 @@ window.__ModuleLoader__.load({
       const pendingOperations = React.useRef(new Set());
       // 加节点面板（右边）：{ 上一层, 名字, 次 }；null＝关着。
       const [加在, set加在] = React.useState(null);
+      const [新节点待开, set新节点待开] = React.useState(null);
       // 版本叠（段三 2.4，11-24 样稿乙）：开着的那一摞 { id, 号, 名字, 描述, 卡: { x, y, w, h } }。
       const [版本开, set版本开] = React.useState(null);
       const 版本收起Ref = React.useRef(null);
@@ -188,7 +187,7 @@ window.__ModuleLoader__.load({
       const sceneRef = React.useRef(null), panRef = React.useRef(null);
       const zoomRef = React.useRef(null);
       const stageRef = React.useRef(null);
-      const chromeRef = React.useRef(null), projectToolbarRef = React.useRef(null), projectModelRef = React.useRef(null);
+      const chromeRef = React.useRef(null), projectToolbarRef = React.useRef(null);
       const wiresRef = React.useRef(null);
       const motionRef = React.useRef(null), ghostRef = React.useRef(null);
       const 镜动 = React.useRef(0), 线动 = React.useRef(0);
@@ -196,7 +195,7 @@ window.__ModuleLoader__.load({
       const 自动取景Ref = React.useRef(null);
       // 横排还是竖排（用户 11-22 晚：「增加一个排列顺序的按钮，可以切换横向排列还是纵向排列」）：工具条上一个钮切，记在这台电脑上。
       const [方向, set方向] = React.useState(读图纸方向);
-      // 项目的模型（用户 11-22 晚要加回来）：模型清单照旧读 RPC llm.models；项目现在用哪个是树上的 `模型`，改走 platform 的 设模型。
+      // 模型清单供首页输入框和加节点面板读取默认模型。
       const [modelCatalog, setModelCatalog] = React.useState(null);
       const 生长动效 = () => 入场动效.current ||= 创建图纸入场动效({ enabled: 能动 });
       React.useEffect(() => () => {
@@ -277,6 +276,7 @@ window.__ModuleLoader__.load({
       };
       // 主页（11-23）：左边的模板卡要模板们（和加节点要的同一个接口）；空白蓝图露出来的时候读一次。
       const [首页模板们, set首页模板们] = React.useState([]), [模板们版, set模板们版] = React.useState(0);
+      const [首页外部模型, set首页外部模型] = React.useState(null);
       /** 主页模板卡上的删除（11-24）：模板所有项目共用，不带项目发；删完重读一次模板们。 */
       latest.current.首页删模板 ||= async 名 => {
         const response = await fetch("/studio/api/platform", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ 动作: '删模板', 名 }) });
@@ -292,6 +292,28 @@ window.__ModuleLoader__.load({
         latest.current.加节点选项().then(值 => { if (活) set首页模板们(值?.模板们 || []); }).catch(() => {});
         return () => { 活 = false; };
       }, [是空图, projectPath, 模板们版]);
+      React.useEffect(() => {
+        if (!是空图 || templateDraft || blankPage) return;
+        let 控制;
+        const 刷新 = async () => {
+          控制?.abort();
+          const 本次 = 控制 = new AbortController();
+          try {
+            const 目录 = await 读首页外部模型目录(本次.signal, fetch, projectPath);
+            if (!本次.signal.aborted) set首页外部模型(目录);
+          } catch {
+            if (!本次.signal.aborted) set首页外部模型(当前 => 当前 || []);
+          }
+        };
+        void 刷新();
+        window.addEventListener('blueprint-agents-changed', 刷新);
+        window.addEventListener('blueprint-agents-readiness-changed', 刷新);
+        return () => {
+          控制?.abort();
+          window.removeEventListener('blueprint-agents-changed', 刷新);
+          window.removeEventListener('blueprint-agents-readiness-changed', 刷新);
+        };
+      }, [是空图, templateDraft, blankPage, projectPath]);
       /** 主页输入框（11-23，样子照旧版、提交走新流程）：建项目、设成选的模型，开第一个节点（通用节点，名字取话的第一行），
           把话（和附件，存进 素材/Brief/）当用户的第一句送进它的会话，打开它的对话。 */
       // `刚建`：主页上一口气要连发两下（建节点、送话）时，第一下建出来的项目文件夹；props 还没跟上之前第二下照它发。换项目就清掉。
@@ -306,12 +328,16 @@ window.__ModuleLoader__.load({
           if (!根) 根 = latest.current.刚建 = await latest.current.要项目?.();
           if (!根) throw new Error(译('还没有项目'));
           // 11-24 用户：「第一句话开通用节点」（11-23 那版开的是 plan）；同天又加了模式：标准开通用节点，plan、spark 开那张自带的专家卡。
-          const 建 = await latest.current.平台({ 项目: 根, 动作: '加节点', 上一层: null, ...模式的节点(模式), 名字: 名 || 'agent' });
+          const 首节点 = 首页首节点(模式, 模型);
+          const 外部 = Object.hasOwn(Agent按类型, 首节点.类型);
+          const 建 = await latest.current.平台({ 项目: 根, 动作: '加节点', 上一层: null, ...首节点, 名字: 名 || 'agent' });
           const 编号 = String(建?.编号 ?? 建 ?? '');
-          if (模型?.provider && 模型?.model) await latest.current.平台({ 项目: 根, 动作: '设模型', ...模型 }).catch(() => {});
+          if (!外部 && 模型?.provider && 模型?.model) await latest.current.平台({ 项目: 根, 动作: '设模型', ...模型 }).catch(() => {});
           const 送 = await latest.current.平台({ 项目: 根, 动作: '对节点说', 编号, 话, ...(附件们.length ? { 附件们 } : {}) });
           const current = latest.current, root = 根;
-          if (送?.会话 && current.onOpenNodeTab) {
+          if (外部) {
+            current.onOpenNodeTab?.(节点文档({ 号: 编号, 名字: 名, 类型: 首节点.类型 }, root), "chat");
+          } else if (送?.会话 && current.onOpenNodeTab) {
             current.onOpenNodeTab({ root, path: null, title: `${编号} ${名}`.trim(), id: 编号, session: 送.会话, nodeSession: 送.会话 }, "chat");
             current.navigate?.(送.会话);
           }
@@ -368,20 +394,42 @@ window.__ModuleLoader__.load({
           (!query || [node.号, node.名字].some(value => String(value ?? '').toLocaleLowerCase().includes(query))));
       }, [工程索引开, 工程搜索, 工程项, 工程焦态]);
       latest.current.图纸规格 = { ...(工程皮肤 ? 工程台树规格 : 柔和皮肤 ? 柔和台树规格 : 台树规格), 方向 };
-      latest.current.modelCatalog = modelCatalog;
       latest.current.折线圆角 = 柔和皮肤 ? 7 : 0;
       /** 一个节点在左窗里是哪一份：编号、名字、它的会话（还没开始过的没有会话）。 */
       // 队员（11-27，节点自己开的子 agent）带上 `队员`：左窗认它（节点信息照图上的拼、对话最前面不放信息卡）。
       // Codex、Claude Code（节点和它们自己开的队员，11-27）没有 dsh 会话：带上 `外部`，左窗换成它的对话页；队员的「会话」是 Codex 的 thread／Claude 的 task，不是 dsh 的。
-      const 节点文档 = node => { const 名 = 外部名Of(node);
-        return { root: latest.current.tree?.project, path: null, title: `${node.号} ${node.名字 || ''}`.trim(), id: node.号,
+      const 节点文档 = (node, root = latest.current.tree?.project) => { const 名 = 外部名Of(node), Agent = Agent按类型[node.类型];
+        return { root, path: null, title: `${node.号} ${node.名字 || ''}`.trim(), id: node.号,
           session: 名 ? null : node.会话 || null, nodeSession: 名 ? null : node.会话 || null, ...(node.队员 ? { 队员: true } : {}),
-          ...(名 ? { 外部: { 执行者: 名, 短名: 名, model: '', effort: '' } } : {}) }; };
-      const 外部名Of = node => node.类型 === 'codex' ? 'Codex' : node.类型 === 'claude-code' ? 'Claude Code' : '';
+          ...(名 ? { 类型: node.类型, 外部: { 执行者: 名, 短名: Agent.短名, model: node.外部当前模型?.model || '',
+            effort: node.外部当前模型?.effort || '', ...(Agent.驱动 === 'ACP' ? { ACP: Agent.key } : {}) } } : {}) }; };
+      const 外部名Of = node => Agent按类型[node.类型]?.名 || '';
+      /** 点卡和建好后打开走同一条路：需要时只开会话，等用户开口或点开始。 */
+      const 打开节点 = async (node, { id, root, tab, 仍想打开 = () => true }) => {
+        if (!仍想打开()) return false;
+        const 外部 = 外部名Of(node);
+        let 会话 = node.会话 || null;
+        if (!外部 && !会话) {
+          try {
+            const 值 = await latest.current.平台({ 动作: '开对话', 编号: node.号, ...(root ? { 项目: root } : {}) });
+            会话 = 值?.会话 || 值?.结果?.会话 || null;
+          } catch { /* 会话暂时打不开时，仍可选中节点。 */ }
+        }
+        if (!仍想打开()) return false;
+        const current = latest.current, doc = 节点文档({ ...node, 会话 }, root || undefined);
+        // 外部节点没有 dsh 会话，选中框需要记住本项目的卡片。
+        current.外部选中 = 外部 ? { id, 项目: doc.root || '', 会话时: current.sessionId ?? null } : null;
+        mirrorRef.current?.select(doc.session || id);
+        if (tab) current.onOpenNodeTab(doc, tab);
+        else current.onSelectNode(doc);
+        if (doc.session) current.navigate(doc.session);
+        return true;
+      };
       /** 打开某一块的某个左窗页签（插槽、对话）。 */
       latest.current.openNodeTab = (id, tab) => {
         const current = latest.current, node = current.tree?.nodes.find(node => node.node_id === id || node.号 === id);
         if (!node || !current.onOpenNodeTab) return;
+        current.打开节点请求 = Symbol();
         current.onOpenNodeTab(节点文档(node), tab);
         if (tab === "chat" && node.会话 && !外部名Of(node)) current.navigate(node.会话);
       };
@@ -403,7 +451,7 @@ window.__ModuleLoader__.load({
         const data = await response.json().catch(() => null);
         if (!data?.ok) throw new Error(data?.message || 译("没办成"));
         // 改了结构：马上重读一次图，不等后台那一路推送（11-21 用户：「我希望点击确定的那一刻……就已经在画布上」）。
-        if (root && ["加节点", "用模板", "对节点说", "改节点", "挪节点", "删节点", "开始", "暂停", "标记", "改方案", "确认方案", "撤方案", "回收件", "设模型"].includes(要.动作)) await loadProject(root, true).catch(() => {});
+        if (root && ["加节点", "导入外部会话", "外部对话分支", "新建对话分支", "用模板", "对节点说", "改节点", "挪节点", "删节点", "开始", "暂停", "标记", "改方案", "确认方案", "撤方案", "回收件", "设模型"].includes(要.动作)) await loadProject(root, true).catch(() => {});
         return data.value;
       };
       /** 卡上的开始／暂停（一个钮）：节点没开过会话也能开始，宿主会开一个干净的会话。 */
@@ -506,7 +554,8 @@ window.__ModuleLoader__.load({
         let 关键信息 = '';
         try { 关键信息 = String((await 平台读({ 节点文件: node.号 }))?.文字 || ''); } catch (error) { setNotice(error?.message || String(error)); }
         set加在(previous => ({ 上一层: node.上一层, 名字: node.名字, 次: (previous?.次 || 0) + 1, 锚: `.nbrick[data-brick="${CSS.escape(String(node.node_id))}"]`,
-          换类型: { 编号: node.号, 初: { 类型: node.类型 || '普通', 大师: node.大师 || null, 名字: node.名字, 关键信息, 模型: node.模型 || null } } }));
+          换类型: { 编号: node.号, 初: { 类型: node.类型 || '普通', 大师: node.大师 || null, 名字: node.名字, 关键信息,
+            模型: node.模型 || null, 外部模型: node.外部模型 || null, 外部当前模型: node.外部当前模型, 会话: node.会话 } } }));
       };
       /** 往方案里加一个：接在方案里那一项（键）后面，不给就接在提方案的那个节点后面。 */
       latest.current.开方案加 = (号, 接在 = null, 名字 = '') => {
@@ -554,14 +603,16 @@ window.__ModuleLoader__.load({
       };
       /** 面板交上来：方案里的就改方案，不然就加节点。 */
       latest.current.交面板 = async (要, 目标) => {
-        // 换类型（11-26）：先改类型；换成 Codex、Claude Code 时面板里选了模型的，接着存成它的模型。
-        if (目标?.换类型) {
-          const { 外部模型, ...改 } = 要;
-          const 果 = await latest.current.平台(改);
-          if (外部模型) await latest.current.平台({ 动作: '设外部模型', 编号: 改.编号, 外部模型 });
-          return 果;
+        if (!目标?.方案) {
+          // 模板预览只是改草稿，仍然只定位卡片。
+          if (目标?.模板预览 || 要.动作 === '改节点') return latest.current.平台(要);
+          const 请求 = latest.current.打开节点请求 = Symbol(), 原会话 = latest.current.sessionId;
+          let 项目 = latest.current.projectPath;
+          if (!项目 && 要.动作 === '加节点') 项目 = latest.current.刚建 = await latest.current.要项目?.();
+          if (!项目) throw new Error(译('还没有项目'));
+          const 果 = await latest.current.平台({ ...要, 项目 });
+          return { ...果, 项目, 请求, 原会话 };
         }
-        if (!目标?.方案) return latest.current.平台(要);
         const 案 = 方案Of(目标.方案.号);
         if (!案) throw new Error(译('这份方案已经没有了'));
         const 值 = { 类型: 要.类型, 大师: 要.大师, 名字: 要.名字, 描述: 要.描述 };
@@ -583,18 +634,16 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         // 主页那张空白蓝图（还没项目）也要：输入框里选模型（11-23）。
         if (!project && !是空图) return;
-        let active = true;
-        rpc('llm.models', {}).then(value => { if (active) setModelCatalog(value); })
-          .catch(error => { if (active) setNotice(译('模型目录读取失败：{error}', { error: error.message })); });
-        return () => { active = false; };
+        let active = true, 次 = 0;
+        const 刷新 = () => {
+          const 本次 = ++次;
+          rpc('llm.models', {}).then(value => { if (active && 本次 === 次) setModelCatalog(value); })
+            .catch(error => { if (active && 本次 === 次) setNotice(译('模型目录读取失败：{error}', { error: error.message })); });
+        };
+        刷新();
+        window.addEventListener('blueprint-models-changed', 刷新);
+        return () => { active = false; window.removeEventListener('blueprint-models-changed', 刷新); };
       }, [project, 是空图]);
-      /** 工具条上换模型：这个项目的默认模型，已经开着会话的节点下一轮也换成它（后台 设模型）。 */
-      latest.current.设模型 = async choice => {
-        try {
-          await latest.current.平台({ 动作: '设模型', provider: choice.provider, model: choice.model, ...(choice.reasoningEffort ? { reasoningEffort: choice.reasoningEffort } : {}) });
-          setNotice(译('项目的模型换好了，下一轮起生效'));
-        } catch (error) { setNotice(error?.message || String(error)); }
-      };
       const 切方向 = () => { const 新 = 方向 === '横' ? '竖' : '横'; 记图纸方向(新); set方向(新); 自动取景Ref.current?.manual(); requestAnimationFrame(() => 看全(latest.current.图纸范围)); };
       const nodes = data.tree?.nodes || [];
       const 工具栏 = !hideWorkbenchToolbar && nodes.length > 0;
@@ -683,7 +732,7 @@ window.__ModuleLoader__.load({
         const 板 = 加面板Ref.current, 底 = viewportRef.current?.closest('.bpc'), 加在 = latest.current.加在, 锚 = 加在?.锚;
         if (!板 || !底) return;
         const 钉 = 锚 && 底.querySelector(锚);
-        const 框 = 底.getBoundingClientRect(), w = 板.offsetWidth, hh = 板.offsetHeight;
+        const 框 = 底.getBoundingClientRect();
         const 起 = 起始卡(底, 加在, 钉);
         // 有虚线卡：面板挂在虚线卡旁边。
         const 虚 = 用虚卡 && 加在 && !加在.方案 ? 底.querySelector(`.bpc-stage > .nbrick[data-brick="${CSS.escape(虚卡号)}"]`) : null;
@@ -692,24 +741,38 @@ window.__ModuleLoader__.load({
         const 放下面 = (latest.current.方向 || '竖') === '竖' && 加在?.上一层 == null;
         const 法 = 虚 ? (放下面 ? '虚下' : '虚右') : 牵法(钉, 加在);
         const 相对 = el => { const c = el?.getBoundingClientRect(); return c?.width ? { l: c.left - 框.left, t: c.top - 框.top, r: c.right - 框.left, b: c.bottom - 框.top, w: c.width, h: c.height } : null; };
-        let 左, 上, q = null;
+        const c = 相对(起), q = 相对(虚 || 钉);
+        const 导入卡 = 板.querySelector('[data-import-card]');
+        const 选项左 = q ? 面板位(q, 法, c, 0).左 : Infinity;
+        const 导入位 = 导入卡位置(c, 导入卡?.offsetWidth, 导入卡?.offsetHeight, 选项左 - 分距 - 12);
+        导入卡?.toggleAttribute('data-near-origin', !!导入位);
+        const 表单 = 板.querySelector('.bpc-add-panel');
+        const 区 = 可用(latest.current.按收左算 ? 视图留白({ leftOpen: false, leftWidth, leftSide }) : 留白);
+        if (导入位 && q && 表单) {
+          const 表单宽 = Math.floor(区.W - (选项左 + 表单.offsetLeft - Math.min(导入位.左, q.l)));
+          板.style.setProperty('--bpc-add-panel-width', Math.min(440, Math.max(320, 表单宽)) + 'px');
+        } else 板.style.removeProperty('--bpc-add-panel-width');
+        const w = 板.offsetWidth, hh = 板.offsetHeight;
+        let 左, 上;
         if (钉 || 虚) {
-          q = 相对(虚 || 钉);
-          if (q && !加在.居中过) {
+          if (q && !加在.居中过 && 板.hasAttribute('data-options-ready')) {
             加在.居中过 = true;
             // 11-23 用户：「母节点和在蓝图上的位置是雷打不变的，用户应该感觉是视角移开到来母节点右方的空位，然后这里展开了一个新建节点界面」，
             // 又说「移动与展开是同时的，不是到位了再展开」——视角一边挪，连线一边从加号长出来、面板一边往右展开；面板钉在加号旁边、跟着图纸一起走（不贴屏幕边）。
             delete 板.dataset.ready; if (线Ref.current) delete 线Ref.current.dataset.ready;
             void 板.offsetWidth;
-            板.dataset.ready = ''; if (线Ref.current) 线Ref.current.dataset.ready = '';
+            板.dataset.ready = '';
             const 次 = 加在;
             setTimeout(() => { if (latest.current.加在 === 次) 板.querySelector('.bpc-add-side input, .bpc-add-side textarea')?.focus({ preventScroll: true }); }, 700);
-            // 一整块：起始节点、加号、面板（照上面的位置）；在空着的那片（左窗、右边面板、顶上工具条让出来）里横竖都居中，放不下就只管加号＋面板、再放不下靠左上。
-            const 区 = 可用(latest.current.按收左算 ? 视图留白({ leftOpen: false, leftWidth, leftSide }) : 留白), 视 = viewportRef.current.getBoundingClientRect(), 偏x = 视.left - 框.left, 偏y = 视.top - 框.top;
-            const c = 相对(起), p = 面板位(q, 法, c, hh);
+            // 先量齐导入卡、起始节点和新建面板，再一起取景。
+            const 偏x = 区.r.left - 框.left, 偏y = 区.r.top - 框.top;
+            const p = 面板位(q, 法, c, hh);
             const 合 = 们 => ({ l: Math.min(...们.map(x => x.l)), t: Math.min(...们.map(x => x.t)), r: Math.max(...们.map(x => x.r)), b: Math.max(...们.map(x => x.b)) });
-            const 小 = 合([q, { l: p.左, t: p.上, r: p.左 + w, b: p.上 + hh }]), 大 = c ? 合([小, c]) : 小;
-            const 用 = 大.r - 大.l <= 区.W && 大.b - 大.t <= 区.H ? 大 : 小;
+            const 小 = 合([q, { l: p.左, t: p.上, r: p.左 + w, b: p.上 + hh }]);
+            const 大 = c ? 合([小, c]) : 小;
+            const 用 = 导入位
+              ? 合([大, { l: 导入位.左, t: 导入位.上, r: 导入位.左 + 导入卡.offsetWidth, b: c.t }])
+              : 大.r - 大.l <= 区.W && 大.b - 大.t <= 区.H ? 大 : 小;
             const dx = 偏x + 区.L + Math.max(0, (区.W - (用.r - 用.l)) / 2) - 用.l, dy = 偏y + 区.T + Math.max(0, (区.H - (用.b - 用.t)) / 2) - 用.t;
             if (钉.closest('.bpc-home') && !latest.current.首页基) latest.current.首页基 = { ...cam.current };
             latest.current.按收左算 = false;
@@ -719,13 +782,21 @@ window.__ModuleLoader__.load({
               移镜({ ...cam.current, x: cam.current.x + dx, y: cam.current.y + dy }, true, false, true);
             }
           }
-          if (q) { const p = 面板位(q, 法, 相对(起), hh); 左 = p.左; 上 = p.上; }
+          if (q) { const p = 面板位(q, 法, c, hh); 左 = p.左; 上 = p.上; }
         }
         if (左 == null) { 左 = 框.width - w - 16; 上 = 16; 板.dataset.ready = ''; }
         const 线层 = 线Ref.current;
+        if (线层) {
+          线层.toggleAttribute('data-ready', 板.hasAttribute('data-ready'));
+          线层.toggleAttribute('data-options-ready', 板.hasAttribute('data-options-ready'));
+        }
         // 有加号的：面板钉在加号旁边、跟着图纸走，不夹在屏幕里（夹住了看起来就是面板不动、母节点飞过去）；没有加号的才靠右上角放。
         if (!q) { 左 = Math.max(8, Math.min(左, 框.width - w - 8)); 上 = Math.max(8, Math.min(上, 框.height - hh - 8)); }
         板.style.left = Math.round(左) + 'px'; 板.style.top = Math.round(上) + 'px';
+        if (导入位) {
+          导入卡.style.setProperty('--bpc-import-x', (Math.round(导入位.左) - Math.round(左)) + 'px');
+          导入卡.style.setProperty('--bpc-import-y', (Math.round(导入位.上) - Math.round(上)) + 'px');
+        }
         // 连线，全是直角（11-23 磁块样稿甲）：从新节点（没有虚线卡时是加号）出来先到主干，主干竖着走过卡那一列，再横着分进每一张卡；
         // 选中那张走实线，别的是虚线；选中那张右边再横着一条进面板。
         const 线 = 线层 && {
@@ -733,9 +804,11 @@ window.__ModuleLoader__.load({
           分点: 线层.querySelector('.is-fork'), 入点: 线层.querySelector('.is-in'),
         };
         if (线?.主) {
-          const 卡们 = [...板.querySelectorAll('.bpc-add-kind')].map(el => ({ el, ...相对(el) })).filter(k => k.w);
-          const 盒 = 相对(板.querySelector('.bpc-add-panel'));
-          const 选 = 卡们.find(k => k.el.getAttribute('aria-pressed') === 'true');
+          const 卡们 = [...板.querySelectorAll('.bpc-add-kind:not([data-near-origin])')].map(el => ({ el, ...相对(el) })).filter(k => k.w);
+          const 左卡 = 导入位 && 相对(导入卡);
+          const 盒 = 相对(表单);
+          const 导入选中 = 左卡 && 导入卡.getAttribute('aria-pressed') === 'true';
+          const 选 = 导入选中 ? 左卡 : 卡们.find(k => k.el.getAttribute('aria-pressed') === 'true');
           if (!q || !卡们.length) { for (const k of ['主', '余', '接']) 线[k]?.setAttribute('d', ''); }
           else {
             const R = v => Math.round(v) + .5, 中 = k => R(k.t + k.h / 2);
@@ -747,12 +820,21 @@ window.__ModuleLoader__.load({
             const 拐y = 法 === '虚下' ? sy : 竖出 ? R(sy + 16) : sy;
             const 到主干 = 法 === '虚下' ? `M${sx} ${sy}` : 竖出 ? `M${sx} ${sy} V${拐y} H${tx}` : `M${sx} ${sy} H${tx}`;
             const ys = 卡们.map(中), 顶 = Math.min(拐y, ...ys), 底y = Math.max(拐y, ...ys);
-            线.余.setAttribute('d', `M${tx} ${顶} V${底y} ` + 卡们.filter(k => k !== 选).map(k => `M${tx} ${中(k)} H${Math.round(k.l)}`).join(' '));
-            线.主.setAttribute('d', 选 ? `${到主干} V${中(选)} H${Math.round(选.l)}` : 到主干);
+            let 导入线 = '';
+            if (左卡) {
+              const x = R(c.l + Math.min(c.w, 左卡.w) / 2), 卡x = Math.min(Math.max(x, R(左卡.l + 8)), R(左卡.r - 8));
+              const y = Math.round(c.t), 卡y = Math.round(左卡.b);
+              导入线 = x === 卡x ? `M${x} ${y} V${卡y}` : `M${x} ${y} V${R((y + 卡y) / 2)} H${卡x} V${卡y}`;
+            }
+            const 余线 = 卡们.filter(k => k !== 选).map(k => `M${tx} ${中(k)} H${Math.round(k.l)}`);
+            if (导入线 && !导入选中) 余线.push(导入线);
+            线.余.setAttribute('d', `M${tx} ${顶} V${底y} ` + 余线.join(' '));
+            线.主.setAttribute('d', 导入选中 ? 导入线 : 选 ? `${到主干} V${中(选)} H${Math.round(选.l)}` : 到主干);
             线.分点?.setAttribute('cx', tx); 线.分点?.setAttribute('cy', 拐y);
             if (选 && 盒) {
-              // 选中那张的高度落在面板里就平着进；落在面板外（面板被挤小了）就在两者中间折一下、对到面板最近的那一段。
-              const y = 中(选), 进y = Math.min(Math.max(y, R(盒.t + 24)), R(盒.b - 24)), 半 = R((选.r + 盒.l) / 2);
+              // 有对话分支时，面板高度会变，连线固定接在标题栏。其他面板照旧尽量平着进。
+              const y = 中(选), 半 = R(((导入选中 ? Math.max(...卡们.map(k => k.r)) : 选.r) + 盒.l) / 2);
+              const 进y = 板.hasAttribute('data-has-branch') ? R(盒.t + 20) : Math.min(Math.max(y, R(盒.t + 24)), R(盒.b - 24));
               线.接.setAttribute('d', 进y === y ? `M${Math.round(选.r)} ${y} H${Math.round(盒.l)}` : `M${Math.round(选.r)} ${y} H${半} V${进y} H${Math.round(盒.l)}`);
               线.入点?.setAttribute('cx', Math.round(盒.l)); 线.入点?.setAttribute('cy', 进y);
             } else 线.接.setAttribute('d', '');
@@ -829,6 +911,18 @@ window.__ModuleLoader__.load({
         }
         摆面板();
       }, [加在]);
+      const 打开Agent管理 = () => {
+        const current = latest.current;
+        // 退出临时取景，让 Agent 窗直接覆盖原画面。空白蓝图已有自己的镜头归位。
+        current.Agent开窗项目 = leftOpen ? null : projectPath;
+        current.收了左 = false;
+        current.按收左算 = false;
+        current.不跟 = false;
+        自动取景Ref.current?.manual();
+        if (current.开前镜 && !current.首页基) 移镜(current.开前镜, true, false, true);
+        set加在(null);
+        去左窗页签('agents');
+      };
       const 可用 = (留出 = 留白) => {
         const r = viewportRef.current?.getBoundingClientRect() || { width: 1200, height: 800 };
         const area = 图纸工作区(r.width, 留出);
@@ -937,6 +1031,25 @@ window.__ModuleLoader__.load({
           y1: Math.max(...cards.map(card => card.offsetTop + card.offsetHeight)) + 12,
         });
       };
+      React.useEffect(() => {
+        if (!新节点待开) return;
+        const { 果, 要 } = 新节点待开;
+        const { 项目: root, 编号: 号, 请求, 原会话 } = 果;
+        const 还是这次 = () => latest.current.打开节点请求 === 请求;
+        // 新建第一个节点时，等 layout 切到刚建的项目再打开。
+        if (!projectPath && latest.current.刚建 === root && 还是这次()) return;
+        set新节点待开(null);
+        const 仍想打开 = () => !!stageRef.current && 还是这次() && latest.current.projectPath === root && latest.current.sessionId === 原会话;
+        if (!仍想打开()) return;
+        // 平台刚返回时图纸可能还在刷新，响应已经给出了新节点的身份。
+        const 卡 = projects.get(root)?.tree?.nodes.find(node => !node.灰 && node.号 === 号);
+        const node = 卡 || { node_id: 号, 号, 名字: 果.名字 ?? 果.标题 ?? 要.名字, 类型: 果.类型 ?? 要.类型 ?? '普通' };
+        void 打开节点({ ...node, 会话: node.会话 || 果.会话 }, { id: '节点:' + node.node_id, root, tab: 'chat', 仍想打开 }).then(打开了 => {
+          if (打开了) requestAnimationFrame(() => {
+            if (stageRef.current && 还是这次() && latest.current.projectPath === root) latest.current.locateStatus([node.node_id]);
+          });
+        });
+      }, [新节点待开, projectPath]);
       // 11-23 晚用户：「直接把图纸的自动居中删掉吧」——不再每 15 秒把整张图拉回正中，工具条上那个开关也撤了；
       // 只留打开项目时那一下归位（看得到整张图），之后镜头只跟着手和面板走。
       const 自动取景 = () => 自动取景Ref.current ||= 创建图纸自动取景({
@@ -1067,7 +1180,7 @@ window.__ModuleLoader__.load({
           跟线: 开 => { latest.current.跟线中 = 开; if (开) 描线(现边们()); } });
         if (!mirrorRef.current) mirrorRef.current = window.MirrorRender({
           stage, wires: wiresRef.current,
-          projectToolbar: projectToolbarRef.current, projectModelToolbar: projectModelRef.current,
+          projectToolbar: projectToolbarRef.current,
           showProjectToolbar: () => latest.current.showProjectToolbar,
           节点样式: '顶栏右签',
           折线圆角: () => latest.current.折线圆角,
@@ -1077,8 +1190,6 @@ window.__ModuleLoader__.load({
           onKill: () => { void latest.current.全部暂停(); },
           // 「全部启动」那一格：渲染器见到 `全启` 才画（项目里一直给），按下去照上面 全部开始。
           onStart: () => { void latest.current.全部开始(); },
-          模型目录: () => latest.current.modelCatalog,
-          onGlobalModel: choice => { void latest.current.设模型(choice); },
           节点操作态: (_会话, node) => ({ running: node ? node.状态 === '在做' : undefined,
             busy: !!node && pendingOperations.current.has(latest.current.tree?.project + '|' + node.号) }),
           onToggle: (_会话, number, action) => { void latest.current.operate(number, action); },
@@ -1097,27 +1208,10 @@ window.__ModuleLoader__.load({
             const 号 = String(id || '').startsWith('节点:') ? String(id).slice(3) : null;
             const node = current.tree?.nodes.find(node => 号 ? node.node_id === 号 : node.会话 === id || node.node_id === id);
             if (!node) return;
+            const 请求 = current.打开节点请求 = Symbol(), root = current.tree?.project;
             if (node.灰) { current.开方案项(node.node_id); return; }
-            // Codex、Claude Code 节点由外部程序做，没有 dsh 对话：左窗换成它的过程页。
-            if (外部名Of(node)) {
-              // 它没有 dsh 会话，选中框认不了「当前会话」：记下点的是哪一张，图纸刷新时照它画选中框
-              // （11-26 用户：「和 n40 节点对话，每次说完话，节点的选中框就自动跳到 n48 去了」——刷新时拿 dsh 里上一个打开的会话去选，选到了 N48）。
-              // 只在点它的那个项目里算数（11-29 用户：「codex 节点与 claude 节点的打开状态继承到下一个项目」）：节点编号各项目重着用。
-              current.外部选中 = { id, 项目: current.tree?.project || '', 会话时: current.sessionId ?? null };
-              current.onSelectNode(节点文档(node));
-              return;
-            }
-            current.外部选中 = null;
-            if (node.会话) {
-              current.onSelectNode(节点文档(node));
-              current.navigate(node.会话);
-              return;
-            }
-            current.平台({ 动作: '开对话', 编号: node.号 }).then(值 => {
-              const 会话 = 值?.会话 || 值?.结果?.会话;
-              current.onSelectNode({ ...节点文档(node), session: 会话 || null, nodeSession: 会话 || null });
-              if (会话) current.navigate(会话);
-            }).catch(() => current.onSelectNode(节点文档(node)));
+            const 仍想打开 = () => latest.current.打开节点请求 === 请求 && (!root || latest.current.projectPath === root);
+            void 打开节点(node, { id, root, 仍想打开 });
           },
           // 卡顶：➕ 在后面接一个；扳手打开这一块的「插槽」；删除先弹框列出会一起删掉的。
           onOpenPlugins: id => latest.current.openNodeTab(id, "slots"),
@@ -1136,10 +1230,8 @@ window.__ModuleLoader__.load({
         latest.current.presented = presented;
         latest.current.在画 = true;
         try {
-          // 工具条上的模型那一段（渲染器原来的 Model 带）：值是树上的 模型，没设过就照模型清单的默认。
-          const 默认 = modelCatalog?.default;
-          mirror.setData({ ...presented, fullTree: tree, projectName, 全启: tree.project ? {} : undefined,
-            全局模型: tree.project ? { 值: tree.模型 || (默认?.model ? 默认 : null), 会话: tree.project } : undefined }); mirror.render();
+          mirror.setData({ ...presented, fullTree: tree, projectName, 全启: tree.project ? {} : undefined });
+          mirror.render();
           if (!presented.nodes.length) { latest.current.排布果 = null; latest.current.排布们 = []; }
         } finally { latest.current.在画 = false; }
         if (!tree.nodes.length) stage.replaceChildren(wiresRef.current);
@@ -1148,7 +1240,7 @@ window.__ModuleLoader__.load({
         latest.current.画完(动);
         if (!动) { void stage.offsetWidth; stage.classList.remove("bpc-instant"); }
         latest.current.动过 = tree.project;
-      }, [画树, operationVersion, 语言, projectName, 工具栏, sessionId, 柔和皮肤, 工程皮肤, 方向, modelCatalog, 总管号]);
+      }, [画树, operationVersion, 语言, projectName, 工具栏, sessionId, 柔和皮肤, 工程皮肤, 方向, 总管号]);
       // 选中框跟着 dsh 当前的会话；选的是外部节点（Codex、Claude Code，没有 dsh 会话）时跟着点的那一张，
       // 直到 dsh 换了会话（点了别的普通节点、在左窗换了对话），或者换了项目（下一个项目没有自己的会话可切时会话不变，
       // 原来上一个项目点过的编号就把这个项目同编号的卡框住了；普通节点认会话号，各项目不重，没有这回事）。
@@ -1365,6 +1457,11 @@ window.__ModuleLoader__.load({
           上次工作区.current = next;
           // 更新定时取景的范围；工作台开合的即时让位独立于定时取景。
           latest.current.更新取景?.();
+          if (latest.current.Agent开窗项目 && leftOpen) {
+            const 开窗项目 = latest.current.Agent开窗项目;
+            latest.current.Agent开窗项目 = null;
+            if (开窗项目 === projectPath) return;
+          }
           if (!previous || previous.project !== project || !previous.W || !next.W || previous.center === next.center) return;
           if (latest.current.不跟) { latest.current.不跟 = false; return; }
           // 快速反向时沿用上个落点，避免把半途位置当成已落位而累积偏移。
@@ -1373,7 +1470,7 @@ window.__ModuleLoader__.load({
         const observer = new ResizeObserver(follow);
         observer.observe(viewport); follow();
         return () => observer.disconnect();
-      }, [view, project, 留白.canvasLeft, 留白.canvasRight]);
+      }, [view, project, projectPath, leftOpen, 留白.canvasLeft, 留白.canvasRight]);
       /* ── 拖动平移、滚轮平移，按住 ⌘／Ctrl 缩放 ── */
       const 缩放 = (factor, cx, cy, 顺 = false) => {
         自动取景Ref.current?.manual();
@@ -1387,7 +1484,6 @@ window.__ModuleLoader__.load({
         let 捏合倍率 = null;
         // Safari 的 Mac 触控板捏合直接给 GestureEvent；另一条 wheel 路径在同一手势中不重复处理。
         const 捏合开始 = event => {
-          if (event.target.closest?.(".nmenu")) return;
           // 收件箱装不下时滚轮滚它，不挪图纸。
           const 箱 = event.target.closest?.(".bpc-inbox");
           if (!event.ctrlKey && !event.metaKey && 箱 && 箱.scrollHeight > 箱.clientHeight) return;
@@ -1411,7 +1507,6 @@ window.__ModuleLoader__.load({
           event.preventDefault(); 捏合倍率 = null;
         };
         const 轮 = event => {
-          if (event.target.closest?.(".nmenu")) return;
           const flowList = event.target.closest?.(".node-seat-choices");
           if (!event.ctrlKey && !event.metaKey && flowList && flowList.scrollHeight > flowList.clientHeight) return;
           event.preventDefault();
@@ -1439,7 +1534,7 @@ window.__ModuleLoader__.load({
       }, [view]);
       const pan = React.useRef(null);
       const startPan = event => {
-        if (event.button !== 0 || event.target.closest(".nbrick,.nmenu,.bpc-project-control,button,form,input,textarea,a")) return;
+        if (event.button !== 0 || event.target.closest(".nbrick,.bpc-project-control,button,form,input,textarea,a")) return;
         自动取景Ref.current?.pause();
         停镜();
         pan.current = { x: event.clientX, y: event.clientY, cx: cam.current.x, cy: cam.current.y, 距: 0 };
@@ -1491,7 +1586,6 @@ window.__ModuleLoader__.load({
               }) : null,
             h("div", { className: "bpc-command-strip" },
               h("div", { ref: projectToolbarRef, className: "bpc-command-strip-core" }),
-              h("div", { ref: projectModelRef, className: "bpc-command-strip-core" }),
               h("div", { className: "bpc-command-tail" },
                 工具栏 ? h("button", { type: "button", className: "bpc-direction", onClick: 切方向, "aria-pressed": 方向 === '横',
                   title: 方向 === '横' ? 译("现在从左往右排，点一下改成从上往下") : 译("现在从上往下排，点一下改成从左往右"),
@@ -1526,15 +1620,15 @@ window.__ModuleLoader__.load({
         加在 ? h('svg', { ref: 线Ref, className: 'bpc-add-wire', 'aria-hidden': true },
           h('path', { className: 'is-rest', d: '' }), h('path', { className: 'is-on', d: '', pathLength: 1 }), h('path', { className: 'is-link', d: '', pathLength: 1 }),
           h('circle', { className: 'is-fork', r: 3 }), h('circle', { className: 'is-in', r: 3 })) : null,
-        h(加节点面板, { 面板Ref: 加面板Ref, 项目路径: projectPath || '', 目标: 加在 && { ...加在, 节点们: 显示树?.nodes || [] }, 改了: set新卡字, 选项们: latest.current.加节点选项,
+        h(加节点面板, { 面板Ref: 加面板Ref, 项目路径: projectPath || '', 目标: 加在 && { ...加在, 模板预览: !!模板预览, 节点们: 显示树?.nodes || [] }, 改了: set新卡字, 选项们: latest.current.加节点选项,
           // dsh 节点自己的模型（12-04）：面板每次打开现读一次 dsh 的模型目录（刚在设置里接了 GLM、Kimi 也看得到）；「跟项目」那一行写项目现在用的。
           读模型目录: () => rpc('llm.models', {}), 项目模型: data.tree?.模型 || modelCatalog?.default || null,
-提交: (要, 目标) => latest.current.交面板(要, 目标), 关: () => set加在(null),
+          提交: (要, 目标) => latest.current.交面板(要, 目标), 关: () => set加在(null), 打开Agent管理,
           新增: 加在?.方案 ? () => latest.current.开方案加(加在.方案.号) : null,
-          建好: (编号, 要) => {
-            if (编号) requestAnimationFrame(() => latest.current.locateStatus([String(编号?.编号 ?? 编号)]));
-            // 勾了继承上下文但后台分不了（上一层还没跑完过一轮、外部 agent、宿主出错）：节点照样建好，轻轻提一句。
-            if (要?.继承上下文 && 编号?.继承了 === false) 轻提示(译('上一层还没有可继承的对话，开的是干净的'));
+          建好: (果, 要) => {
+            if (果?.项目 && 果.编号) set新节点待开({ 果, 要 });
+            else if (果) requestAnimationFrame(() => latest.current.locateStatus([String(果?.编号 ?? 果)]));
+            if (果?.继承了 === false) 轻提示(译('上一层还没有可继承的对话，开的是干净的'));
           } }),
         轻话 ? h('p', { className: 'bpc-soft-note', role: 'status', key: 轻话.次 }, 轻话.字) : null,
         // 编辑模板那张蓝图（11-24）：就是一张普通蓝图，加、删、排节点都用图纸本来的；「保存模板」在顶栏（layout）。图上空着时不摆主页，正中一个加号开第一个节点。
@@ -1549,7 +1643,7 @@ window.__ModuleLoader__.load({
         空图 && !templateDraft && !blankPage ? h(空图首页, { 让方标: !!projectPath && !leftOpen && leftSide !== "r" && leftAtTop, 蓝图们: homeProjects || [], 模板们: 首页模板们, 开蓝图: onOpenProject, 星标: onToggleStar, 删蓝图: onTrashProject, 改蓝图: onEditProject, 开文件夹: onOpenFolder, 模型目录: modelCatalog,
           路径: projectPath || '', 用模板: 名 => latest.current.首页用模板(名), 读树: latest.current.首页读树,
           编模板: onTemplateDraft ? 名 => onTemplateDraft(名) : null, 开空白页: onBlankPage || null, 删模板: 名 => latest.current.首页删模板(名),
-          开工: (话, 选) => latest.current.首页开工(话, 选), 开着: !!加在 && !加在.方案, 左: 左让, 右: 留白.canvasRight }) : null,
+          开工: (话, 选) => latest.current.首页开工(话, 选), 外部模型目录: 首页外部模型, 开着: !!加在 && !加在.方案, 左: 左让, 右: 留白.canvasRight }) : null,
         画布 ? h("div", { className: "bpc-tools", "aria-label": 译("画布控制") },
             h("button", { type: "button", onClick: () => 缩放(1.15, undefined, undefined, true), "aria-label": 译("放大"), title: 译("放大") }, "＋"),
             h("span", { ref: zoomRef, className: "bpc-zoom" }, Math.round(cam.current.z * 100) + "%"),

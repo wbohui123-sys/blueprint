@@ -6,7 +6,9 @@
  * 编号和会话怎么对上是结构的事，不在这里。
  */
 import { randomUUID } from 'node:crypto'
+import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage, BlockAssembler } from '@deepseek-ai/dsh-llm'
+import { Magpie模型提供方 } from '../../defaults/src/外部agent/Magpie.js'
 import { 项目模型 } from './模型.js'
 
 export const 预设名 = 'blueprint'
@@ -19,7 +21,8 @@ const 喊 = (说, e) => console.log(`Blueprint: ⚠️ ${说}${e ? ` —— ${(e
  * `技能们Of(根, 会话或null, 调用者)` 由宿主给：返回这个节点开会话时要挂的 [{ name, description, content }]。
  */
 export function 会话服务(ctx, { 技能们Of = () => [] } = {}) {
-  const 注册表 = () => ctx.root.agents
+  const 应用 = Context.root ? ctx[Context.root] ?? ctx : ctx.root ?? ctx
+  const 注册表 = () => 应用.agents
 
   async function 挂技能(子ctx, 技能们) {
     const skills = 子ctx.get?.('skills')
@@ -53,11 +56,12 @@ export function 会话服务(ctx, { 技能们Of = () => [] } = {}) {
      * 界面接手这条会话时也照它；项目没设就照调用者／dsh 的默认。
      */
     // `思考`（11-24）：新开的会话照节点种类定的思考程度（spark、plan 是 low，别的 high；内核 `默认思考`），盖过项目模型和调用者的；
+    // Magpie 模型照选择的思考档，留空就用网关默认值。
     // 开起来以后你在工具条上换模型（换开着的）、在对话里换思考程度，照旧换得掉。
     // `团队`（11-25）：team 节点的会话打开 dsh 自带的智能体团队（`agentTeams.setEnabled`，和模型菜单里「启用智能体团队协作」那个开关是同一件事），
     // 记在它自己的会话里；它派出的子 agent 就是队员，任务表、任务表的界面都是 dsh 的。新开、接上、在内存里的都设一次（设过不重复记）。
     // `模型`（12-04）：节点自己挑的模型（内核 `节点模型`），新开时盖过项目模型；分叉（继承上下文）也照它——你明着挑了，就不为对上缓存改回上一层的。
-    async 拿(会话, { 根, 调用者 = null, 技能们 = null, 新号 = null, 叉自 = null, 种子 = [], 思考 = null, 团队 = false, 模型 = null } = {}) {
+    async 拿(会话, { 根, 调用者 = null, 技能们 = null, 新号 = null, 叉自 = null, 种子 = [], 思考 = null, 团队 = false, 模型 = null, 导入历史 } = {}) {
       const 技们 = 技能们 ?? 技能们Of(根, 会话, 调用者)
       const 带队 = async 果 => { if (团队) await 开团队(果.agent); return 果 }
       if (会话) {
@@ -77,12 +81,13 @@ export function 会话服务(ctx, { 技能们Of = () => [] } = {}) {
       const 有 = o => !!(o?.provider && o?.model)
       const 默认 = () => { try { const 选 = ctx.get?.('agentDefaultModel')?.currentSelection?.(); return 有(选) ? 挑模型(选) : null } catch { return null } }
       const 项目的0 = 有(模型) ? 挑模型(模型) : 叉 ? null : 项目模型(根) ?? (有(照?.options) ? null : 默认())
-      const 项目的 = 项目的0 && 思考 ? { ...项目的0, reasoningEffort: 思考 } : 项目的0
+      const 路 = 项目的0 ?? 挑模型(照?.options)
+      const 选 = 思考 && 路.provider !== Magpie模型提供方 ? { ...路, reasoningEffort: 思考 } : 路
       await 注册表().create({
         sessionId: 新,
-        ...(叉 ? { seed: 种子, inheritedEventCount: 种子.length } : {}),
+        ...(叉 ? { seed: 种子, inheritedEventCount: 种子.length } : 导入历史 ? { seed: 导入历史 } : {}),
         meta: { cwd: 根, agentPreset: 预设名, ...(调用者 ? { parentSession: 调用者.session.id } : {}), ...(叉 ? { isSeeded: true } : {}) },
-        agentOptions: { ...(项目的 ?? 挑模型(照?.options)), ...(思考 ? { reasoningEffort: 思考 } : {}) },
+        agentOptions: 选,
         setup: async 子ctx => {
           const 预设们 = 子ctx.get('agentPresets')
           if (照?.ctx) 预设们?.composeFrom(子ctx, 照.ctx)
@@ -91,7 +96,7 @@ export function 会话服务(ctx, { 技能们Of = () => [] } = {}) {
         },
       })
       const 开的 = 注册表().get(新)
-      if (项目的) { try { 开的?.session?.append?.('model/selection', 项目的) } catch (e) { 喊('项目的模型没记进会话', e) } }
+      if (项目的0) { try { 开的?.session?.append?.('model/selection', 选) } catch (e) { 喊('项目的模型没记进会话', e) } }
       return 带队({ agent: 开的, 会话: 新, 新开: true })
     },
 
@@ -102,6 +107,7 @@ export function 会话服务(ctx, { 技能们Of = () => [] } = {}) {
     /** 放一句话进它的会话，不让它跑：它下一步才读到。 */
     告诉(agent, 文) { try { agent?.inject(话(文)) } catch (e) { 喊('话没放进去', e) } },
     标(agent, 标题) { if (!agent) return; try { ctx.get('sessionTitle')?.rename(agent.session, 标题) } catch (e) { 喊('标题没改上', e) } },
+    保存: agent => 应用.sessions.flush(agent.session),
     停(agent) { if (agent && agent.status !== 'idle') agent.cancel({ kind: 'user' }) },
 
     /**

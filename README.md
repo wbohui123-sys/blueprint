@@ -7,10 +7,9 @@ Blueprint is a visual multi-agent plugin for DeepSeek Harness (DSH). Describe a 
 ## Install
 
 1. Install [DeepSeek Harness Desktop](https://www.deepseek.com/download/) for Windows or an Apple silicon Mac, then configure a model in DSH.
-2. In DSH, open **Plugins → Add plugin** and enter `@wbohui123/blueprint@2.0.4`.
+2. Download the `.tgz` from the [latest release](https://github.com/wbohui123-sys/blueprint/releases/latest). In DSH, open **Plugins → Add plugin** and enter the full path to the downloaded file.
 3. Select **Blueprint** at the bottom of the DSH sidebar. Restart DSH if the entry has yet to appear.
 
-The plugin is available on npm and npmmirror. To install from a local file, download the bundled `.tgz` from the [Blueprint 2.0 release](https://github.com/wbohui123-sys/blueprint/releases/tag/v2.0.4) and enter its full path in **Add plugin**. The same plugin archive works with DSH on Windows and macOS. The plugin has been checked with DSH 0.2.2-rc.5.
 
 ## First run
 

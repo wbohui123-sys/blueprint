@@ -27,11 +27,9 @@ export const 信息库路径 = 根 => join(resolve(根), 文档夹, '信息.db')
 export const 现在 = () => new Date().toISOString()
 export const 文 = v => typeof v === 'string' ? v.trim() : ''
 
-const 建表 = `
-CREATE TABLE IF NOT EXISTS "项目信息" ("键" TEXT PRIMARY KEY, "值" TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS "节点" (
+const 节点表结构 = `(
   "编号" TEXT PRIMARY KEY,
-  "类型" TEXT NOT NULL CHECK ("类型" IN ('普通', '专家', 'codex', 'claude-code')),
+  "类型" TEXT NOT NULL,
   "名字" TEXT NOT NULL,
   "描述" TEXT,
   "上一层" TEXT,
@@ -45,7 +43,11 @@ CREATE TABLE IF NOT EXISTS "节点" (
   "外部" TEXT,
   "标记" INTEGER NOT NULL DEFAULT 0,
   "时间" TEXT NOT NULL
-);
+)`
+
+const 建表 = `
+CREATE TABLE IF NOT EXISTS "项目信息" ("键" TEXT PRIMARY KEY, "值" TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS "节点" ${节点表结构};
 CREATE INDEX IF NOT EXISTS "节点_上一层" ON "节点" ("上一层", "序");
 CREATE TABLE IF NOT EXISTS "版本" (
   "节点" TEXT NOT NULL,
@@ -141,6 +143,18 @@ export function 开信息库(根, { 新建 = false } = {}) {
   // 11-28 队员加"版"：开它的那个节点当时用的是哪条会话（重置、切版本以后，只画现在这一版开的队员）。
   if (!库.prepare('PRAGMA table_info("队员")').all().some(栏 => 栏.name === '版')) 库.exec('ALTER TABLE "队员" ADD COLUMN "版" TEXT')
   if (!库.prepare('PRAGMA table_info("节点")').all().some(栏 => 栏.name === '标记')) 库.exec('ALTER TABLE "节点" ADD COLUMN "标记" INTEGER NOT NULL DEFAULT 0')
+  // 已有数据库保留编号、顺序和记录。节点类型由内核的 Agent 目录校验。
+  if (/CHECK\s*\(\s*"类型"/i.test(库.prepare("SELECT sql FROM sqlite_master WHERE name = '节点'").get().sql)) {
+    事务(库, () => {
+      const 栏们 = 库.prepare('PRAGMA table_info("节点")').all()
+      const 栏名 = 栏们.map(栏 => '"' + 栏.name.replaceAll('"', '""') + '"').join(', ')
+      库.exec(`CREATE TABLE "节点迁移" ${节点表结构};
+        INSERT INTO "节点迁移" (rowid, ${栏名}) SELECT rowid, ${栏名} FROM "节点";
+        DROP TABLE "节点";
+        ALTER TABLE "节点迁移" RENAME TO "节点";
+        CREATE INDEX "节点_上一层" ON "节点" ("上一层", "序");`)
+    })
+  }
   // 12-01 纸条加"要回"（递的节点要不要回话）和"回时"（收的节点做完、话送回去的时候）。
   if (!库.prepare('PRAGMA table_info("纸条")').all().some(栏 => 栏.name === '要回')) 库.exec('ALTER TABLE "纸条" ADD COLUMN "要回" INTEGER NOT NULL DEFAULT 0; ALTER TABLE "纸条" ADD COLUMN "回时" TEXT')
   if (!库.prepare('SELECT "值" FROM "项目信息" WHERE "键" = ?').get('版本')) {

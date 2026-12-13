@@ -2,7 +2,10 @@
 import { readFile, writeFile as 写文件 } from 'node:fs/promises'
 // 内容没变就不写（11-28）：dsh 看 client.js 的修改时间、大小判断要不要把插件就地换新，白写一次 Blueprint 界面就从头来一次。
 const writeFile = async (url, text) => { if (await readFile(url, 'utf8').catch(() => null) === String(text)) return; await 写文件(url, text) }
+import { 外部Agent们 } from '../defaults/src/外部agent/目录.js'
 import { 界面语言段 } from '../../../viewer/界面语言生成.mjs'
+const agentKinds = 'const 外部Agent们 = ' + JSON.stringify(外部Agent们.map(({ key, 名, 短名, 驱动, 类型, executor, 卡片 }) => ({ key, 名, 短名, 驱动, 类型, executor, 卡片 }))) + ';\n'
+  + 'const Agent按类型 = Object.fromEntries(外部Agent们.map(项 => [项.类型, 项]));\n'
 const root = new URL('../../../', import.meta.url)
 const read = path => readFile(new URL(path, root), 'utf8')
 const [renderer, css, studio, canvas, benches, insets, activity, activityStyle] = await Promise.all([
@@ -18,7 +21,7 @@ const cinemaWorkbench = await readFile(new URL('./放映工作台.js', import.me
 const easing = await readFile(new URL('./图纸缓出.js', import.meta.url), 'utf8')
 const entranceMotion = await readFile(new URL('./图纸入场动效.js', import.meta.url), 'utf8')
 const autoFraming = await readFile(new URL('./图纸自动取景.js', import.meta.url), 'utf8')
-const addNode = await readFile(new URL('./加节点.js', import.meta.url), 'utf8')
+const addNode = (await read('viewer/外部会话选择.js')) + '\n' + await readFile(new URL('./加节点.js', import.meta.url), 'utf8')
 const dragNode = await readFile(new URL('./拖节点.js', import.meta.url), 'utf8')
 const deleteNode = await readFile(new URL('./删节点.js', import.meta.url), 'utf8')
 // 主页点模板先画预览、开工才建项目（12-02）。
@@ -129,16 +132,6 @@ const style = `@scope (.bpc) { :scope {${canvasTokens}} ${css} }
 .bpc .bpc-command-strip .nkz .st{width:auto;padding:0 4px;color:var(--ink-2);font-size:10px;letter-spacing:0}
 .bpc-command-strip .nkz :not(.busy)>.st{display:none}
 .bpc .bpc-command-strip :is(.nkill,.nstart):focus-visible,.bpc-collab button:focus-visible{outline:1px solid var(--ink);outline-offset:-2px}
-.bpc .bpc-command-strip .nmodel{position:relative;width:238px;flex:0 1 238px;min-width:112px;height:32px;border:0;border-left:1px solid var(--bpc-overlay-divider);background:transparent}
-.bpc .bpc-command-strip .nmodel .pn{width:36px;background:transparent;color:var(--ink-3);font-weight:500}
-.bpc .bpc-command-strip .nmodel .seg{border:0;font-size:11px}
-.bpc .bpc-command-strip .nmodel .seg.m{padding:0 6px}
-.bpc .bpc-command-strip .nmodel .seg.e{width:48px;padding:0 4px;gap:3px}
-.bpc .bpc-command-strip .nmodel .seg.open{background:var(--chip);color:var(--ink)}
-.bpc .bpc-command-strip .nmodel .seg.open:focus-visible{outline-color:var(--ink)}
-.bpc .bpc-command-strip .nmodel>.nmenu{display:block;width:max-content;max-width:min(280px,100cqw);max-height:240px;overflow:auto;border:1px solid var(--bpc-overlay-line);background:var(--surface);box-shadow:0 4px 12px rgba(31,45,40,.10)}
-.bpc .bpc-command-strip .nmenu div{overflow:hidden;text-overflow:ellipsis}
-.bpc .bpc-command-strip .nmenu div.on{background:var(--chip);color:var(--ink);font-weight:600}
 .bpc-collab{position:relative;display:flex;align-items:center;flex:none;height:32px;padding:0 4px;border-left:1px solid var(--bpc-overlay-divider)}
 .bpc-collab-control{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 7px;border:0;border-radius:2px;background:transparent;color:var(--ink);font:500 11px/16px var(--font-ui);white-space:nowrap;cursor:pointer}
 .bpc-collab-control span{color:var(--ink-2);font-size:10px}
@@ -151,15 +144,12 @@ const style = `@scope (.bpc) { :scope {${canvasTokens}} ${css} }
 .bpc-collab-menu span{grid-area:1/2;text-align:center}
 .bpc-command-tail{display:flex;align-items:center;flex:none}
 .bpc-project-overlay[data-view-only] .bp-view-tools{border-left:0}
-/* fit 只在 flex 已缩到最小宽度后递进；不以固定窗口断点隐藏模型。 */
-.bpc .bpc-command-strip:is([data-fit="1"],[data-fit="2"],[data-fit="3"],[data-fit="4"]) .nmodel .pn{display:none}
-.bpc .bpc-command-strip:is([data-fit="2"],[data-fit="3"],[data-fit="4"]) .nmodel{display:none}
-.bpc-command-strip:is([data-fit="3"],[data-fit="4"]) .bpc-collab{display:none}
-.bpc .bpc-command-strip[data-fit="4"] .nkz :is(.pn,.st){display:none}
-.bpc .bpc-command-strip[data-fit="4"] :is(.nkill,.nstart){width:28px;padding:0;justify-content:center}
-.bpc-command-strip[data-fit="4"] .bpc-inbox-locate{flex:0 1 auto}
-.bpc-command-strip[data-fit="4"] .bpc-running-label{display:none}
-.bpc-command-strip[data-fit="4"] .bpc-running-toggle{grid-template-columns:14px auto;gap:4px;padding:0 5px}
+/* 工具栏空间不足时收起启停和 Live 的文字。 */
+.bpc .bpc-command-strip[data-fit="1"] .nkz :is(.pn,.st){display:none}
+.bpc .bpc-command-strip[data-fit="1"] :is(.nkill,.nstart){width:28px;padding:0;justify-content:center}
+.bpc-command-strip[data-fit="1"] .bpc-inbox-locate{flex:0 1 auto}
+.bpc-command-strip[data-fit="1"] .bpc-running-label{display:none}
+.bpc-command-strip[data-fit="1"] .bpc-running-toggle{grid-template-columns:14px auto;gap:4px;padding:0 5px}
 .bpc .bpc-stage>.nblueprint.sel{outline:none;border-color:var(--ink)}
 .bpc-tools{position:absolute;z-index:25;left:16px;bottom:16px;display:flex;align-items:center;gap:1px;padding:2px;border:1px solid var(--skin-control,#d7dddb);background:var(--skin-surface,#fff);color:#68736f;transition:color .15s,background .15s,border-color .15s}
 .bpc[data-panel-side=l] .bpc-tools{left:auto;right:16px}
@@ -188,5 +178,5 @@ const install = `\n{ const tag = document.getElementById("blueprint-canvas/canva
 const language = await 界面语言段()
 // 加载器外面的顶层声明用 var：dsh 0.2.2 会在同一页里再载一次插件脚本，const／let 再载会报「已经声明过」，整个脚本停掉（11-21）。
 const rendererTop = renderer.replace(/^(?:const|let) /gm, 'var ')
-await writeFile(new URL('./client.js', import.meta.url), language + rendererTop + install + canvas.replace(seam, (treeReads + '\n' + questionProjection + '\n' + activity + '\n' + benches + '\n' + addNode + '\n' + dragNode + '\n' + deleteNode + '\n' + templatePreview + '\n' + proposal + '\n' + inbox + '\n' + versions + '\n' + homePage + '\n' + homeNetwork + '\n' + cinemaWorkbench + '\n' + easing + '\n' + entranceMotion + '\n' + autoFraming + '\n' + insets).replace(/^import .*\n/gm, '').replace(/^export /gm, '') + '\n' + seam))
+await writeFile(new URL('./client.js', import.meta.url), language + rendererTop + install + canvas.replace(seam, (agentKinds + treeReads + '\n' + questionProjection + '\n' + activity + '\n' + benches + '\n' + addNode + '\n' + dragNode + '\n' + deleteNode + '\n' + templatePreview + '\n' + proposal + '\n' + inbox + '\n' + versions + '\n' + homePage + '\n' + homeNetwork + '\n' + cinemaWorkbench + '\n' + easing + '\n' + entranceMotion + '\n' + autoFraming + '\n' + insets).replace(/^import .*\n/gm, '').replace(/^export /gm, '') + '\n' + seam))
 console.log('生成 @blueprint/canvas/client.js（viewer 原件）')

@@ -1,0 +1,379 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { realpathSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { setTimeout as 等 } from 'node:timers/promises'
+import { 开信息库, 关信息库, 节点Of, 下一层们 } from '../defaults/src/内核/index.js'
+import { 程序覆盖 } from '../defaults/src/外部agent/程序.js'
+import { ACP在跑, ACP试跑, ACP停, ACP模型目录 } from '../defaults/src/外部agent/ACP会话.js'
+import { 写子代理设置 } from '../defaults/src/外部agent/开关.js'
+import { Pi连接 } from '../defaults/src/外部agent/Pi连接.js'
+import { Agent按键 } from '../defaults/src/外部agent/目录.js'
+import { 节点动作 } from './src/平台入口.js'
+import { 检查一个, 登录命令, 试跑子代理 } from './src/子代理.js'
+
+test('Kimi 中国大陆登录在原生登录命令上显式指定区域', t => {
+  程序覆盖.set('kimiCode', { 命令: [process.execPath, 'Kimi CLI'], 登录: ['login'] })
+  t.after(() => 程序覆盖.delete('kimiCode'))
+  const 通常登录 = 登录命令('kimiCode')
+  assert.match(通常登录, /'Kimi CLI' 'login'$/)
+  assert.equal(登录命令('kimiCode', 'mainland-cn'), `${通常登录} '--region' 'mainland-cn'`)
+  assert.throws(() => 登录命令('kimiCode', 'other'), /登录区域无效/)
+  assert.throws(() => 登录命令('pi', 'mainland-cn'), /登录区域无效/)
+})
+
+const 假ACP = String.raw`
+import { createInterface } from 'node:readline'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
+const 发 = row => console.log(JSON.stringify({ jsonrpc: '2.0', ...row }))
+const 加载 = id => JSON.parse(readFileSync(id + '.json', 'utf8'))
+const 存 = (id, turns) => writeFileSync(id + '.json', JSON.stringify(turns))
+const Kimi = process.argv[2] === 'kimi'
+const Grok = process.argv[2]?.startsWith('grok')
+if (Grok && process.argv.includes('--version')) { console.log('Grok Build 2.0.5'); process.exit(0) }
+if (Grok && (process.env.XAI_API_KEY || process.env.GROK_DISABLE_API_KEY_AUTH !== '1')) throw Error('Grok Build 不应使用按量 API Key')
+if (Kimi && process.argv[3] === 'web') {
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    const 路径 = /^\/api\/v1\/sessions\/([\w-]+)(\/agents\/main\/turns|:fork)$/.exec(url.pathname)
+    if (!路径 || req.headers.authorization !== 'Bearer kimi-fixture-token') { res.writeHead(404).end(); return }
+    const [, 会话, 操作] = 路径, 原轮次 = 加载(会话)
+    let data
+    if (req.method === 'GET' && 操作 === '/agents/main/turns') {
+      const turns = 原轮次.map(({ text, at }, i) => ({
+        status: 'ended', outcome: 'completed', turn_number: i, ordinal: i,
+        items: [{ type: 'user_message', placement: 'opener', origin: { kind: 'user' }, text, created_at: at }],
+      }))
+      data = { turns, has_more: false }
+    } else if (req.method === 'POST' && 操作 === ':fork') {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      const { turn_index } = JSON.parse(body)
+      if (!Number.isInteger(turn_index) || !原轮次[turn_index]) { res.writeHead(422).end(); return }
+      const 子 = randomUUID()
+      存(子, 原轮次.slice(0, turn_index + 1))
+      data = { id: 子 }
+    } else { res.writeHead(404).end(); return }
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ code: 0, data }))
+  })
+  server.listen(0, '127.0.0.1', () => 发({ origin: 'http://127.0.0.1:' + server.address().port, token: 'kimi-fixture-token' }))
+  await new Promise(() => {})
+}
+const 读 = createInterface({ input: process.stdin })
+let 待, 已开, 当前模型 = 'host/default', 当前档 = 'low', 已认证 = !Grok
+const 配置 = () => [
+  { id: '模型开关', category: 'model', type: 'select', currentValue: 当前模型,
+    options: [{ group: 'models', name: 'Models', options: [
+      { value: 'host/default', name: 'Default model' }, { value: 'host/selected', name: 'Selected model' },
+    ] }] },
+  { id: 'thought_level', type: 'select', currentValue: 当前档,
+    options: [{ value: 当前模型 === 'host/selected' ? 'medium' : 'low' }, { value: 'high', name: 'High' }] },
+]
+for await (const line of 读) {
+  const { id, method, params, result } = JSON.parse(line)
+  const 回 = result => 发({ id, result })
+  const 更新 = (text, messageId) => 发({ method: 'session/update', params: { sessionId: 已开, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text }, ...(Kimi ? {} : { messageId }) } } })
+  switch (method) {
+    case 'initialize': {
+      const authMethods = [{ id: 'xai.api_key' }]
+      if (Grok && process.argv[2] !== 'grok-api-only') authMethods.push({ id: 'cached_token' })
+      回({ protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, fork: {} } }, ...(Grok ? { authMethods } : {}) })
+      break
+    }
+    case 'authenticate':
+      if (!Grok || params.methodId !== 'cached_token' || params._meta?.headless !== true) throw Error('Grok Build 需要用本机账号在后台认证')
+      if (process.argv[2] === 'grok-expired') { 发({ id, error: { code: -32000, message: 'Login expired' } }); break }
+      已认证 = true; 回({}); break
+    case 'session/new':
+      if (!已认证) throw Error('未认证')
+      if (process.cwd().includes('Blueprint-Agent登录检测-')) throw Error('检测登录时不能创建会话')
+      已开 = randomUUID(); 存(已开, []); 回({ sessionId: 已开, configOptions: 配置() }); break
+    case 'session/resume':
+      if (!已认证) throw Error('未认证')
+      已开 = params.sessionId; 加载(已开); 回({ configOptions: 配置() }); break
+    case 'session/fork': {
+      const 母 = 加载(params.sessionId), 锚 = params._meta?.['jetbrains.air.fork']?.messageId
+      const 截 = 锚 ? 母.findIndex(turn => turn.id === 锚) + 1 : 母.length
+      if (锚 && !截) throw Error('未知锚点')
+      const 子 = randomUUID()
+      存(子, 母.slice(0, 截)); 回({ sessionId: 子 }); break
+    }
+    case 'session/set_config_option':
+      if (params.sessionId !== 已开) throw Error('配置需要有效会话')
+      if (params.configId === '模型开关') { 当前模型 = params.value; 当前档 = 当前模型 === 'host/selected' ? 'medium' : 'low' }
+      else if (params.configId === 'thought_level') 当前档 = params.value
+      else throw Error('必须用 Agent 声明的配置编号')
+      回({ configOptions: 配置() }); break
+    case 'session/prompt': {
+      if (process.cwd().includes('Blueprint-Agent模型-')) throw Error('模型目录请求不能发起对话')
+      if (已开 !== params.sessionId) throw Error('没有接上会话')
+      const 话 = params.prompt[0].text, 前 = 加载(已开)
+      if (话.endsWith('检查权限')) {
+        更新('正在等待许可', '待检测')
+        待 = id
+        发({ id: 'permission', method: 'session/request_permission', params: { sessionId: 已开,
+          toolCall: { title: 'Write note', rawInput: { path: 'note.txt' } }, options: [{ name: 'Allow once', optionId: 'yes', kind: 'allow_once' }] } })
+      } else if (话.endsWith('暂停我')) {
+        待 = id
+        更新('未完成', '不要继承')
+      } else {
+        const 锚 = 'turn-' + (前.length + 1)
+        if (话.endsWith('检查模型')) 更新(当前模型 + ' · ' + 当前档, 锚)
+        else { 更新('ok ', 锚); 更新(String(前.length + 1), 锚) }
+        存(已开, [...前, { id: 锚, ...(Kimi ? { text: 话, at: new Date().toISOString() } : {}) }]); 回({ stopReason: 'end_turn' })
+      }
+      break
+    }
+    case 'session/cancel': 发({ id: 待, result: { stopReason: 'cancelled' } }); break
+    default:
+      if (id === 'permission' && result?.outcome?.optionId === 'yes') 发({ id: 待, result: { stopReason: 'end_turn' } })
+  }
+}
+`
+
+async function 等到(fn) {
+  const 限 = Date.now() + 5000
+  while (Date.now() < 限) {
+    const 回 = await fn()
+    if (回) return 回
+    await 等(15)
+  }
+  throw new Error('等待 ACP 响应超时')
+}
+
+test('ACP 节点流式回答、跨启动续聊、原生历史分叉、授权和取消', async t => {
+  const 临时 = realpathSync(await mkdtemp(join(tmpdir(), 'blueprint-acp-project-')))
+  const 根 = join(临时, '项目')
+  await mkdir(根)
+  const 程序 = join(根, '测试ACP程序.mjs')
+  await writeFile(程序, 假ACP)
+  程序覆盖.set('antigravity', { 命令: [process.execPath, 程序] })
+  const 库 = 开信息库(根, { 新建: true })
+  t.after(async () => {
+    for (const 节 of [节点Of(库, 'N0'), ...下一层们(库, 'N0')].filter(Boolean)) await ACP停(根, 节.编号)
+    程序覆盖.delete('antigravity')
+    关信息库(根)
+    await rm(临时, { force: true, recursive: true })
+  })
+  assert.deepEqual(await ACP模型目录(Agent按键.antigravity), {
+    模型们: [{ id: 'host/default', 名字: 'Default model', 档们: ['low', 'high'], 默认档: 'low' },
+      { id: 'host/selected', 名字: 'Selected model' }],
+    当前: { model: 'host/default', effort: 'low' },
+    档们: ['low', 'high'],
+  })
+  assert.deepEqual(await ACP模型目录(Agent按键.antigravity, { model: 'host/selected' }), {
+    模型们: [{ id: 'host/default', 名字: 'Default model' },
+      { id: 'host/selected', 名字: 'Selected model', 档们: ['medium', 'high'], 默认档: 'medium' }],
+    当前: { model: 'host/selected', effort: 'medium' },
+    档们: ['medium', 'high'],
+  })
+  assert.deepEqual(await ACP试跑(Agent按键.antigravity, 根, '检测'), { 文: 'ok 1', stopReason: 'end_turn' })
+  const 默认模型 = { model: 'host/selected', effort: 'medium' }
+  await 写子代理设置(根, { 模型: { antigravity: 默认模型 } })
+  assert.deepEqual(await ACP试跑(Agent按键.antigravity, 根, '检查模型', 默认模型), { 文: 'host/selected · medium', stopReason: 'end_turn' })
+  const 做 = (动作, 要 = {}) => 节点动作(根, { 动作, ...要 })
+  const { 编号: 母 } = await 做('加节点', { 类型: 'antigravity', 名字: '母节点' })
+  const 说 = (编号, 话) => 做('对节点说', { 编号, 话 })
+  const 读 = 编号 => 做('Codex对话', { 编号 })
+  const 做完 = 编号 => 等到(() => !ACP在跑(根, 编号))
+  const { 编号: 模型节点 } = await 做('加节点', { 类型: 'antigravity', 名字: '模型节点', 上一层: 母, 外部模型: { model: 'host/selected', effort: 'high' } })
+  await 说(模型节点, '检查模型'); await 做完(模型节点)
+  await 说(模型节点, '续聊时检查模型'); await 做完(模型节点)
+  assert.deepEqual((await 读(模型节点)).条们.filter(条 => 条.谁 === 'antigravity').map(条 => 条.文),
+    ['host/selected · high', 'host/selected · high'])
+  assert.equal(节点Of(库, 模型节点).外部.model, 'host/selected')
+  assert.deepEqual((await 读(模型节点)).条们.filter(条 => 条.类 === '结束').map(条 => [条.model, 条.effort]),
+    [['host/selected', 'high'], ['host/selected', 'high']])
+  await 说(母, '第一轮'); await 做完(母)
+  assert.equal(节点Of(库, 母).外部.model, 'host/selected')
+  assert.equal(节点Of(库, 母).外部.effort, 'medium')
+  const 会话 = 节点Of(库, 母).外部.会话
+  const 第一轮 = (await 读(母)).条们.at(-1)
+  assert.equal(第一轮.分叉锚, 'turn-1')
+  assert.deepEqual([第一轮.model, 第一轮.effort], ['host/selected', 'medium'])
+  await 说(母, '第二轮'); await 做完(母)
+  assert.equal(节点Of(库, 母).外部.会话, 会话)
+  const { 编号: 子 } = await 做('外部对话分支', { 上一层: 母, 截至: 第一轮.at })
+  assert.equal(节点Of(库, 子).上一层, 母)
+  assert.notEqual(节点Of(库, 子).外部.会话, 会话)
+  await 说(子, '在子节点续聊'); await 做完(子)
+  assert.deepEqual((await 读(子)).条们.filter(条 => 条.谁 === 'antigravity').map(条 => 条.文), ['ok 1', 'ok 2'])
+  await 说(母, '检查权限')
+  const 现场 = await 等到(async () => { const 回 = await 读(母); return 回.权限们?.length && 回 })
+  assert.equal(现场.条们.at(-1).文, '正在等待许可')
+  await 做('ACP权限', { 编号: 母, 请求: 现场.权限们[0].id, 选项: 'yes' })
+  await 做完(母)
+  await 说(母, '暂停我')
+  await 等到(async () => (await 读(母)).条们.at(-1)?.文 === '未完成')
+  assert.equal(await ACP停(根, 母), true)
+  assert.equal((await 读(母)).条们.at(-1).状态, 'cancelled')
+})
+
+test('Kimi 用 ACP 续聊，按指定轮次创建原生子会话，子会话还可以再次从继承轮次分叉', async t => {
+  const 临时 = realpathSync(await mkdtemp(join(tmpdir(), 'blueprint-kimi-project-')))
+  const 根 = join(临时, '项目')
+  await mkdir(根)
+  const 程序 = join(根, 'Kimi协议测试程序.mjs')
+  await writeFile(程序, 假ACP)
+  程序覆盖.set('kimiCode', { 命令: [process.execPath, 程序, 'kimi'] })
+  const 库 = 开信息库(根, { 新建: true })
+  t.after(async () => {
+    程序覆盖.delete('kimiCode')
+    关信息库(根)
+    await rm(临时, { force: true, recursive: true })
+  })
+  const 做 = (动作, 要) => 节点动作(根, { 动作, ...要 })
+  const { 编号: 母 } = await 做('加节点', { 类型: 'kimi-code', 名字: 'Kimi 母节点' })
+  const 说完 = async (编号, 话) => {
+    await 做('对节点说', { 编号, 话 })
+    await 等到(() => !ACP在跑(根, 编号))
+    const { 条们 } = await 做('Codex对话', { 编号 })
+    assert.equal(条们.at(-1).状态, 'completed')
+    return 条们
+  }
+  const 会话Of = 编号 => 节点Of(库, 编号).外部.会话
+  const 回答 = 条们 => 条们.filter(条 => 条.谁 === 'kimiCode').map(条 => 条.文)
+  const 第一轮 = (await 说完(母, '问同一个问题')).at(-1)
+  const 原会话 = 会话Of(母)
+  assert.match(第一轮.分叉锚, /^kimi:/)
+  assert.deepEqual(回答(await 说完(母, '问同一个问题')), ['ok 1', 'ok 2'])
+  assert.equal(会话Of(母), 原会话)
+  const { 编号: 子 } = await 做('外部对话分支', { 上一层: 母, 截至: 第一轮.at })
+  assert.equal(节点Of(库, 子).上一层, 母)
+  assert.notEqual(会话Of(子), 原会话)
+  assert.deepEqual(回答(await 说完(子, '子节点续聊')), ['ok 1', 'ok 2'])
+  const { 编号: 孙 } = await 做('外部对话分支', { 上一层: 子, 截至: 第一轮.at })
+  assert.notEqual(会话Of(孙), 会话Of(子))
+  assert.deepEqual(回答(await 说完(孙, '继承轮次再分叉')), ['ok 1', 'ok 2'])
+  assert.deepEqual(回答(await 说完(母, '母节点继续独立聊天')), ['ok 1', 'ok 2', 'ok 3'])
+})
+
+test('Kimi 检测区分套餐不可用和凭证失效', async t => {
+  const 临时 = realpathSync(await mkdtemp(join(tmpdir(), 'Blueprint-Kimi检测-')))
+  const 程序 = join(临时, 'Kimi套餐检测测试程序.mjs')
+  t.after(async () => {
+    程序覆盖.delete('kimiCode')
+    await rm(临时, { recursive: true, force: true })
+  })
+  await writeFile(程序, `
+    import { createInterface } from 'node:readline'
+    for await (const line of createInterface({ input: process.stdin })) {
+      const { id, method } = JSON.parse(line)
+      if (method === 'initialize') console.log(JSON.stringify({ jsonrpc: '2.0', id, result: {
+        protocolVersion: 1, agentCapabilities: { loadSession: true },
+      } }))
+      if (method === 'session/new') console.log(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: 'test-session' } }))
+      if (method === 'session/prompt') console.log(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32000, message: process.argv[2] } }))
+    }
+  `)
+  const 检测 = message => {
+    程序覆盖.set('kimiCode', { 命令: [process.execPath, 程序, message] })
+    return 试跑子代理('kimiCode')
+  }
+  const 套餐 = await 检测('Authentication required: Your current subscription does not have access to Kimi Code right now.')
+  assert.equal(套餐.通过, false)
+  assert.equal(套餐.需要登录, false)
+  assert.match(套餐.说明, /当前订阅无法使用 Kimi Code/)
+  const 凭证 = await 检测('Authentication failed: 401 Invalid Authentication')
+  assert.equal(凭证.通过, false)
+  assert.equal(凭证.需要登录, true)
+})
+
+test('Grok Build 用本机账号检测并查询模型，开节点后在原生会话继续说', async t => {
+  const 临时 = realpathSync(await mkdtemp(join(tmpdir(), 'Blueprint-Grok-项目-')))
+  const 根 = join(临时, '项目'), 程序 = join(根, 'Grok协议测试程序.mjs')
+  await mkdir(根)
+  await writeFile(程序, 假ACP)
+  const 原Key = process.env.XAI_API_KEY
+  process.env.XAI_API_KEY = '测试用按量Key'
+  const 覆盖 = 模式 => 程序覆盖.set('grok', { 命令: [process.execPath, 程序, 模式], 登录: ['login'], 版本参数: ['--version'] })
+  const 库 = 开信息库(根, { 新建: true })
+  t.after(async () => {
+    程序覆盖.delete('grok')
+    if (原Key === undefined) delete process.env.XAI_API_KEY
+    else process.env.XAI_API_KEY = 原Key
+    关信息库(根)
+    await rm(临时, { force: true, recursive: true })
+  })
+
+  覆盖('grok-api-only')
+  const 未登录 = await 检查一个('grok')
+  assert.deepEqual([未登录.程序.在, 未登录.登录], [true, false])
+  assert.match(未登录.说明, /请先登录 Grok Build 账号/)
+
+  覆盖('grok-expired')
+  assert.equal((await 检查一个('grok')).登录, false)
+  覆盖('grok')
+  const 已登录 = await 检查一个('grok')
+  assert.deepEqual([已登录.程序.版本, 已登录.登录], ['Grok Build 2.0.5', true])
+  const { 模型们 } = await ACP模型目录(Agent按键.grok)
+  assert.deepEqual(模型们.map(项 => 项.id), ['host/default', 'host/selected'])
+  assert.deepEqual(await ACP试跑(Agent按键.grok, 根, '检测'), { 文: 'ok 1', stopReason: 'end_turn' })
+
+  const 做 = (动作, 要) => 节点动作(根, { 动作, ...要 })
+  const { 编号 } = await 做('加节点', { 类型: 'grok', 名字: 'Grok 节点' })
+  const 会话Of = () => 节点Of(库, 编号).外部.会话
+  await 做('对节点说', { 编号, 话: '第一轮' })
+  await 等到(() => !ACP在跑(根, 编号))
+  const 原会话 = 会话Of()
+  assert.ok(原会话, 节点Of(库, 编号).外部?.reason)
+  await 做('对节点说', { 编号, 话: '第二轮' })
+  await 等到(() => !ACP在跑(根, 编号))
+  assert.equal(会话Of(), 原会话)
+  const { 条们 } = await 做('Codex对话', { 编号 })
+  assert.deepEqual(条们.filter(条 => 条.谁 === 'grok').map(条 => 条.文), ['ok 1', 'ok 2'])
+})
+
+test('Pi 模型切换验证原生服务商、Magpie 网关和实际思考强度', async () => {
+  const 假Pi = String.raw`
+    import { createInterface } from 'node:readline'
+    let model = { provider: 'custom', id: 'models/same' }, thinkingLevel = 'off'
+    for await (const line of createInterface({ input: process.stdin })) {
+      const { id, type, provider, modelId, level } = JSON.parse(line)
+      const response = { id, type: 'response', command: type, success: true }
+      if (type === 'get_state') response.data = { model, thinkingLevel }
+      else if (type === 'get_available_models') response.data = { models: [
+        { provider: 'custom', id: 'models/same', name: 'Same name' },
+        { provider: 'second', id: 'models/same', name: 'Same name', reasoning: true,
+          thinkingLevelMap: { minimal: null, xhigh: 'xhigh', max: null } },
+        { provider: 'invalid/key', id: 'ambiguous' },
+      ] }
+      else if (type === 'get_available_thinking_levels') response.data = { levels: ['off', 'low', 'medium', 'high', 'xhigh'] }
+      else if (type === 'set_model' && model.provider !== provider && provider === 'second' && modelId === 'models/same') {
+        model = { provider, id: modelId }
+        response.data = model
+      } else if (type === 'set_model' && provider === 'blueprint-magpie' && ['group/smoke-route', 'group/wrong-gateway'].includes(modelId)) {
+        model = { provider, id: modelId, baseUrl: modelId.endsWith('smoke-route') ? 'http://127.0.0.1:3425/v1' : 'https://example.invalid/v1' }
+      } else if (type === 'set_thinking_level' && (model.provider === 'second' && ['high', 'xhigh'].includes(level) ||
+        model.provider === 'blueprint-magpie' && level === 'off')) {
+        thinkingLevel = level
+      } else {
+        response.success = false
+        response.error = 'Pi 收到错误的模型命令'
+      }
+      console.log(JSON.stringify(response))
+    }
+  `
+  const Magpie = { provider: 'blueprint-magpie', config: { baseUrl: 'http://127.0.0.1:3425/v1' } }
+  const Pi = Pi连接({ argv: [process.execPath, '--input-type=module', '-e', 假Pi] }, {}, tmpdir(), Magpie)
+  try {
+    assert.deepEqual(await Pi.模型目录(5000), [
+      { id: 'custom/models/same', provider: 'custom', 名字: 'Same name · custom', 档们: ['off'] },
+      { id: 'second/models/same', provider: 'second', 名字: 'Same name · second', 档们: ['off', 'low', 'medium', 'high', 'xhigh'] },
+    ])
+    assert.deepEqual(await Pi.当前模型(), { model: 'custom/models/same', effort: 'off' })
+    assert.deepEqual(await Pi.设模型({ model: 'second/models/same', effort: 'high' }), { model: 'second/models/same', effort: 'high' })
+    assert.deepEqual(await Pi.设模型({ model: 'second/models/same', effort: 'high' }), { model: 'second/models/same', effort: 'high' })
+    await assert.rejects(Pi.设模型({ effort: 'max' }), /不提供此思考强度/)
+    assert.deepEqual(await Pi.设模型({ effort: 'xhigh' }), { model: 'second/models/same', effort: 'xhigh' })
+    await assert.rejects(Pi.设模型({ model: 'models/same' }), /错误的模型命令/)
+    assert.deepEqual(await Pi.设模型({ model: 'magpie:group/smoke-route' }), { model: 'magpie:group/smoke-route', effort: 'off' })
+    assert.deepEqual(await Pi.设模型({ model: 'second/models/same', effort: 'high' }), { model: 'second/models/same', effort: 'high' })
+    await assert.rejects(Pi.设模型({ model: 'magpie:group/wrong-gateway' }), /没有应用 Blueprint 的 Magpie 网关/)
+  } finally { Pi.关() }
+})

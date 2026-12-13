@@ -66,7 +66,7 @@ test('删除失败留着下拉和错误，重试用原请求编号；删别的�
     assert.equal(g.calls.some(call => call[0] === 'removed'), false);
 });
 
-function store() {
+function store({ separateStatus = false } = {}) {
     const events = new Map(), sources = {}, calls = []; let respond, fail = false;
     const makeStore = initial => { let value = initial; const listeners = new Set(); return {
         getSnapshot: () => value, set: next => { value = next; for (const listener of listeners) listener(); }, subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); } }; };
@@ -81,10 +81,43 @@ function store() {
             return { ok: true, json: async () => respond ? respond : { ok: true, sessions: rows } };
         } };
     vm.createContext(sandbox); vm.runInContext(source, sandbox);
-    const ctx = { inject: (_deps, apply) => apply({ effect: callback => callback(), get: key => ({ workspaces: { list: sources.workspaces }, sessions: { list: sources.nativeSessions }, uiSession: { sessionStatus: sources.status } })[key] }), effect: callback => callback() };
+    const services = new Map([
+        ['workspaces', { list: sources.workspaces }], ['sessions', { list: sources.nativeSessions }],
+        ['uiSession', separateStatus ? new Proxy({}, { get(_target, key) {
+            if (key === 'sessionStatus') throw new Error('uiSession.sessionStatus 须单独注入');
+        } }) : { sessionStatus: sources.status }],
+    ]);
+    const pending = new Set();
+    function activate() {
+        for (const entry of pending) {
+            if (!entry.dependencies.every(name => services.has(name))) continue;
+            pending.delete(entry); entry.apply(ctx);
+        }
+    }
+    const ctx = { get: key => services.get(key), effect: callback => callback(), inject(dependencies, apply) {
+        pending.add({ dependencies, apply }); activate();
+    } };
     const api = sandbox.createBlueprintProjects(ctx);
-    return { api, calls, sources, rows, snapshot: api.hooks.blueprintProjects.getSnapshot, response: value => { respond = value; }, fail: value => { fail = value; } };
+    return { api, calls, sources, rows, snapshot: api.hooks.blueprintProjects.getSnapshot, response: value => { respond = value; }, fail: value => { fail = value; },
+        registerStatus: () => { services.set('uiSession.sessionStatus', sources.status); activate(); } };
 }
+
+test('工作区和模型服务先就绪，兼容 dsh 内置和延迟注册的会话状态', () => {
+    for (const separateStatus of [false, true]) {
+        const f = store({ separateStatus });
+        assert.equal(f.snapshot().workspaces.items[0].workspaceId, project.root);
+        assert.ok(f.api.modelSettings);
+        f.sources.status.set(new Map([[project.root, { running: true, pendingInteraction: { kind: 'question' } }]]));
+        if (separateStatus) {
+            assert.equal(f.snapshot().status.size, 0);
+            f.registerStatus();
+        }
+        assert.equal(f.snapshot().status.get(project.root).running, true);
+        assert.equal(f.snapshot().status.get(project.root).pendingInteraction, true);
+        f.sources.status.set(new Map());
+        assert.equal(f.snapshot().status.size, 0);
+    }
+});
 
 test('成功才更新项目列表，旧目录与工作区在途响应不能复活已删除项目，同路径新项目仍可出现', async () => {
     const f = store(); await f.api.refreshBlueprintProjects();

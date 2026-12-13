@@ -7,6 +7,7 @@
 import { 开信息库, 节点Of, 提方案, 方案Of, 节点文件相对, 提纸条, 撤纸条, 纸条上限 } from '../../defaults/src/内核/index.js'
 import { 送纸条 } from './启停.js'
 import { 工具说明 } from '../../defaults/src/页.js'
+import { 外部Agent们 } from '../../defaults/src/外部agent/目录.js'
 import { 能派外置们, 外置键Of } from '../../defaults/src/外部agent/可派.js'
 import { 读子代理开关 } from '../../defaults/src/外部agent/开关.js'
 import { 大师们 } from './大师.js'
@@ -14,7 +15,7 @@ import { 大师们 } from './大师.js'
 /** 节点简介（卡上那一句）最多几个字（11-26 由 12 改成 25，要求账构 186）。 */
 export const 简介上限 = 25
 /** 外部节点类型在 propose_nodes 里的写法。 */
-export const 外置名 = Object.freeze({ codex: 'codex', 'claude-code': 'claude-code' })
+export const 外置名 = Object.freeze(Object.fromEntries(外部Agent们.map(项 => [项.类型, 项.类型])))
 
 /** 这个项目此刻能派的外部节点：「Agent 选择」页打开了、本机测试记录还通过（defaults 外部agent/可派.js）。读不到 → []。 */
 export const 可派外置 = (根, 记录文件) => { try { return 根 ? 能派外置们(根, 记录文件) : [] } catch { return [] } }

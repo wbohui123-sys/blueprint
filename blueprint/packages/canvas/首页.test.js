@@ -1,7 +1,7 @@
 // 主页（11-23）：左边一列按高度自动算每组摆几张；三组怎么分；灰树从卡的右边横着长。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { 首页分配, 首页分组, 灰树排, 首页尺寸, 节点小字, 首个名字, 模型单Of, 首页模式们, 模式的节点 } from './首页.js';
+import { 首页分配, 首页分组, 灰树排, 首页尺寸, 节点小字, 首个名字, 模型单Of, 读首页外部模型目录, 首页外部模型条, 首页首节点, 首页模式们, 模式的节点 } from './首页.js';
 
 test('每组摆几张按高度算：放得下就全摆，放不下轮着分、留出「还有 N 个」那一行；空组不占地方', () => {
   assert.deepEqual(首页分配([2, 3, 2], 2000), [2, 3, 2], '高够就全摆');
@@ -59,6 +59,116 @@ test('输入框的模型单：dsh 目录摊成一列；先选上次挑的，再�
   assert.equal(模型单Of({ ...目录, default: null }).选, 1, 'Flash');
   assert.equal(模型单Of({ groups: [{ id: 'x', models: [{ id: 'a' }] }] }).选, 0);
   assert.equal(模型单Of(null).选, -1);
+});
+
+test('首页同一个菜单按 Agent 列模型，目录更新后按 Agent 和模型 ID 保持选择', () => {
+  const dsh = { groups: [{ id: 'ds', name: 'DeepSeek API', models: [{ id: 'shared' }] }] };
+  const codex = { key: 'codex', 可用: true, 当前: { model: 'shared', effort: 'medium' }, 模型们: [{ id: 'shared', 名字: 'GPT', 默认档: 'medium', 档们: ['low', 'medium'] }] };
+  const 外部 = 首页外部模型条([
+    { key: 'pi', 可用: true, 当前: { model: 'provider/model/version' }, 模型们: [{ id: 'provider/model/version', 名字: 'Pi 模型' }] },
+    { key: 'antigravity', 可用: true, 当前: { model: 'gemini-active', effort: 'high' }, 模型们: [] },
+    { key: 'kimiCode', 可用: true, 当前: { model: 'shared' }, 模型们: [{ id: 'shared', 名字: 'Kimi 模型' }] },
+    { key: 'miniMaxCode', 可用: true, 当前: { model: 'minimax/model' }, 模型们: [{ id: 'minimax/model', 名字: 'MiniMax 模型' }] },
+    { key: 'grok', 可用: true, 当前: { model: 'grok-4.7' }, 模型们: [{ id: 'grok-4.7', 名字: 'Grok 4.7' }] },
+    codex,
+  ]);
+  const 记 = 'agent:["codex","shared"]';
+  const { 单, 选 } = 模型单Of(dsh, 记, 外部);
+  assert.deepEqual(单.map(项 => 项.组), ['DeepSeek API', 'Codex', 'Claude Code', 'Google Antigravity', 'Pi', 'Kimi Code', 'MiniMax Code', 'Grok Build']);
+  assert.equal(单[选].类型, 'codex');
+  assert.equal(单.find(项 => 项.类型 === 'claude-code').禁用, true);
+  const anti = 单.find(项 => 项.类型 === 'antigravity');
+  assert.equal(anti.model, 'gemini-active');
+  assert.equal(anti.名, 'gemini-active');
+  assert.equal(anti.reasoning.defaultEffort, 'high');
+  assert.equal(anti.当前模型, true);
+  assert.deepEqual(单[选].reasoning, { defaultEffort: 'medium', efforts: [{ id: 'low', name: 'low' }, { id: 'medium', name: 'medium' }] });
+  const 换目录 = 模型单Of({ groups: [...dsh.groups, { id: 'other', models: [{ id: 'other' }] }] }, 记, 外部);
+  assert.equal(换目录.单[换目录.选].类型, 'codex');
+  for (const [类型, model] of [['kimi-code', 'shared'], ['minimax-code', 'minimax/model'], ['grok', 'grok-4.7']]) {
+    const 新选 = 模型单Of(dsh, 'agent:' + JSON.stringify([类型, model]), 外部);
+    assert.deepEqual(首页首节点('run', 新选.单[新选.选]), { 类型, 外部模型: { model, effort: '' } });
+  }
+  assert.equal(模型单Of(dsh, 记, 首页外部模型条([])).选, 0, '已关闭的 Agent 无法继续选中');
+});
+
+test('Pi 下的同名模型标出各自套餐，并按原服务商路由', () => {
+  const 外部 = 首页外部模型条([{ key: 'pi', 可用: true, 当前: { model: 'opencode-go/shared' }, 模型们: [
+    { id: 'opencode-go/shared', provider: 'opencode-go', 名字: '同名模型 · opencode-go' },
+    { id: 'github-copilot/shared', 名字: '同名模型 · github-copilot' },
+    { id: 'opencode/shared', provider: 'opencode', 名字: '同名模型 · opencode' },
+    { id: 'magpie:opencode/shared', 名字: '同名模型 · opencode', 来源: 'magpie', 档们: ['high'] },
+  ] }]);
+  assert.deepEqual(外部.filter(项 => 项.类型 === 'pi').map(项 => [项.组, 项.名]), [
+    ['Pi', '同名模型 · OpenCode Go'], ['Pi', '同名模型 · GitHub Copilot'], ['Pi', '同名模型 · opencode'],
+    ['Pi · Magpie', '同名模型 · opencode'],
+  ]);
+  for (const provider of ['opencode-go', 'github-copilot']) {
+    const model = provider + '/shared';
+    const { 单, 选 } = 模型单Of(null, 'agent:' + JSON.stringify(['pi', model]), 外部);
+    assert.deepEqual(首页首节点('run', 单[选]), { 类型: 'pi', 外部模型: { model, effort: '' } });
+  }
+  const magpie = 外部.find(项 => 项.组键 === 'pi:magpie');
+  assert.deepEqual(magpie.reasoning.efforts, [{ id: 'high', name: 'high' }]);
+  assert.deepEqual(首页首节点('run', { ...magpie, reasoningEffort: 'high' }), {
+    类型: 'pi', 外部模型: { model: 'magpie:opencode/shared', effort: 'high' },
+  });
+});
+
+test('Grok Build 标明套餐内模型，第三方和自动模型显示账号计费', () => {
+  const 外部 = 首页外部模型条([{ key: 'grok', 可用: true, 当前: { model: 'grok-4.7' }, 模型们: [
+    { id: 'grok-4.7', 名字: 'Grok 4.7' }, { id: 'claude-opus', 名字: 'Claude Opus' }, { id: 'auto', 名字: 'Auto' },
+  ] }]);
+  assert.deepEqual(外部.filter(项 => 项.类型 === 'grok').map(项 => 项.名), [
+    'Grok 4.7 · Grok Build 套餐', 'Claude Opus · Grok Build 账号计费', 'Auto · Grok Build 账号计费',
+  ]);
+});
+
+test('首页开工把模型交给对应外部节点，DSH 模式照常生成专用节点', () => {
+  assert.deepEqual(首页首节点('plan', { provider: 'deepseek', model: 'flash' }), { 类型: '专家', 大师: 'plan' });
+  assert.deepEqual(首页首节点('plan', { 类型: 'codex', model: 'gpt-selected', reasoningEffort: 'high' }),
+    { 类型: 'codex', 外部模型: { model: 'gpt-selected', effort: 'high' } });
+  assert.deepEqual(首页首节点('标准', { 类型: 'antigravity', model: '' }), { 类型: 'antigravity' });
+  assert.deepEqual(首页首节点('标准', { 类型: 'pi', model: 'provider/model/version' }),
+    { 类型: 'pi', 外部模型: { model: 'provider/model/version', effort: '' } });
+});
+
+test('首页将 Antigravity 当前模型置前，当前档位不会出现在其他模型上', () => {
+  const 外部 = 首页外部模型条([{ key: 'antigravity', 可用: true,
+    当前: { model: 'active', effort: 'high' }, 档们: ['off', 'high'], 模型们: [{ id: 'other' }, { id: 'active' }] }]);
+  assert.deepEqual(外部.filter(项 => 项.类型 === 'antigravity').map(项 => [项.model, 项.reasoning.defaultEffort, 项.reasoning.efforts.map(x => x.id)]),
+    [['active', 'high', ['off', 'high']], ['other', undefined, []]]);
+});
+
+test('首页没有收到实际模型时保留未读取到状态，不自动选择目录里的模型', () => {
+  const 外部 = 首页外部模型条([{ key: 'antigravity', 可用: true, 当前: null, 模型们: [{ id: 'other' }] }]);
+  const { 单, 选 } = 模型单Of(null, '', 外部);
+  assert.equal(单[选].类型, 'antigravity');
+  assert.equal(单[选].model, '');
+  assert.equal(单[选].名, '未读取到');
+  assert.equal(单[选].当前模型, true);
+  assert.equal(单[选].未读, true);
+  assert.equal(单.find(项 => 项.model === 'other').未读, undefined);
+});
+
+test('运行中的旧后端仍可给首页读出 Codex 模型和 Agent 就绪状态', async () => {
+  const 路径 = [];
+  const 状态 = { 开关: { codex: true, claudeCode: true, pi: true }, 就绪: { codex: true, pi: true } };
+  const 模型 = { id: 'gpt-available', 名字: 'GPT', 档们: ['medium'] };
+  const 目录 = await 读首页外部模型目录(undefined, async 路 => {
+    const 末 = 路.split('/').at(-1);
+    路径.push(末);
+    const value = { status: 状态, 'models?project=%2Ftest': { codex: { 模型们: [模型], 当前: { model: 模型.id, effort: 'medium' } } } }[末];
+    return { json: async () => ({ ok: !!value, value }) };
+  }, '/test');
+  assert.deepEqual(路径, ['home-models?project=%2Ftest', 'status', 'models?project=%2Ftest']);
+  assert.deepEqual(目录.find(项 => 项.key === 'codex'), { key: 'codex', 可用: true, 模型们: [模型], 当前: { model: 模型.id, effort: 'medium' } });
+  assert.deepEqual(目录.find(项 => 项.key === 'pi'), { key: 'pi', 可用: true, 模型们: [], 目录待重启: true });
+  const Pi = 首页外部模型条(目录).find(项 => 项.类型 === 'pi');
+  assert.equal(Pi.名, '未读取到');
+  assert.equal(Pi.model, '');
+  assert.equal(Pi.禁用, undefined);
+  assert.equal(目录.find(项 => 项.key === 'claudeCode').可用, false);
 });
 
 test('模板那一组（11-24）：能新建时第一行是「新建模板」；加了星的模板排前面，别的照原来的先后', () => {

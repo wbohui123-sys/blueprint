@@ -1,12 +1,15 @@
 // Codex 节点走 app-server 会话（11-25；11-26 服务只在做的时候开着）：开一轮、插话、打断、接着上一轮的会话、做完挂收件、对话记录。用一个假的 app-server。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, mkdirSync, realpathSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { existsSync, mkdtempSync, rmSync, mkdirSync, realpathSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { 开信息库, 关信息库, 节点Of, 开节点, 待你的 } from './src/index.js'
+import { 改外部 } from './src/内核/节点.js'
 import { 程序覆盖 } from './src/外部agent/程序.js'
-import { Codex说, Codex停, Codex在跑, 读Codex对话, 关项目Codex, Codex清单 } from './src/外部agent/Codex会话.js'
+import { 写子代理模型 } from './src/外部agent/开关.js'
+import { Codex说, Codex停, Codex在跑, Codex分叉, Codex当前模型, 读Codex对话, 关项目Codex, Codex清单, 对话记录相对 } from './src/外部agent/Codex会话.js'
 
 const 在mac = process.platform === 'darwin'
 const 歇 = ms => new Promise(好 => setTimeout(好, ms))
@@ -19,21 +22,59 @@ function 搭(t, 剧本) {
   const 记 = join(夹, 'calls.jsonl'), 程序 = join(夹, 'app-server.mjs')
   writeFileSync(join(夹, '剧本.json'), JSON.stringify(剧本))
   writeFileSync(程序, `
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 const 剧本 = JSON.parse(readFileSync(${JSON.stringify(join(夹, '剧本.json'))}, 'utf8'))
+const 档 = ${JSON.stringify(join(夹, 'threads.json'))}
+const 线程们 = existsSync(档) ? JSON.parse(readFileSync(档, 'utf8')) : {}
+const 存 = () => writeFileSync(档, JSON.stringify(线程们))
 const out = m => process.stdout.write(JSON.stringify(m) + '\\n')
-let 缓 = '', 回合 = null, 第 = 0
-const 完 = (状 = 'completed') => { const id = 回合; 回合 = null; out({ method: 'turn/completed', params: { threadId: 'T1', turn: { id, status: 状, items: [] } } }) }
+let 缓 = '', 回合 = null, 线 = 'T1', 第 = 0
+const 告 = (method, params) => out({ method, params: { threadId: 线, ...params } })
+const 完 = (状 = 'completed') => {
+  const turn = { id: 回合, status: 状, items: [] }
+  线程们[线].turns.push(turn); 存()
+  回合 = null
+  告('turn/completed', { turn })
+}
 process.stdin.on('data', d => { 缓 += d; let i; while ((i = 缓.indexOf('\\n')) >= 0) { const l = 缓.slice(0, i); 缓 = 缓.slice(i + 1); if (!l.trim()) continue
-  const m = JSON.parse(l); appendFileSync(${JSON.stringify(记)}, JSON.stringify({ method: m.method, params: m.params, argv: process.argv.slice(2) }) + '\\n')
-  if (m.method === 'initialize') out({ id: m.id, result: { userAgent: 'fake' } })
-  else if (m.method === 'thread/start') out({ id: m.id, result: { thread: { id: 'T1' } } })
-  else if (m.method === 'thread/resume') out({ id: m.id, result: { thread: { id: m.params.threadId } } })
-  else if (m.method === 'turn/start') { 第 = readFileSync(${JSON.stringify(记)}, 'utf8').split('\\n').filter(l => l.includes('"turn/start"')).length; const 幕 = 剧本[Math.min(第 - 1, 剧本.length - 1)]; 回合 = 'U' + 第; out({ id: m.id, result: { turn: { id: 回合, status: 'inProgress', items: [] } } }); out({ method: 'turn/started', params: { threadId: 'T1', turn: { id: 回合 } } })
-    if (!幕.hang) setTimeout(() => { out({ method: 'item/completed', params: { threadId: 'T1', turnId: 回合, item: { type: 'fileChange', changes: [{ path: 'a.txt', kind: { type: 'add' } }] } } }); if (幕.img) { writeFileSync(${JSON.stringify(家)} + '/' + 幕.img, 'png'); out({ method: 'item/completed', params: { threadId: 'T1', turnId: 回合, item: { type: 'imageGeneration', savedPath: ${JSON.stringify(家)} + '/' + 幕.img } } }) } out({ method: 'item/completed', params: { threadId: 'T1', turnId: 回合, item: { type: 'agentMessage', text: 幕.say } } }); 完() }, 30) }
-  else if (m.method === 'turn/steer') { out({ id: m.id, result: { turnId: 回合 } }); setTimeout(() => { out({ method: 'item/completed', params: { threadId: 'T1', turnId: 回合, item: { type: 'agentMessage', text: '收到插话，做好了。' } } }); 完() }, 30) }
-  else if (m.method === 'turn/interrupt') { out({ id: m.id, result: {} }); 完('interrupted') }
-  else if (m.id != null) out({ id: m.id, result: {} })
+  const m = JSON.parse(l), p = m.params || {}
+  const 回 = result => out({ id: m.id, result })
+  appendFileSync(${JSON.stringify(记)}, JSON.stringify({ method: m.method, params: m.params, argv: process.argv.slice(2), 网关令牌: !!process.env.BLUEPRINT_MAGPIE_TOKEN }) + '\\n')
+  const 原 = 线程们[p.threadId] || { id: 'T1', modelProvider: 'openai', turns: [{ id: 'U1', status: 'completed' }, { id: 'U2', status: 'completed' }] }
+  if (m.method === 'initialize') 回({ userAgent: 'fake' })
+  else if (m.method === 'config/read') 回({ config: { model: 'codex-host', model_reasoning_effort: 'ultra' } })
+  else if (m.method === 'thread/start') {
+    const thread = { id: 'T1', modelProvider: p.modelProvider || 'openai', turns: [] }
+    线程们.T1 = thread; 存(); 回({ thread })
+  } else if (m.method === 'thread/resume') 回({ thread: 原 })
+  else if (m.method === 'thread/read') 回({ thread: 原 })
+  else if (m.method === 'thread/fork') {
+    const id = 'T' + (Object.keys(线程们).length + (线程们.T1 ? 1 : 2))
+    const turns = p.lastTurnId ? 原.turns.slice(0, 原.turns.findIndex(turn => turn.id === p.lastTurnId) + 1) : 原.turns
+    const thread = { id, modelProvider: p.modelProvider || 原.modelProvider, turns: turns.map(turn => ({ ...turn, id: 'Fork' + turn.id })) }
+    线程们[id] = thread; 存(); 回({ thread })
+  } else if (m.method === 'turn/start') {
+    第 = readFileSync(${JSON.stringify(记)}, 'utf8').split('\\n').filter(l => l.includes('"turn/start"')).length
+    const 幕 = 剧本[Math.min(第 - 1, 剧本.length - 1)]
+    线 = p.threadId; 回合 = 'U' + 第
+    回({ turn: { id: 回合, status: 'inProgress', items: [] } })
+    告('turn/started', { turn: { id: 回合 } })
+    if (幕.实际) 告('thread/settings/updated', { threadSettings: 幕.实际 })
+    if (!幕.hang) setTimeout(() => {
+      告('item/completed', { turnId: 回合, item: { type: 'fileChange', changes: [{ path: 'a.txt', kind: { type: 'add' } }] } })
+      if (幕.img) {
+        const savedPath = ${JSON.stringify(家)} + '/' + 幕.img
+        writeFileSync(savedPath, 'png')
+        告('item/completed', { turnId: 回合, item: { type: 'imageGeneration', savedPath } })
+      }
+      告('item/completed', { turnId: 回合, item: { type: 'agentMessage', text: 幕.say } })
+      完()
+    }, 30)
+  } else if (m.method === 'turn/steer') {
+    回({ turnId: 回合 })
+    setTimeout(() => { 告('item/completed', { turnId: 回合, item: { type: 'agentMessage', text: '收到插话，做好了。' } }); 完() }, 30)
+  } else if (m.method === 'turn/interrupt') { 回({}); 完('interrupted') }
+  else if (m.id != null) 回({})
 } })
 `)
   程序覆盖.set('codex', { 命令: [process.execPath, 程序] })
@@ -41,11 +82,75 @@ process.stdin.on('data', d => { 缓 += d; let i; while ((i = 缓.indexOf('\\n'))
   t.after(async () => { 关项目Codex(根); await 歇(50); 程序覆盖.delete('codex'); if (原家 === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = 原家; 关信息库(根); for (const 夹们 of [外, 夹, 家]) rmSync(夹们, { recursive: true, force: true }) })
   const 库 = 开信息库(根, { 新建: true })
   const 号 = 开节点(库, { 类型: 'codex', 名字: '美术概念' })
-  return { 根, 库, 号, 调用们: () => { try { return readFileSync(记, 'utf8').trim().split('\n').map(l => JSON.parse(l)) } catch { return [] } } }
+  return { 根, 库, 号, 家, 调用们: () => { try { return readFileSync(记, 'utf8').trim().split('\n').map(l => JSON.parse(l)) } catch { return [] } } }
 }
 
+test('Codex 用 Magpie 模型时继续历史，同源换模型沿用会话，网关离线后可切回原生', { skip: !在mac }, async t => {
+  const { 根, 库, 号, 家, 调用们 } = 搭(t, [{ say: '原生。' }, { say: '网关。', 实际: { model: 'vendor/first' } }, { say: '另一模型。' }, { say: '切回。' }])
+  let 已连接 = true
+  const 网关 = createServer((req, res) => {
+    res.writeHead(已连接 && req.url === '/api/hello' ? 200 : 503, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ name: 'magpie' }))
+  })
+  await new Promise((resolve, reject) => { 网关.once('error', reject); 网关.listen(0, '127.0.0.1', resolve) })
+  const 原设置夹 = process.env.XDG_CONFIG_HOME
+  process.env.XDG_CONFIG_HOME = 家
+  t.after(async () => {
+    if (原设置夹 === undefined) delete process.env.XDG_CONFIG_HOME
+    else process.env.XDG_CONFIG_HOME = 原设置夹
+    await new Promise(resolve => 网关.close(resolve))
+  })
+  const port = 网关.address().port
+  mkdirSync(join(家, 'magpie'))
+  writeFileSync(join(家, 'magpie', 'settings.json'), JSON.stringify({ port }))
+  const 说完 = async (话, 线程) => {
+    await Codex说(根, 号, 话)
+    await 等到(() => 节点Of(库, 号).外部?.state === 'done' && !Codex清单().some(会 => 会.根 === 根), 话)
+    assert.equal(节点Of(库, 号).外部.线程, 线程)
+  }
+
+  await 写子代理模型('codex', { model: 'codex-original' }, 根)
+  await 说完('原生提问', 'T1')
+  await 写子代理模型('codex', { model: 'magpie:vendor/first', effort: 'high' }, 根)
+  await 说完('通过 Magpie 继续', 'T2')
+  const 第一次网关 = 调用们().find(调用 => 调用.method === 'turn/start' && 调用.网关令牌)
+  assert.equal(第一次网关.params.model, 'vendor/first')
+  assert.equal(第一次网关.params.effort, 'high')
+  assert.ok(第一次网关.argv.includes(`model_providers.blueprint_magpie.base_url="http://127.0.0.1:${port}/v1"`))
+  assert.equal(节点Of(库, 号).外部.model, 'magpie:vendor/first')
+  assert.ok(existsSync(join(根, 对话记录相对(号), '..', '对话-T1.jsonl')))
+  assert.deepEqual((await 读Codex对话(根, 号)).filter(行 => 行.分叉锚).map(行 => 行.分叉锚), ['ForkU1', 'U2'])
+
+  改外部(库, 号, e => ({ ...e, 模型: { model: 'magpie:vendor/second' } }))
+  await 说完('在 Magpie 内换模型', 'T2')
+  assert.equal(调用们().find(调用 => 调用.method === 'thread/resume').params.threadId, 'T2')
+  assert.equal(调用们().filter(调用 => 调用.method === 'turn/start').at(-1).params.effort, undefined)
+  const 历史 = await 读Codex对话(根, 号)
+  已连接 = false
+  await assert.rejects(Codex说(根, 号, '网关离线'), /Magpie 未连接/)
+  assert.equal(节点Of(库, 号).外部.线程, 'T2')
+  assert.deepEqual(await 读Codex对话(根, 号), 历史)
+  改外部(库, 号, e => ({ ...e, 模型: { model: 'codex-native' } }))
+  await 说完('回到原生', 'T3')
+  assert.deepEqual(调用们().filter(调用 => 调用.method === 'thread/fork').map(调用 => 调用.params.modelProvider), ['blueprint_magpie', 'openai'])
+  assert.deepEqual(调用们().filter(调用 => 调用.method === 'turn/start').map(调用 => [调用.params.model, 调用.网关令牌]),
+    [['codex-original', false], ['vendor/first', true], ['vendor/second', true], ['codex-native', false]])
+  assert.deepEqual((await 读Codex对话(根, 号)).filter(行 => 行.谁 === '你').map(行 => 行.文), ['原生提问', '通过 Magpie 继续', '在 Magpie 内换模型', '回到原生'])
+})
+
+test('Codex 用原生线程接口从指定轮次分叉，保持待机', { skip: !在mac }, async t => {
+  const { 根, 号, 调用们 } = 搭(t, [])
+  const 回 = await Codex分叉(根, { 编号: 号, 外部: { 线程: 'T1' } }, 'U1')
+  assert.equal(回.会话, 'T2')
+  assert.equal(回.锚点.get('U1'), 'ForkU1')
+  const calls = 调用们()
+  assert.deepEqual(calls.map(c => c.method), ['initialize', 'initialized', 'thread/read', 'thread/fork'])
+  assert.equal(calls.at(-1).params.lastTurnId, 'U1')
+  assert.equal(Codex在跑(根, 号), false)
+})
+
 test('Codex 会话：第一次开会话带开场、之后只送用户的话；做完挂收件（有问号待回答、没有待确认）；对话记录有你说的、它说的、改的文件', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
-  const { 根, 库, 号, 调用们 } = 搭(t, [{ say: '三张概念图出好了。', img: 'gen.png' }, { say: '要换成雨夜吗？', img: 'gen.png' }])
+  const { 根, 库, 号, 调用们 } = 搭(t, [{ say: '三张概念图出好了。', img: 'gen.png', 实际: { model: 'codex-actual', effort: 'high' } }, { say: '要换成雨夜吗？', img: 'gen.png' }])
   assert.equal(await Codex说(根, 号, '先出主角', { 开场: '你是图上的「美术概念」。' }), 'start')
   const 服务 = Codex清单().find(x => x.根 === 根)
   assert.ok(服务?.pid && 服务.起于 > 0, '在做的时候当前运行里有它（带起点）')
@@ -69,6 +174,8 @@ test('Codex 会话：第一次开会话带开场、之后只送用户的话；�
   assert.deepEqual(条们.filter(x => x.类 === '图').map(x => x.文件), ['素材/AI生成/gen.png', '素材/AI生成/gen-2.png'])
   assert.equal(readFileSync(join(根, '素材/AI生成/gen-2.png'), 'utf8'), 'png')
   assert.equal(条们[0].文, '先出主角', '记录里只有用户的话，不带开场')
+  assert.deepEqual([条们[4].model, 条们[4].effort], ['codex-actual', 'high'])
+  assert.deepEqual(await Codex当前模型(根, { model: 'codex-selected' }), { model: 'codex-selected', effort: 'ultra' })
 })
 
 test('Codex 会话：在做的时候说话插进这一轮（steer）；暂停打断（interrupt），状态成停了；服务关了以后再说话接着原来的会话（resume）', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {

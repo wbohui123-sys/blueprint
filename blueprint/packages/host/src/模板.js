@@ -11,6 +11,7 @@
  * 放哪：系统自带的在 `blueprint/模板/<名>/`，用户存的在 `~/.blueprint/templates/<名>/`（和大师卡、预设一样，所有项目共用）；同名用户的优先。
  * 用：整棵建成新的一棵树（最上面一排），全部停着；复印不是链接，开出来以后各改各的。带来的大师卡同名的已经有了（用户的、自带的）就用已有的，不覆盖。
  */
+import { 类型们 } from '../../defaults/src/内核/节点.js'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -30,7 +31,7 @@ export const 自带模板夹 = join(bundle根, '模板')
 export const 模板草稿夹 = () => process.env.BLUEPRINT_TEMPLATE_DRAFTS_DIR || join(homedir(), '.blueprint', '模板草稿')
 
 const 清 = v => String(v ?? '').trim()
-const 类型们 = ['普通', '专家', 'codex', 'claude-code']
+
 /** 模板名也是文件夹名，规矩和大师卡一样。 */
 export const 认模板名 = 名 => { try { return 认大师名(名) } catch (e) { throw new Error(String(e.message).replace('大师要写名字', '模板要写名字')) } }
 

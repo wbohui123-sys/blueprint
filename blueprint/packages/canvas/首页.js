@@ -12,6 +12,8 @@
 //   点蓝图卡进那张蓝图；点模板卡新建一个项目，照模板整棵开出来（都停着，根先开口；11-23 用户：「默认新建一个项目」）。
 // 原来背后那张神经网络（`首页神经网络.js`）不再挂：界面上只有节点、按钮、字和分割线。第一个节点建好，首页整片收起。
 import { 译 } from '../../../viewer/界面语言.js';
+import { Agent按类型, 外部Agent们 } from '../defaults/src/外部agent/目录.js';
+import { 外部模型值, useACP模型档 } from './加节点.js';
 
 /** 几何（24 格的图纸上）：每组最多几张（星标不限，最近、模板 4 张）；展开填满可用高度。卡 216×44、一行 52；组头一行 24、组间 24；「还有 N 个」一行 28；上下留 24（布局甲：贴左边的一条，从顶上排下来）。灰树节点 156×36、一行 46、一列 184，离卡 48。 */
 export const 首页尺寸 = Object.freeze({ 每组: Object.freeze([Infinity, 4, 4]), 展开: 9, 卡宽: 216, 卡高: 44, 行: 52, 头: 24, 组间: 24, 更多: 28, 留: 24, 灰宽: 156, 灰高: 36, 灰行: 46, 灰列: 184, 离卡: 48, 拐: 24 });
@@ -180,7 +182,7 @@ export const 首个名字 = 话 => String(话 || '').split('\n').map(行 => 行.
  * `开蓝图(key)`、`星标(key, on)`、`删蓝图(key)`（确认、移进回收站都在 layout 那边，回 Promise）、`用模板(名)`（回 Promise）；`读树(path)`：回那张蓝图的节点们 [{ 键, 名字, 类型, 大师, 接在 }]；
  * `开着`：加节点面板开着没有；`开文件夹()`：输入框下面那个按钮；`路径`：这张空白蓝图已经有的文件夹（没有＝还没建）。
  */
-function 空图首页({ 让方标 = false, 蓝图们 = [], 模板们 = [], 开蓝图, 星标, 删蓝图, 改蓝图, 用模板, 编模板, 开空白页, 删模板, 读树, 开工, 模型目录 = null, 开着 = false, 开文件夹, 路径 = '', 左, 右 }) {
+function 空图首页({ 让方标 = false, 蓝图们 = [], 模板们 = [], 开蓝图, 星标, 删蓝图, 改蓝图, 用模板, 编模板, 开空白页, 删模板, 读树, 开工, 模型目录 = null, 外部模型目录 = null, 开着 = false, 开文件夹, 路径 = '', 左, 右 }) {
   const 底 = React.useRef(null), 列 = React.useRef(null), 树缓存 = React.useRef(new Map()), 指着 = React.useRef('');
   const 旧分组 = React.useRef(null), 停展开动画 = React.useRef(null);
   const [高, set高] = React.useState(640), [展开, set展开] = React.useState(null), [灰, set灰] = React.useState(null), [话, set话] = React.useState(''), [忙, set忙] = React.useState('');
@@ -316,7 +318,7 @@ function 空图首页({ 让方标 = false, 蓝图们 = [], 模板们 = [], 开�
         h('div', { className: 'bpc-home-heading' },
           h('h1', null, h('span', null, 'One blueprint.'), h('span', null, 'The whole picture.')),
           h('p', { className: 'bpc-home-chinese', lang: 'zh-CN' }, h('span', null, '一张蓝图，'), h('span', null, '掌控全局'))),
-        h(首页输入框, { 开工, 模型目录, 开文件夹, 路径 }),
+        h(首页输入框, { 开工, 模型目录, 外部模型目录, 开文件夹, 路径 }),
         话 && !组们.length ? h('p', { className: 'bpc-home-error bpc-home-where', role: 'alert' }, 话) : null),
       组们.length ? h('nav', { ref: 列, className: 'bpc-home-list', 'data-open': 展开 ? '' : undefined, 'data-under-mark': 让方标 ? '' : undefined, 'aria-label': 译('蓝图和模板'), onScroll: () => { if (指着.current) { 指着.current = ''; set灰(null); } } },
         组们.map(组),
@@ -332,14 +334,77 @@ function 空图首页({ 让方标 = false, 蓝图们 = [], 模板们 = [], 开�
 
 /* ── 主页输入框：样子照 1.1.1 首页（layout 项目入口的 bp-home-form），提交走新流程（`开工(话, { 模型, 附件们 })`）。 ── */
 export const 附件上限 = Object.freeze({ 个: 20, 字节: 20 * 1024 * 1024 });
-/** 模型目录（dsh 的 llm.models：{ groups: [{ id, name, models: [{ id, name, reasoning }] }], default }）摊成一列；先选上次挑的、再部署默认、再 Flash、再第一个。 */
-export function 模型单Of(目录, 记 = '') {
+const 首页模型键 = 项 => 项.类型 ? 'agent:' + JSON.stringify([项.类型, 项.model]) : 项.provider + '/' + 项.model;
+export async function 读首页外部模型目录(signal, 请求 = fetch, 项目路径) {
+  const 读 = async 路 => {
+    const 回 = await 请求('/studio/api/subagents/' + 路, { credentials: 'same-origin', cache: 'no-store', signal });
+    const 数据 = await 回.json().catch(() => null);
+    return 数据?.ok ? 数据.value : null;
+  };
+  const 项目查询 = 项目路径 ? '?project=' + encodeURIComponent(项目路径) : '';
+  const 目录 = await 读('home-models' + 项目查询);
+  if (Array.isArray(目录?.外部们)) return 目录.外部们;
+  // 桌面进程较早启动时，仍可读它已有的就绪状态和原生 Agent 目录。
+  const 状态 = await 读('status');
+  if (!状态) throw new Error(译('模型目录读取失败'));
+  const 可用 = key => 状态.开关?.[key] === true && 状态.就绪?.[key] === true;
+  const 原生 = 外部Agent们.some(项 => 项.驱动 === '原生' && 可用(项.key)) ? await 读('models' + 项目查询) : null;
+  return 外部Agent们.map(({ key, 驱动 }) => ({
+    key, 可用: 可用(key),
+    模型们: 可用(key) ? (原生?.[key]?.模型们 || []).map(模型 => ({ ...模型, 档们: 模型.档们 || 原生[key].档们 || [] })) : [],
+    ...(原生?.[key]?.当前 ? { 当前: 原生[key].当前 } : {}),
+    ...(原生?.[key]?.档们 ? { 档们: 原生[key].档们 } : {}),
+    ...(驱动 === 'ACP' && 可用(key) && !原生?.[key]?.模型们?.length ? { 目录待重启: true } : {}),
+  }));
+}
+const 首页Pi套餐 = new Map([
+  ['opencode-go', 'OpenCode Go'],
+  ['github-copilot', 'GitHub Copilot'],
+]);
+// Grok Build 的套餐内模型。其余模型和自动路由的费用取决于账号。
+const 首页Grok套餐模型 = new Set(['grok-4.7', 'grok-4.6', 'grok-4.5', 'composer-2.5']);
+export function 首页外部模型条(目录) {
+  const 按键 = new Map((目录 || []).map(项 => [项.key, 项]));
+  return 外部Agent们.flatMap(({ key, 类型, 名 }) => {
+    const 项 = 按键.get(key);
+    const 组 = { 类型, 组: 名, 组键: 类型 };
+    if (!项?.可用) return [{ ...组, model: '', 名: 目录 == null ? 译('正在读模型…') : 译('在 Agent 管理中启用后可用'), 禁用: true }];
+    const 当前 = 项.当前?.model || '';
+    const 模型们 = (项.模型们 || []).filter(模型 => 模型.id && 模型.id !== 当前);
+    模型们.unshift((当前 && 项.模型们?.find(模型 => 模型.id === 当前)) || { id: 当前 });
+    return 模型们.map(模型 => {
+      const { effort, 档们 } = 外部模型值(项, { model: 模型.id }, null, 类型);
+      let 名字 = 模型.名字 || 模型.id || 译('未读取到');
+      const 网关 = 模型.来源 === 'magpie' || 模型.id.startsWith('magpie:');
+      let 套餐;
+      if (类型 === 'pi' && !网关) {
+        const provider = 模型.provider || 模型.id.split('/')[0];
+        const 后缀 = ' · ' + provider;
+        套餐 = 首页Pi套餐.get(provider);
+        if (套餐 && 名字.endsWith(后缀)) 名字 = 名字.slice(0, -后缀.length);
+      } else if (类型 === 'grok' && 模型.id) {
+        套餐 = 首页Grok套餐模型.has(模型.id) ? 译('Grok Build 套餐') : 译('Grok Build 账号计费');
+      }
+      return { ...组, ...(网关 ? { 组: 名 + ' · Magpie', 组键: 类型 + ':magpie' } : {}),
+        model: 模型.id, 名: 套餐 ? 名字 + ' · ' + 套餐 : 名字,
+        ...(当前 === 模型.id ? { 当前模型: true } : {}), ...(!模型.id ? { 未读: true } : {}),
+        reasoning: { defaultEffort: effort || undefined, efforts: 档们.map(id => ({ id, name: id })) } };
+    });
+  });
+}
+/** 先选上次挑的可用项，再用项目默认项。外部目录刷新时按 Agent 和模型 ID 保持选择。 */
+export function 模型单Of(目录, 记 = '', 外部条 = []) {
   const 单 = [];
-  for (const g of 目录?.groups || []) for (const m of g.models || []) 单.push({ provider: g.id, model: m.id, 名: m.name || m.id, 组: g.name || g.id, reasoning: m.reasoning || null });
-  let 选 = 记 ? 单.findIndex(x => x.provider + '/' + x.model === 记) : -1;
+  for (const g of 目录?.groups || []) for (const m of g.models || []) 单.push({ provider: g.id, model: m.id, 名: m.name || m.id, 组: g.name || g.id, 组键: 'dsh:' + g.id, reasoning: m.reasoning || null });
+  const dsh占位 = !单.length && 外部条.length
+    ? [{ provider: '', model: '', 名: 目录 ? 译('还没有可用的模型') : 译('正在读模型…'), 组: 'DeepSeek Harness', 组键: 'dsh:', 禁用: true }]
+    : [];
+  const 合 = [...dsh占位, ...单, ...外部条];
+  let 选 = 记 ? 合.findIndex(x => !x.禁用 && 首页模型键(x) === 记) : -1;
   if (选 < 0 && 目录?.default) 选 = 单.findIndex(x => x.provider === 目录.default.provider && x.model === 目录.default.model);
   if (选 < 0) 选 = 单.findIndex(x => /flash/i.test(x.model));
-  return { 单, 选: 单.length ? Math.max(0, 选) : -1 };
+  if (选 < 0) 选 = 合.findIndex(x => !x.禁用);
+  return { 单: 合, 选 };
 }
 const 附件大小 = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB';
 const 读成base64 = file => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
@@ -362,17 +427,28 @@ const 模式字 = 键 => 键 === 'spark' ? { 名: 'spark', 开: 'spark', 说: �
   : { 名: 'run', 开: 译('通用节点'), 说: 译('直接做'), 介绍: 译('常规节点，直接开始') };
 /** 模式 → 第一个节点交给后台的类型和大师（spark、plan 是系统自带的专家卡）。 */
 export const 模式的节点 = 模式 => 模式 === 'plan' || 模式 === 'spark' ? { 类型: '专家', 大师: 模式 } : { 类型: '普通' };
+export const 首页首节点 = (模式, 模型) => 模型?.类型 && Object.hasOwn(Agent按类型, 模型.类型)
+  ? { 类型: 模型.类型, ...(模型.model || 模型.reasoningEffort ? { 外部模型: { model: 模型.model || '', effort: 模型.reasoningEffort || '' } } : {}) }
+  : 模式的节点(模式);
 const 记模式键 = 'studio-首页-模式';
 const 下箭头 = '<svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 1l4 4 4-4"/></svg>';
 
-function 首页输入框({ 开工, 模型目录, 开文件夹, 路径 = '' }) {
+function 首页输入框({ 开工, 模型目录, 外部模型目录, 开文件夹, 路径 = '' }) {
   const [字, set字] = React.useState(''), [附件们, set附件们] = React.useState([]), [忙, set忙] = React.useState(false), [话, set话] = React.useState('');
   const [拖着, set拖着] = React.useState(false), 文件 = React.useRef(null);
-  const 记 = React.useMemo(() => { try { return localStorage.getItem(记模型键) || ''; } catch { return ''; } }, []);
-  const { 单 } = React.useMemo(() => 模型单Of(模型目录, 记), [模型目录, 记]);
-  const [选, set选] = React.useState(-1), [档, set档] = React.useState('');
+  const [选键, set选键] = React.useState(() => { try { return localStorage.getItem(记模型键) || ''; } catch { return ''; } });
+  const { 单, 选 } = React.useMemo(() => 模型单Of(模型目录, 选键, 首页外部模型条(外部模型目录)), [模型目录, 外部模型目录, 选键]);
+  const [档, set档] = React.useState('');
+  const 模型 = 单[选] || null, 外部 = !!模型?.类型;
+  const Agent = Agent按类型[模型?.类型];
+  const 查模型档 = Agent?.驱动 === 'ACP' && !模型.当前模型 ? 模型.model : '';
+  const 模型档 = useACP模型档(Agent?.key, 查模型档, 路径);
+  const 实际档 = 模型档?.目录 ? 外部模型值(模型档.目录, { model: 查模型档 }, null, 模型.类型) : null;
+  const 档们 = 实际档 ? 实际档.档们.map(id => ({ id })) : 模型?.reasoning?.efforts || [];
+  const 默认档 = 实际档 ? 实际档.effort : 模型?.reasoning?.defaultEffort || '';
+  const 当前档 = 档们.some(x => x.id === 档) ? 档 : 外部 ? 默认档 : '';
   const [模式, set模式] = React.useState(() => { try { const 记的 = localStorage.getItem(记模式键); return 首页模式们.some(x => x.键 === 记的) ? 记的 : '标准'; } catch { return '标准'; } });
-  const 这模式 = 首页模式们.find(x => x.键 === 模式) || 首页模式们[0];
+  const 这模式 = 首页模式们.find(x => x.键 === (外部 ? '标准' : 模式)) || 首页模式们[0];
   // 模式面板：点钮打开，点外面、按 Esc、选了一个都收起。
   const [模式开, set模式开] = React.useState(false), 模式框 = React.useRef(null);
   React.useEffect(() => {
@@ -382,8 +458,6 @@ function 首页输入框({ 开工, 模型目录, 开文件夹, 路径 = '' }) {
     document.addEventListener('pointerdown', 外, true); document.addEventListener('keydown', 键, true);
     return () => { document.removeEventListener('pointerdown', 外, true); document.removeEventListener('keydown', 键, true); };
   }, [模式开]);
-  React.useEffect(() => { if (单.length && (选 < 0 || 选 >= 单.length)) set选(模型单Of(模型目录, 记).选); }, [单.length]);
-  const 模型 = 选 >= 0 ? 单[选] : null, 档们 = 模型?.reasoning?.efforts || [], 默认档 = 档们.find(x => x.id === 模型?.reasoning?.defaultEffort);
   const 加 = async 列 => {
     const 新 = [...列].filter(Boolean);
     if (!新.length) return;
@@ -403,15 +477,24 @@ function 首页输入框({ 开工, 模型目录, 开文件夹, 路径 = '' }) {
     if (附件们.some(x => !x.data)) { set话(译('有附件没读出来，先移除它')); return; }
     set忙(true); set话('');
     try {
-      if (模型) { try { localStorage.setItem(记模型键, 模型.provider + '/' + 模型.model); } catch {} }
+      const 外部未选模型 = 外部 && 模型.当前模型 && 选键 !== 首页模型键(模型);
+      const 原生 = 外部 && Agent按类型[模型.类型].驱动 === '原生';
+      const 指定档 = 档 === 当前档 ? 档 : '';
+      if (模型 && !外部未选模型) { try { localStorage.setItem(记模型键, 首页模型键(模型)); } catch {} }
       try { localStorage.setItem(记模式键, 模式); } catch {}
-      await 开工(文, { 模式, 模型: 模型 ? { provider: 模型.provider, model: 模型.model, reasoningEffort: 档 || 默认档?.id || '' } : null,
+      await 开工(文, { 模式: 这模式.键, 模型: 模型 ? { ...(外部 ? { 类型: 模型.类型 } : { provider: 模型.provider }),
+        model: 外部未选模型 ? '' : 模型.model,
+        reasoningEffort: 外部 ? 指定档 || (原生 && !外部未选模型 ? 默认档 : '') : 当前档 || 默认档 } : null,
         附件们: 附件们.map(x => ({ name: x.name, data: x.data })) });
       set字(''); 附件们.forEach(x => x.预览 && URL.revokeObjectURL(x.预览)); set附件们([]);
     } catch (error) { set话(error?.message || String(error)); }
     finally { set忙(false); }
   };
-  const 组们 = []; for (const [i, m] of 单.entries()) { const 组 = 组们.find(g => g.名 === m.组) || (组们.push({ 名: m.组, 们: [] }), 组们[组们.length - 1]); 组.们.push([i, m]); }
+  const 组们 = new Map();
+  for (const m of 单) {
+    if (!组们.has(m.组键)) 组们.set(m.组键, { 名: m.组, 们: [] });
+    组们.get(m.组键).们.push(m);
+  }
   return h('form', { className: 'bpc-home-ask', 'data-busy': 忙 ? '' : undefined, 'data-drag': 拖着 ? '' : undefined, onSubmit: e => { e.preventDefault(); void 交(); },
       onDragOver: e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); set拖着(true); } },
       onDragLeave: e => { if (!e.currentTarget.contains(e.relatedTarget)) set拖着(false); },
@@ -431,18 +514,19 @@ function 首页输入框({ 开工, 模型目录, 开文件夹, 路径 = '' }) {
       h('button', { type: 'button', className: 'bpc-home-attach', disabled: 忙, 'aria-pressed': !!路径,
         'aria-label': 路径 ? 译('换一个文件夹') : 译('打开文件夹'), title: 路径 ? 译('在这个文件夹里干活：{path}', { path: 路径 }) + ' · ' + 译('点了换一个') : 译('打开一个已有的文件夹，节点就在里面干活；不选就开始时新建一个'),
         onClick: () => 开文件夹?.(), dangerouslySetInnerHTML: { __html: 文件夹图 } }),
-      h('select', { className: 'bpc-home-model', value: 选 >= 0 ? String(选) : '', disabled: 忙 || !单.length, 'aria-label': 译('模型'), title: 模型 ? 模型.组 + ' · ' + 模型.名 : '',
-        onChange: e => { set选(Number(e.target.value)); set档(''); } },
-        单.length ? 组们.map(g => h('optgroup', { key: g.名, label: g.名 }, g.们.map(([i, m]) => h('option', { key: i, value: String(i) }, m.名))))
-          : h('option', { value: '' }, 模型目录 ? 译('还没有可用的模型') : 译('正在读模型…'))),
-      档们.length ? h('select', { className: 'bpc-home-model bpc-home-effort', value: 档, disabled: 忙, 'aria-label': 译('思考程度'), onChange: e => set档(e.target.value) },
-        h('option', { value: '' }, 默认档 ? 译('默认') + ' · ' + (默认档.name || 默认档.id) : 译('默认')),
+      h('select', { className: 'bpc-home-model', value: 模型 ? 首页模型键(模型) : '', disabled: 忙, 'aria-label': 译('模型'), title: 模型 ? 模型.组 + ' · ' + 模型.名 : '',
+        onChange: e => { set选键(e.target.value); set档(''); set模式开(false); } },
+        !模型 ? h('option', { value: '', disabled: true }, 模型目录 && 外部模型目录 ? 译('还没有可用的模型') : 译('正在读模型…')) : null,
+        [...组们].map(([键, g]) => h('optgroup', { key: 键, label: g.名 }, g.们.map(m => h('option', { key: 首页模型键(m), value: 首页模型键(m), disabled: m.禁用 || m.未读 }, m.名))))),
+      外部 || 档们.length ? h('select', { className: 'bpc-home-model bpc-home-effort', value: 当前档, disabled: 忙 || !档们.length, 'aria-label': 译('思考强度'), onChange: e => set档(e.target.value) },
+        外部 ? (!档们.some(x => x.id === 当前档) ? h('option', { value: 当前档, disabled: !当前档 }, 当前档 || (模型档?.正在读 ? 译('正在读模型…') : 译('未读取到'))) : null)
+          : h('option', { value: '' }, 默认档 ? 译('默认') + ' · ' + (档们.find(x => x.id === 默认档)?.name || 默认档) : 译('默认')),
         档们.map(x => h('option', { key: x.id, value: x.id, title: x.description || undefined }, x.name || x.id))) : null,
       h('div', { ref: 模式框, className: 'bpc-home-mode' },
-        h('button', { type: 'button', className: 'bpc-home-mode-btn', disabled: 忙, 'aria-haspopup': 'listbox', 'aria-expanded': 模式开,
-          'aria-label': 译('模式') + ' · ' + 模式字(这模式.键).名, title: 模式字(这模式.键).说, onClick: () => set模式开(!模式开) },
+        h('button', { type: 'button', className: 'bpc-home-mode-btn', disabled: 忙 || 外部, 'aria-haspopup': 'listbox', 'aria-expanded': !外部 && 模式开,
+          'aria-label': 译('模式') + ' · ' + 模式字(这模式.键).名, title: 外部 ? 译('外部 Agent 使用 run 模式') : 模式字(这模式.键).说, onClick: () => set模式开(!模式开) },
           h('span', null, 模式字(这模式.键).名), h('i', { 'aria-hidden': true, dangerouslySetInnerHTML: { __html: 下箭头 } })),
-        模式开 ? h('div', { className: 'bpc-home-modes', role: 'listbox', 'aria-label': 译('模式') },
+        模式开 && !外部 ? h('div', { className: 'bpc-home-modes', role: 'listbox', 'aria-label': 译('模式') },
           首页模式们.map(x => h('button', { key: x.键, type: 'button', role: 'option', 'aria-selected': x.键 === 模式,
             onClick: () => { set模式(x.键); set模式开(false); try { localStorage.setItem(记模式键, x.键); } catch {} } },
             h('b', null, 模式字(x.键).名, h('small', null, 模式字(x.键).开)),

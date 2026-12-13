@@ -162,6 +162,29 @@ test('默认连接可直接删除，不擅自迁移默认；模型单项移除�
   assert.equal((await f.manager.modelCatalog()).default, null)
 })
 
+test('新版模型目录优先使用独立服务，继续过滤已删除的路由', async () => {
+  const f = fixture({ providers: { removed: { apiKeyEnv: 'BLUEPRINT_API_DELETED_REMOVED' } } })
+  const accountGroup = { id: 'deepseek-account', models: [{ id: 'account-model', reasoning: { efforts: [{ id: 'high' }], defaultEffort: 'high' } }] }
+  const failure = { id: 'unavailable', message: 'Provider unavailable' }
+  f.services.sessionController.modelCatalog = () => assert.fail('应读取独立模型服务')
+  f.services.modelController = {
+    async catalog() {
+      return {
+        default: { provider: 'removed', model: 'old-model' },
+        routableProviders: ['removed', 'deepseek-account'],
+        groups: [{ id: 'removed', models: [{ id: 'old-model' }] }, accountGroup],
+        failures: [{ id: 'removed', message: 'Removed provider' }, failure],
+      }
+    },
+  }
+  assert.deepEqual(await f.manager.modelCatalog(), {
+    default: null, routableProviders: ['deepseek-account'], groups: [accountGroup],
+    failures: [failure], removedProviders: ['removed'],
+  })
+  delete f.services.sessionController
+  assert.deepEqual((await f.manager.list()).routable, ['deepseek-account'])
+})
+
 test('内置连接可删除，重新创建管理器也不出现，删除后不会回退到环境凭据', async () => {
   const f = fixture({ keys: { DEEPSEEK_API_KEY: 'external-key' } })
   assert.equal((await f.manager.list()).providers.find(p => p.id === 'deepseek-official').deletable, true)

@@ -147,6 +147,81 @@ test('队员（11-27）：图纸的树里带队员标记的会话记下来（换
   assert.deepEqual(发们.map(([u, b]) => [u, b.动作, b.编号, b.项目]), [['/studio/api/platform', '暂停', 'N1.1', '/p']])
 })
 
+test('Pi 对话从 Pi 目录选模型和思考强度，保存到当前节点', async () => {
+  const ctx = 页(), 状态 = [], 请求 = [], 保存 = [], 生效 = []
+  ctx.document = { styleSheets: [] }
+  let 下标 = 0
+  ctx.react = {
+    useState: v => { const i = 下标++; if (!(i in 状态)) 状态[i] = typeof v === 'function' ? v() : v; return [状态[i], x => { 状态[i] = x }] },
+    useEffect: f => 生效.push(f), useLayoutEffect: () => {}, useRef: v => ({ current: v }),
+  }
+  ctx.fetch = async url => {
+    请求.push(url)
+    return { json: async () => ({ ok: true, value: { pi: {
+      当前: { model: 'provider-a/same', effort: 'low' },
+      模型们: [
+        { id: 'provider-a/same', provider: 'provider-a', 名字: '同名模型 · provider-a', 档们: ['low', 'high'] },
+        { id: 'provider-b/same', provider: 'provider-b', 名字: '同名模型 · provider-b', 档们: ['low', 'high'] },
+        { id: 'magpie:provider-b/same', 名字: '同名模型 · provider-b', 来源: 'magpie', 档们: ['off', 'low'] },
+      ],
+    } } }) }
+  }
+  vm.runInContext('this.Composer = BlueprintExternalComposer;', ctx)
+  const 参数 = { 家: { 谁: 'pi', 名: 'Pi', ACP: true }, 头: {}, 只说话: true, 套: true, 编号: 'N71',
+    平台: async 要 => { 保存.push(JSON.parse(JSON.stringify(要))); return { 模型: 要.外部模型 } } }
+  const 画 = () => { 下标 = 0; return ctx.Composer(参数) }
+  const 找 = (树, 判) => {
+    if (Array.isArray(树)) return 树.map(x => 找(x, 判)).find(Boolean);
+    if (!树 || typeof 树 !== 'object') return null;
+    return 判(树) ? 树 : 找(树.children, 判);
+  }
+  const 按 = 条件 => 找(画(), n => n.type === 'button' && 条件(n)).props.onClick()
+  const 等 = () => new Promise(resolve => setImmediate(resolve))
+  画(); 生效[0](); await 等()
+  assert.deepEqual(请求, ['/studio/api/subagents/models?agent=pi'])
+  assert.ok(!找(画(), n => n.type?.name === 'BlueprintAgentQuota'))
+  assert.equal(找(画(), n => n.props['aria-haspopup'] === 'menu').props.title, '同名模型 · provider-a · Low')
+
+  // Changing only thinking keeps the account's model selection.
+  按(n => n.props['aria-haspopup'] === 'menu')
+  按(n => 字(n).includes('思考强度'))
+  assert.equal(找(画(), n => n.props.title === 'Low').props['aria-checked'], true)
+  assert.doesNotMatch(字(画()), /跟随|默认/)
+  按(n => n.props.title === 'High')
+  await 等()
+  assert.deepEqual(保存.at(-1), { 动作: '设外部模型', 编号: 'N71', 外部模型: { model: '', effort: 'high' } })
+
+  按(n => n.props['aria-haspopup'] === 'menu')
+  按(n => 字(n).startsWith('模型'))
+  const Magpie组 = 找(画(), n => n.props.role === 'group' && 字(n).startsWith('Magpie'))
+  assert.ok(Magpie组)
+  按(n => n.props.title === '同名模型 · provider-b')
+  await 等()
+  assert.deepEqual(保存.at(-1), { 动作: '设外部模型', 编号: 'N71', 外部模型: { model: 'provider-b/same', effort: 'high' } })
+  按(n => n.props['aria-haspopup'] === 'menu')
+  按(n => 字(n).startsWith('模型'))
+  找(找(画(), n => n.props.role === 'group' && 字(n).startsWith('Magpie')), n => n.props.title === '同名模型 · provider-b').props.onClick()
+  await 等()
+  assert.deepEqual(保存.at(-1), { 动作: '设外部模型', 编号: 'N71', 外部模型: { model: 'magpie:provider-b/same', effort: '' } })
+})
+
+test('Antigravity 对话显示项目为下轮选的模型，以及当前运行的实际模型与档位', () => {
+  const ctx = 页()
+  ctx.document = { styleSheets: [] }
+  ctx.react = {
+    useState: v => [typeof v === 'function' ? v() : v, () => {}], useEffect: () => {},
+    useLayoutEffect: () => {}, useRef: v => ({ current: v }),
+  }
+  vm.runInContext('this.Composer = BlueprintExternalComposer;', ctx)
+  const 参数 = { 家: { 谁: 'antigravity', 名: 'Google Antigravity', ACP: true },
+    头: { model: 'gemini-pro', effort: 'high', 项目模型: { model: 'gemini-flash', effort: 'low' } }, 只说话: true, 套: true, 编号: 'N71' }
+  const 下轮 = ctx.Composer(参数)
+  assert.match(字(下轮), /gemini-flash.*Low/)
+  assert.doesNotMatch(字(下轮), /跟随|默认/)
+  参数.头.在跑 = true
+  assert.match(字(ctx.Composer(参数)), /gemini-pro.*High/)
+})
+
 test('Codex、Claude Code 的队员（11-27）：只有 dsh 的队员接管 dsh 输入框；对话页按队员编号读、在不在做照图上的；带队的话画成「带队的说」；输入框只说话，Claude 的写明交给带队的转达', async () => {
   const ctx = 页()
   ctx.document = { styleSheets: [], hidden: false }
@@ -170,6 +245,32 @@ test('Codex、Claude Code 的队员（11-27）：只有 dsh 的队员接管 dsh 
   const 组 = 框.type(框.props), 组全 = JSON.stringify(组, (k, v) => typeof v === 'function' ? undefined : v)
   assert.ok(!/bpx-c-add|bpx-c-model|bpx-c-quota/.test(组全), '没有附件、模型、额度')
   assert.match(组.props.className, /bp-chat-body/); assert.match(组全, /data-composer-seat/); assert.match(组全, /话会交给带队的 N5 转达/)
+})
+
+test('外部 ACP 对话从带原生锚点的完成轮次分叉，并打开新节点', async () => {
+  const ctx = 页()
+  let 第几 = 0
+  const 条们 = [{ 类: '结束', 状态: 'completed', at: '第一轮', 分叉锚: 'minimax:turn-1' },
+    { 类: '结束', 状态: 'failed', at: '第二轮' },
+    { 类: '结束', 状态: 'completed', at: '第三轮' }]
+  ctx.react = { useState: v => [第几++ === 0 ? 条们 : typeof v === 'function' ? v() : v, () => {}], useRef: v => ({ current: v }), useEffect() {}, useLayoutEffect() {}, useMemo: f => f() }
+  Object.assign(ctx, { use界面语言() {}, 文件查询: () => null, use已删文件: () => new Set(), BlueprintNodeText: 'NodeText' })
+  const 调用 = [], 新 = { 编号: 'N2', 名字: '剧本 · 分支', 类型: 'minimax-code' }
+  ctx.fetch = async (_url, 参) => { 调用.push(JSON.parse(参.body)); return { json: async () => ({ ok: true, value: 新 }) } }
+  vm.runInContext('this.Chat = BlueprintCodexChat;', ctx)
+  const { promise, resolve } = Promise.withResolvers()
+  const 页面 = ctx.Chat({ node: { root: '/p', id: 'N1', 外部: { 执行者: 'MiniMax Code', ACP: 'miniMaxCode' } },
+    pin: null, onOpenBranch: resolve })
+  const 找分叉 = 组 => {
+    if (!组 || typeof 组 !== 'object') return []
+    if (组.type === 'button' && 组.children?.includes('分叉')) return [组]
+    return (组.children || []).flat(Infinity).flatMap(找分叉)
+  }
+  const 按钮们 = 找分叉(页面)
+  assert.equal(按钮们.length, 1)
+  按钮们[0].props.onClick()
+  assert.deepEqual(await promise, 新)
+  assert.deepEqual(调用, [{ 动作: '外部对话分支', 上一层: 'N1', 截至: '第一轮', 项目: '/p' }])
 })
 
 test('外部节点卡上重置、切版本（11-28）：对话页听画布那一声，是这个节点就马上重读，别的节点不动', () => {
@@ -223,6 +324,25 @@ test('顶栏额度只画本机已开启且就绪的账号，额度未返回时�
   assert.match(JSON.stringify(格), /Codex 额度/)
   assert.match(JSON.stringify(格), /剩 25%/)
   assert.equal(格.children[1].children[0].props.家, 'codex', '后面是圆环')
+})
+
+test('新 Agent 共用顶栏额度入口，真实零额度和其他账号的查看方式可以同时显示', () => {
+  const ctx = 页()
+  ctx.react = {
+    useState: v => [Array.isArray(v) ? ['codex', 'kimiCode', 'miniMaxCode', 'antigravity', 'pi', 'grok'] :
+      v === false ? true : { 窗们: [{ 键: '5h', 剩: 0 }] }, () => {}],
+    useEffect: () => {}, useRef: v => ({ current: v }), Fragment: 'F',
+  }
+  vm.runInContext('this.条 = BlueprintToolbarQuotas;', ctx)
+  const [分组] = ctx.条({ root: '/p' }).children
+  const 页面 = 分组.type(分组.props)
+  const 内容 = JSON.stringify(页面)
+  assert.match(内容, /剩 0%/)
+  assert.match(内容, /MiniMax Code/)
+  assert.match(内容, /Antigravity CLI 输入 \/usage/)
+  assert.match(内容, /额度由所选模型的服务商提供/)
+  assert.match(内容, /grok\.com\/dashboard\/usage/)
+  assert.equal(页面.props['data-level'], 'red')
 })
 
 test('顶栏独立读取本机状态，旧响应不能把已关闭的额度加回来', async () => {

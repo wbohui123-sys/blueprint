@@ -1,11 +1,15 @@
 /** 随 Blueprint 固定的 Codex／Claude Code 命令行在哪、用什么环境、套哪一份项目边界。
  * 外部节点（`外部worker.js`）和左窗「Agent 选择」页的登录检查、「试一次」共用这一份，节点和面板看到的是同一个程序。
  * 11-18 从 1.1.8 的 `node/src/外部程序.js` 搬回来；边界换成新结构的 `隔离.js`（在项目里做：整个项目能读写，系统文档碰不到）。 */
-import { readFileSync, existsSync, realpathSync, mkdirSync, readdirSync } from 'node:fs'
+import { accessSync, constants, readFileSync, existsSync, realpathSync, mkdirSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
-import { 范围Of, 系统临时目录, 用户私人位置 } from '../隔离.js'
+import { pathToFileURL } from 'node:url'
+import { 范围Of, 系统临时目录, 用户私人位置, 在内, 真路径 } from '../隔离.js'
+import { Agent按键 } from './目录.js'
+import { WindowsAgent程序 } from './Windows程序.js'
 
 const require = createRequire(import.meta.url)
 
@@ -28,6 +32,9 @@ function 找包(名) {
 
 /** 测试换成假程序用：key → { 命令 }。正式运行不碰。 */
 export const 程序覆盖 = new Map()
+
+const ClaudeSDK路径 = () => createRequire(找包('@deepseek-ai/dsh-subagent-claude-code/package.json')).resolve('@anthropic-ai/claude-agent-sdk')
+export const 加载ClaudeSDK = () => import(pathToFileURL(ClaudeSDK路径()).href)
 
 /** 版本号比大小（只比 主.次.补，预发布后缀不管）：a 比 b 新 → 正数。 */
 const 比版本 = (a, b) => {
@@ -61,12 +68,27 @@ export function 程序位置(key) {
     return 桌面 && 比版本(桌面.版本, pkg.version) > 0 ? { ...随包, 版本: 桌面.版本, 命令: [桌面.程序], 来源: 'ChatGPT' } : 随包
   }
   if (key === 'claudeCode') {
-    const provider = createRequire(找包('@deepseek-ai/dsh-subagent-claude-code/package.json'))
-    const sdk = createRequire(join(dirname(provider.resolve('@anthropic-ai/claude-agent-sdk')), 'package.json'))
+    const sdk = createRequire(ClaudeSDK路径())
     const platform = dirname(sdk.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`))
     const binary = join(platform, process.platform === 'win32' ? 'claude.exe' : 'claude')
     if (!existsSync(binary)) throw new Error('随包的 Claude Code 程序不在')
     return { 版本: null, 命令: [binary], 状态: ['auth', 'status', '--json'], 登录: ['auth', 'login'], 版本参数: ['--version'] }
+  }
+  const Agent = Agent按键[key]
+  if (Agent?.驱动 === 'ACP') {
+    if (process.platform === 'win32') {
+      const 命令 = WindowsAgent程序(Agent)
+      if (命令) return { 命令, 登录: Agent.登录, 状态: Agent.登录状态, 版本参数: ['--version'] }
+      throw new Error(`${Agent.名} 的 ${Agent.程序} 程序不在`)
+    }
+    const 夹们 = [join(homedir(), '.local', 'bin'), ...(process.env.PATH || '').split(delimiter), '/opt/homebrew/bin', '/usr/local/bin']
+    if (Agent.安装目录) 夹们.push(join(homedir(), ...Agent.安装目录))
+    if (key === 'miniMaxCode' && process.env.MCODE_INSTALL_DIR) 夹们.push(join(process.env.MCODE_INSTALL_DIR, 'bin'))
+    for (const 夹 of 夹们.filter(isAbsolute)) {
+      const 文件 = join(夹, Agent.程序)
+      try { accessSync(文件, constants.X_OK); return { 命令: [文件], 登录: Agent.登录, 状态: Agent.登录状态, 版本参数: ['--version'] } } catch {}
+    }
+    throw new Error(`${Agent.名} 的 ${Agent.程序} 程序不在`)
   }
   throw new Error('没有这家 Agent')
 }
@@ -84,12 +106,45 @@ function Codex可写() {
   return [join(home, 'tmp'), join(home, 'installation_id')]
 }
 
+export const Pi设置目录 = () => resolve((process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent')).replace(/^~(?=\/|$)/, homedir()))
+// Windows ACL 按目录授予写入。把 Blueprint 的账号和设置放在单独的目录，避免授予原生 Pi 档案的写权限。
+export const PiWindows设置目录 = () => join(Pi设置目录(), 'blueprint-windows')
+export const Pi会话根 = () => join(Pi设置目录(), 'sessions', 'blueprint')
+export const Pi项目会话目录 = 根 => join(Pi会话根(), createHash('sha256').update(根).digest('hex'))
+
+function ACP数据目录(key, 根) {
+  const 存储 = Agent按键[key]?.会话存储
+  if (!存储) return null
+  const home = homedir()
+  const 默认 = join(home, ...存储)
+  let 位置
+  if (key === 'kimiCode') 位置 = process.env.KIMI_CODE_HOME
+  if (key === 'grok') 位置 = process.env.GROK_HOME
+  if (key === 'miniMaxCode') {
+    const profile = process.env.MINIMAX_PROFILE
+    位置 = process.env.MINIMAX_DATA_DIR?.trim() || process.env.MAVIS_DATA_DIR?.trim() ||
+      (profile && profile !== 'default' && /^[\w-]+$/.test(profile) ? 默认 + '-' + profile : undefined)
+  }
+  if (!位置) return 默认
+  const 路径 = 真路径(resolve(根, 位置.replace(/^~(?=\/|$)/, home)))
+  if (在内(路径, 真路径(home)) || dirname(路径) === 路径) throw new Error('Agent 数据目录需要指向专用文件夹')
+  return 路径
+}
+
 /**
  * 和节点一样的项目边界（`隔离.js` 的 范围Of）：整个项目能读写，系统文档、上一级别的项目、私人文件夹碰不到。
  * Codex 多放行它自己要写的那两处。`节` 给了编号，临时目录就是这个节点自己的那一个。
  */
 export function 外部范围(根, 节, key) {
   const 范围 = 范围Of(null, 根, 节)
+  if (key === 'pi') {
+    const 配置 = Pi设置目录()
+    const 程序文件 = ['auth.json', 'auth.json.lock', 'settings.json.lock', 'trust.json.lock'].map(名 => join(配置, 名))
+    const 项目会话 = Pi项目会话目录(范围.根)
+    return { ...范围, 写: [...范围.写, 项目会话, ...程序文件], 读: [...范围.读, 项目会话], 护: [...范围.护, Pi会话根()] }
+  }
+  const 存储 = ACP数据目录(key, 范围.根)
+  if (存储) return { ...范围, 读: [...范围.读, 存储], 写: [...范围.写, 存储] }
   return key === 'codex' ? { ...范围, 写: [...范围.写, ...Codex可写()] } : 范围
 }
 
@@ -108,7 +163,12 @@ export function 外部临时目录(范围) {
 
 /** 套完边界以后再补的环境：Codex 的状态库放进临时目录；Claude Code 的命令工具在自己的临时目录里建东西，默认在边界外的 /private/tmp（1.1.8 实测）。 */
 export function 外部环境(key, env) {
-  if (key === 'codex') { const 夹 = join(env.TMPDIR, 'codex-state'); mkdirSync(夹, { recursive: true }); return { ...env, CODEX_SQLITE_HOME: 夹 } }
+  if (key === 'codex') {
+    const 临时 = [env.TMPDIR, env.TEMP, env.TMP].find(路径 => typeof 路径 === 'string' && isAbsolute(路径)) || 系统临时目录()
+    const 夹 = join(临时, 'codex-state')
+    mkdirSync(夹, { recursive: true })
+    return { ...env, CODEX_SQLITE_HOME: 夹 }
+  }
   if (key === 'claudeCode') return { ...env, CLAUDE_CODE_TMPDIR: env.TMPDIR }
   return env
 }

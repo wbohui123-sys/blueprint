@@ -4,6 +4,7 @@ import { readFile, writeFile as 写文件 } from 'node:fs/promises'
 // 内容没变就不写（11-28）：dsh 看 client.js 的修改时间、大小判断要不要把插件就地换新，白写一次 Blueprint 界面就从头来一次。
 const writeFile = async (url, text) => { if (await readFile(url, 'utf8').catch(() => null) === String(text)) return; await 写文件(url, text) }
 import { 界面语言段 } from '../../../viewer/界面语言生成.mjs'
+import { Agent管理目录 } from '../defaults/src/外部agent/目录.js'
 const root = new URL('../../../', import.meta.url)
 const read = path => readFile(new URL(path, root), 'utf8')
 const own = name => readFile(new URL(name, import.meta.url), 'utf8')
@@ -61,5 +62,5 @@ const install = `\n{ const tag = document.getElementById("blueprint-media/media.
 const language = await 界面语言段()
 const languageMarker = '    /*@界面语言*/'
 if (page.indexOf(languageMarker) < 0 || page.indexOf(languageMarker) !== page.lastIndexOf(languageMarker)) throw new Error('媒体页接缝不合：界面语言')
-await writeFile(new URL('./client.js', import.meta.url), page.replace(languageMarker, () => language).replace(marker, () => media).replace(softwareMarker, () => software.trimEnd()).replace(scenariosMarker, () => scenarios.trimEnd()).replace(skillsMarker, () => skills.trimEnd()).replace(mastersMarker, () => masters.trimEnd()).replace(agentsMarker, () => agents.trimEnd()) + install)
+await writeFile(new URL('./client.js', import.meta.url), page.replace(languageMarker, () => language).replace(marker, () => media).replace(softwareMarker, () => software.trimEnd()).replace(scenariosMarker, () => scenarios.trimEnd()).replace(skillsMarker, () => skills.trimEnd()).replace(mastersMarker, () => masters.trimEnd()).replace(agentsMarker, () => `const Agent管理目录 = ${JSON.stringify(Agent管理目录)};\n${agents.trimEnd()}`) + install)
 console.log('生成 @blueprint/media/client.js（viewer/connections 原件＋Agent 选择页＋软件页＋Skill 页＋大师页）')
