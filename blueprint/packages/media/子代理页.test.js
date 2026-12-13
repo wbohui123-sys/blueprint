@@ -242,6 +242,26 @@ test('Magpie 未运行可照常选原生模型，连接后只在已适配的菜�
   assert.equal(f.states.get('project').模型.claudeCode.model, '')
 })
 
+test('Codex 已开但只测过原生模型时，明确显示所选 Magpie 模型待检测', async () => {
+  const f = fixture(), 模型 = { id: 'magpie:codex/gpt-test', 名字: 'GPT Test', 来源: 'magpie' }
+  const 设置 = f.states.get('project')
+  设置.模型.codex = { model: 模型.id, effort: '' }
+  设置.测试.codex = { 通过: true, model: 'gpt-test' }
+  f.magpie({ 已连接: true, 已安装: true, 模型们: [模型] })
+  const page = f.mount()
+  await tick()
+  const Codex = () => walk(page.render()).find(行 => 行.type === 'section' && 行.props['aria-label'] === 'Codex')
+  assert.match(textOf(Codex()), /Magpie 待检测/)
+  assert.doesNotMatch(textOf(Codex()), /暂不可用/)
+  await walk(Codex()).find(项 => 项.type === 'button' && textOf(项) === '检测').props.onClick()
+  assert.deepEqual(f.calls.findLast(请求 => 请求.url.endsWith('/try')).body,
+    { key: 'codex', session: 'project', model: 模型.id, effort: '' })
+  设置.测试.codex = { 通过: true, model: 模型.id }
+  await walk(Codex()).find(项 => 项.type === 'button' && textOf(项) === '检测').props.onClick()
+  assert.match(textOf(Codex()), /已启用/)
+  page.unmount()
+})
+
 test('共享工具在各外部 Agent 的详情里独立设置，并显示用途', async () => {
   const f = fixture(), page = f.mount(); await tick()
   const 行 = label => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === label)

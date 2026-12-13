@@ -453,6 +453,25 @@ test('新建其他外置节点也显示它们实际开启的模型和思考强�
   }
 });
 
+test('新建 Codex 在同一个菜单里列出原生和 Magpie 模型', async () => {
+  const 原生 = [{ id: 'gpt-6.3', 名字: 'GPT-6.3', 档们: ['high'] }, { id: 'gpt-6.2', 名字: 'GPT-6.2', 档们: ['medium', 'high'] }];
+  const Magpie = 原生.map(row => ({ ...row, id: 'magpie:codex/' + row.id, 来源: 'magpie' }));
+  const 目录 = { 当前: { model: Magpie[1].id, effort: 'high' }, 模型们: [...原生, ...Magpie] };
+  let 所选;
+  const React = { useState: initial => [initial === null ? 目录 : initial, () => {}], useEffect() {} };
+  const 模型块 = runInNewContext(表单源码 + '\n外部模型选择;', { React, h, 译, Agent按类型 });
+  const 树 = 模型块({ 类型: 'codex', 可选: true, set选: 值 => { 所选 = 值; } });
+  assert.equal(找(树, n => n.type === 'span' && n.children.includes('模型来源')), undefined);
+  const 下拉 = 找(树, n => n.type === 'select');
+  assert.equal(下拉.props.value, Magpie[1].id);
+  assert.deepEqual(下拉.children.filter(n => n.type === 'option').map(n => n.props.value), 原生.map(row => row.id));
+  const 网关分组 = 下拉.children.find(n => n.type === 'optgroup');
+  assert.equal(网关分组.props.label, 'Magpie');
+  assert.deepEqual(网关分组.children.map(n => n.props.value), Magpie.map(row => row.id));
+  下拉.props.onChange({ target: { value: 原生[1].id } });
+  assert.deepEqual({ ...所选 }, { model: 原生[1].id, effort: '' });
+});
+
 test('Antigravity 换模型先等待新模型报告，再显示它的思考档', async () => {
   const 状态 = [], 副作用 = [], 请求们 = [];
   let 下标 = 0, 副作用下标 = 0, 所选;

@@ -1045,8 +1045,16 @@ const Agent管理目录 = [{"key":"dsh","名":"DeepSeek Harness","驱动":"内�
         const 有程序 = c?.程序?.在 === true, 登录亮 = 有程序 && c.登录 === true;
         const 走Magpie = Magpie已选(设置?.模型?.[key]?.model);
         const model = 设置?.模型?.[key]?.model;
-        const 就绪 = 走Magpie ? 有程序 && Magpie可用 && 测?.通过 === true && 测.model === model && !!Magpie?.模型们?.some(行 => 行.id === model)
+        const Magpie模型可用 = Magpie可用 && !!Magpie.模型们?.some(行 => 行.id === model);
+        const 已测所选模型 = !!测 && 测.model === model;
+        const 就绪 = 走Magpie ? 有程序 && Magpie模型可用 && 已测所选模型 && 测.通过 === true
           : value?.就绪?.[key] === true;
+        const Magpie状态 = !走Magpie || !有程序 || 就绪 ? ""
+          : !Magpie ? 译("检测中…") : !Magpie启用 ? 译("Magpie 已停用")
+          : Magpie.目录失败 ? 译("模型目录暂不可用")
+          : !Magpie.已连接 ? 译("Magpie 未连接")
+          : !Magpie模型可用 ? 译("Magpie 模型不可用")
+          : 已测所选模型 && 测.通过 === false ? 译("Magpie 检测未通过") : 译("Magpie 待检测");
         const 要登录 = 有程序 && !走Magpie && (测?.需要登录 === true || c.登录 === false || (!ACP && !登录亮));
         const 禁用操作 = 查着 || 等登录;
         const 运行消息 = 话[key]?.step === "ready" && 话[key].text ? 话[key] : null;
@@ -1057,7 +1065,7 @@ const Agent管理目录 = [{"key":"dsh","名":"DeepSeek Harness","驱动":"内�
         const 安装CLI = item.安装目标 === "CLI";
         const 缺程序状态 = 安装CLI ? 译("未安装 CLI") : 译("未安装");
         const 状态字 = 安装中 ? 译("安装中…") : 查着 ? 译("检测中…") : 等登录 ? 译("等待登录…")
-          : 需重启 ? 未知状态 : 未安装 ? 缺程序状态 : 就绪 ? (on ? 译("已启用") : 译("未打开")) : on ? 译("已开启，暂不可用") : !c ? 未知状态
+          : 需重启 ? 未知状态 : 未安装 ? 缺程序状态 : 就绪 ? (on ? 译("已启用") : 译("未打开")) : Magpie状态 ? Magpie状态 : on ? 译("已开启，暂不可用") : !c ? 未知状态
           : 要登录 ? 译("待登录") : 测?.通过 === false ? 译("检测未通过") : 译("待检测");
         const 检测钮 = (只刷新 = false) => 按钮(!c ? 译("重试") : 只刷新 ? 译("刷新状态") : 译("检测"),
           () => 检测(key, 只刷新), !value || 禁用操作 || (!c && 初检中));
@@ -1068,11 +1076,11 @@ const Agent管理目录 = [{"key":"dsh","名":"DeepSeek Harness","驱动":"内�
         const 主操作 = 安装中 || 禁用操作 ? null
           : 需重启 ? 安装钮()
           : !c ? (value && !初检中 ? 检测钮(true) : null)
-          : !有程序 ? 安装钮() : 要登录 ? 登录钮(译("登录")) : !就绪 ? 检测钮() : null;
+          : !有程序 ? 安装钮() : 要登录 ? 登录钮(译("登录")) : !就绪 && (!走Magpie || Magpie模型可用) ? 检测钮() : null;
         const 程序状态 = 安装中 ? 译("安装中…") : !c ? (查着 ? 译("检测中…") : 未知状态) : 有程序 ? 译("已安装") : 缺程序状态;
         const 登录状态 = 测?.需要登录 || c?.登录 === false || 等登录 ? 译("待登录") : 登录亮 ? 译("已登录") : 译("登录状态未知");
         const 测试状态 = 阶段[key] === "测试" ? 译("测试中…") : 就绪 ? 译("测试通过")
-          : !要登录 && 测?.通过 === false ? 译("检测未通过") : 译("待测试");
+          : Magpie状态 || (!要登录 && 测?.通过 === false ? 译("检测未通过") : 译("待测试"));
         const 消息 = 需重启 ? null : 运行消息;
         const 测试提示 = 测?.需要登录 && item.登录提示 ? 登录提示Of(item) : 测?.说明;
         // 登录状态未知的 ACP Agent 要试跑一轮，才能确认用户在终端登录后是否已可用。

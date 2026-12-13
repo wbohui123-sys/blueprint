@@ -22,6 +22,33 @@ function adapter() {
   } }
 }
 const plain = value => JSON.parse(JSON.stringify(value))
+
+test('生成的消息槽把呈现设置传给 DSH 0.3 的助手正文', () => {
+  const client = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
+  const start = client.indexOf('const ChatNodeSeat =')
+  assert.ok(start >= 0)
+  const seat = client.slice(start, client.indexOf('//#endregion', start))
+  const context = vm.createContext({
+    react: { memo: fn => fn, useState: init => [init()], useMemo: fn => fn(), useCallback: fn => fn, useEffect() {} },
+    react_jsx_runtime: { jsx: (type, props) => ({ type, props }) },
+    _deepseek_ai_dsh_client_store: { createSnapshotStore: () => ({}) },
+    _deepseek_ai_dsh_client_ui_primitives: { JsonBlock() {} },
+    ChatView_module_css_default: { flowItem: 'flow' },
+    turnOf$1: () => 1, turnDataOf: () => null, turnProcessAlwaysOpen: () => false,
+  })
+  vm.runInContext(seat + '\nthis.ChatNodeSeat = ChatNodeSeat', context)
+  const usePresentation = select => select({ foldCompletedTurns: false, foldedReplies: 'all' })
+  const row = context.ChatNodeSeat({
+    nodeKey: 'step', groupPart: 'response', usePresentation, useChatNodeBottom: () => true, useChatNodeProcess: () => undefined,
+    useChatNode: () => ({ key: 'step', kind: 'assistant-step', data: { blocks: [{ kind: 'text', text: '一条已完成的回复' }] } }),
+    useStore: select => select({}), useGroupAction: () => ({}), t: key => key,
+    renderSlot: (_name, owner, { hookContext }) => ({
+      text: owner.node.data.blocks[0].text, foldedReplies: hookContext.usePresentation(policy => policy.foldedReplies),
+    }),
+  })
+  assert.deepEqual(row.props.children, { text: '一条已完成的回复', foldedReplies: 'all' })
+})
+
 function tool(id, name, args, extra = {}) {
   return { callId: id, kind: 'tool-result', name: 'call_tool', call: { argsRaw: JSON.stringify({ name, arguments: args }) }, ...extra }
 }

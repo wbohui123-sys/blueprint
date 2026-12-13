@@ -757,6 +757,11 @@ function 接上语言(ctx) {
 登记英文({
  "连接 Magpie": "Connect Magpie",
  "使用 Magpie": "Use Magpie",
+ "Magpie 已停用": "Magpie disabled",
+ "Magpie 未连接": "Magpie disconnected",
+ "Magpie 模型不可用": "Magpie model unavailable",
+ "Magpie 待检测": "Magpie test pending",
+ "Magpie 检测未通过": "Magpie test failed",
  "安装 Magpie": "Install Magpie",
  "已安装，未连接": "Installed, not connected",
  "打开 Magpie 后点连接": "Open Magpie, then click Connect",
@@ -9343,11 +9348,13 @@ function BlueprintChatMaterials({ sessionId, useChat, ctx, children }) {
 			const hookContext = (0, react.useMemo)(() => ({
 				turnData,
 				disclosureReset,
-				useGroupAction
+				useGroupAction,
+				usePresentation
 			}), [
 				turnData,
 				disclosureReset,
-				useGroupAction
+				useGroupAction,
+				usePresentation
 			]);
 			(0, react.useEffect)(() => {
 				if (processMember && processHidden && wrapperRef.current !== null && hiddenOrCollapsing(wrapperRef.current)) disclosureReset.set(disclosureReset.getSnapshot() + 1);

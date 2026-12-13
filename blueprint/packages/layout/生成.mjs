@@ -188,9 +188,13 @@ if (!helpers.includes('function turnProcessAlwaysOpen(')) throw new Error('dsh �
 const hidden = chatSource.match(/\t\tfunction hiddenOrCollapsing\(element\) \{[^}]+\}/)?.[0]
 if (!hidden) throw new Error('dsh 折叠原语形状不合')
 // 0.2.2 起 fileMentions 由消息自己的入口注入（函数），流这一层给的是 undefined；照旧往下传会把它盖掉。有值才传。
-const nodeSeat = replaceOnce(chatRegion('lib/types/client/chat/ChatNodeSeat.js'),
+let nodeSeat = replaceOnce(chatRegion('lib/types/client/chat/ChatNodeSeat.js'),
   '\t\t\t\trenderMessageImages,\n\t\t\t\tfileMentions,\n\t\t\t\tturnProcess\n\t\t\t}, [',
   '\t\t\t\trenderMessageImages,\n\t\t\t\t...fileMentions === void 0 ? {} : { fileMentions },\n\t\t\t\tturnProcess\n\t\t\t}, [')
+// DSH 0.3 的消息槽从 hookContext 注入 usePresentation，助手正文会读取它。
+nodeSeat = replaceOnce(nodeSeat,
+  '\t\t\t\tturnData,\n\t\t\t\tdisclosureReset,\n\t\t\t\tuseGroupAction\n\t\t\t}), [\n\t\t\t\tturnData,\n\t\t\t\tdisclosureReset,\n\t\t\t\tuseGroupAction\n\t\t\t]);',
+  '\t\t\t\tturnData,\n\t\t\t\tdisclosureReset,\n\t\t\t\tuseGroupAction,\n\t\t\t\tusePresentation\n\t\t\t}), [\n\t\t\t\tturnData,\n\t\t\t\tdisclosureReset,\n\t\t\t\tuseGroupAction,\n\t\t\t\tusePresentation\n\t\t\t]);')
 const nativeChat = [helpers, hidden, ...['lib/types/client/stores.js', 'chat/ChatView.module.css.mjs'].map(chatRegion), nodeSeat,
   ...['lib/types/client/chat/render-entry.js', 'lib/types/client/chat/step-process.js',
   'lib/types/client/chat/use-disclosure.js', 'lib/types/client/chat/use-scroll-follow.js', 'lib/types/client/chat/use-process-scroll.js',
