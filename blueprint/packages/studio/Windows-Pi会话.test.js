@@ -11,11 +11,13 @@ import { setTimeout as 等 } from 'node:timers/promises'
 
 const 假Pi = String.raw`
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
+import { setTimeout as 等 } from 'node:timers/promises'
 
 if (process.argv.includes('--version')) {
   console.log('1.10.0')
@@ -38,10 +40,45 @@ const 模型们 = 配置Of('models.json').providers.local.models.map(item => ({ 
 let model = 模型们[0]
 const 每档 = ['off', 'low', 'medium', 'high']
 const 命令们 = new Map()
-const { default: 装分叉 } = await import(pathToFileURL(参数[参数.indexOf('--extension') + 1]))
-装分叉({ registerMcpServer() {}, registerCommand: (name, command) => 命令们.set(name, command) })
+const { default: 装桥 } = await import(pathToFileURL(参数[参数.indexOf('--extension') + 1]))
+const 服务们 = new Map()
+装桥({ registerMcpServer: (name, config) => 服务们.set(name, config), registerCommand: (name, command) => 命令们.set(name, command) })
+async function 检查分工() {
+  const { command, args, env } = 服务们.get('blueprint')
+  assert.equal(env.ELECTRON_RUN_AS_NODE, '1')
+  assert.equal(env.BLUEPRINT_ROOT, process.cwd())
+  const 桥 = spawn(command, args, { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'inherit'], timeout: 5000 })
+  const 行 = createInterface({ input: 桥.stdout })[Symbol.asyncIterator]()
+  const 请 = async (id, method, params) => {
+    桥.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+    const 回 = JSON.parse((await 行.next()).value)
+    assert.equal(回.id, id)
+    assert.equal(回.error, undefined)
+    return 回.result
+  }
+  try {
+    const 握手 = await 请(1, 'initialize', { protocolVersion: '2025-06-18' })
+    assert.equal(握手.serverInfo.name, 'blueprint')
+    桥.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n')
+    const { tools } = await 请(2, 'tools/list', {})
+    const 提案 = tools.find(tool => tool.name === 'propose_nodes')
+    const 节点参数 = 提案.inputSchema.properties.nodes.items.properties
+    assert.deepEqual(节点参数.type.enum, ['普通', 'pi'])
+    assert.ok(!Object.hasOwn(节点参数, 'master'))
+    const 回执 = await 请(3, 'tools/call', { name: 'propose_nodes', arguments: { nodes: [
+      { key: 'review', name: '资料核对', type: 'pi' },
+    ] } })
+    assert.equal(回执.isError, undefined, 回执.content[0].text)
+    assert.match(回执.content[0].text, /摆给用户了/)
+  } finally { 桥.stdin.end() }
+}
 const 存 = () => writeFileSync(join(会话目录, 'Pi测试_' + sessionId + '.jsonl'), JSON.stringify({ sessionId, entries }))
 const 发 = 行 => process.stdout.write(JSON.stringify(行) + '\n')
+async function 等检查(文件) {
+  const 限 = Date.now() + 5000
+  while (!existsSync(文件) && Date.now() < 限) await 等(15)
+  assert.ok(existsSync(文件), 文件)
+}
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, type, ...params } = JSON.parse(line)
   const 回 = data => 发({ id, type: 'response', command: type, success: true, data })
@@ -90,7 +127,19 @@ for await (const line of createInterface({ input: process.stdin })) {
       entries.push(item)
       存()
       回({ disposition: 'accepted' })
-      发({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 文 } })
+      if (params.message.endsWith('第一轮')) {
+        if (entries.length === 1) await 检查分工()
+        发({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: '内部测试内容' } })
+        await 等检查('Pi思考已读取')
+        发({ type: 'tool_execution_start', toolCallId: 'tool-bash', toolName: 'bash', args: { command: '测试参数' } })
+        发({ type: 'tool_execution_start', toolCallId: 'tool-read', toolName: 'read' })
+        await 等检查('Pi工具已读取')
+        发({ type: 'tool_execution_end', toolCallId: 'tool-read', isError: true })
+        发({ type: 'tool_execution_end', toolCallId: 'tool-bash', isError: false })
+        发({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 文.slice(0, 7) } })
+        await 等检查('Pi正文已读取')
+        发({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 文.slice(7) } })
+      } else 发({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 文 } })
       发({ type: 'agent_end', messages: [{ role: 'assistant', stopReason: 'stop' }] })
       发({ type: 'agent_settled', aborted: false }); break
     }
@@ -123,7 +172,7 @@ export class AclSandbox {
 }
 `
 
-test('Windows Pi 经项目 ACL 启动，检测模型、跨进程续聊并从指定轮次分叉', async t => {
+test('Windows Pi 经项目 ACL 启动，检测模型、通过 MCP 提交待确认方案、跨进程续聊并从指定轮次分叉', async t => {
   const 临时 = await realpath(await mkdtemp(join(tmpdir(), 'Blueprint-Windows-Pi-')))
   let 恢复 = () => {}, 清理项目 = async () => {}
   t.after(async () => {
@@ -180,7 +229,7 @@ registerHooks({ resolve(specifier, context, next) {
   ])
   const 平台 = Object.getOwnPropertyDescriptor(process, 'platform')
   const 启动 = 子进程.spawn
-  const 临时环境 = { PI_CODING_AGENT_DIR: Pi配置, BLUEPRINT_TEST_WINDOWS_ACL_LOG: 启动记录 }
+  const 临时环境 = { PI_CODING_AGENT_DIR: Pi配置, BLUEPRINT_TEST_WINDOWS_ACL_LOG: 启动记录, BLUEPRINT_DATA_HOME: 临时 }
   const 原环境 = Object.fromEntries(Object.keys(临时环境).map(key => [key, process.env[key]]))
   Object.defineProperty(process, 'platform', { value: 'win32' })
   Object.assign(process.env, 临时环境)
@@ -198,10 +247,14 @@ registerHooks({ resolve(specifier, context, next) {
   }
 
   const { Agent按键 } = await import('../defaults/src/外部agent/目录.js')
-  const { ACP在跑, ACP模型目录, ACP停 } = await import('../defaults/src/外部agent/ACP会话.js')
+  const { ACP在跑, ACP现场, ACP模型目录, ACP停 } = await import('../defaults/src/外部agent/ACP会话.js')
   const { 程序覆盖, Pi项目会话目录 } = await import('../defaults/src/外部agent/程序.js')
   const { 开信息库, 关信息库, 节点Of, 文档夹 } = await import('../defaults/src/内核/index.js')
-  const { 节点动作 } = await import('./src/平台入口.js')
+  const { 节点动作, 平台HTTP } = await import('./src/平台入口.js')
+  const { 开分工服务 } = await import('./src/分工服务.js')
+  const { 设分工接口 } = await import('../defaults/src/外部agent/分工MCP.js')
+  const { 创建Agent默认设置 } = await import('../defaults/src/外部agent/默认设置.js')
+  const { 树Of } = await import('./src/新名册.js')
   const { 检查一个, 试跑子代理 } = await import('./src/子代理.js')
   程序覆盖.set('pi', { 命令: [process.execPath, 程序], 登录: [], 版本参数: ['--version'] })
   const 库 = 开信息库(根, { 新建: true }), 编号们 = []
@@ -240,10 +293,57 @@ registerHooks({ resolve(specifier, context, next) {
     assert.equal(条们.at(-1)?.状态, 'completed', JSON.stringify(条们.slice(-3)))
     return 条们
   }
-  const 回答 = 条们 => 条们.filter(条 => 条.谁 === 'pi').map(条 => 条.文)
-  const { 编号: 母 } = await 做('加节点', { 类型: 'pi', 名字: 'Windows Pi', 外部模型: { model: 'local/alternate' } })
+  const 回答 = 条们 => 条们.filter(条 => 条.谁 === 'pi' && 条.类 === '话').map(条 => 条.文)
+  const { 编号: 母 } = await 做('加节点', { 类型: 'pi', 名字: 'Windows Pi', 外部模型: { model: 'local/alternate', effort: 'off' } })
   编号们.push(母)
-  const 第一轮 = (await 说完(母, '第一轮')).at(-1)
+  await 创建Agent默认设置().write({ 开关: { dsh: true, pi: true, codex: true } })
+  const 测试记录 = join(临时, 'Agent检测记录.json')
+  await writeFile(测试记录, JSON.stringify({ pi: { 通过: true }, codex: { 通过: false } }))
+  let 监听错误
+  const 服务 = 开分工服务(平台HTTP((res, code, body) => {
+    res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body))
+  }, { projectRootOf: async ({ 项目 }) => 项目, 测试记录路径: () => 测试记录 }), error => { 监听错误 = error })
+  t.after(() => { 服务.关闭(); 设分工接口(() => process.env.BLUEPRINT_API || '') })
+  for (let i = 0; i < 50 && !监听错误 && !服务.连接(根, 母); i++) await 等(20)
+  assert.ifError(监听错误)
+  assert.ok(服务.连接(根, 母), '本机分工服务已监听')
+  设分工接口(服务.连接)
+  const 读 = () => 做('Codex对话', { 编号: 母 })
+  const 等阶段 = async (阶段, 就绪 = () => true) => {
+    const 限 = Date.now() + 5000
+    while (Date.now() < 限) {
+      const 当前 = await 读()
+      if (当前.运行进度?.阶段 === 阶段 && 就绪(当前.条们)) return 当前
+      await 等(15)
+    }
+    assert.fail(`Pi 没有进入${阶段}阶段`)
+  }
+  await 做('对节点说', { 编号: 母, 话: '第一轮' })
+  const 思考中 = await 等阶段('思考')
+  const [方案] = 树Of(根).方案们
+  assert.equal(方案.提的, 母)
+  assert.deepEqual(方案.节点们.map(项 => [项.名字, 项.类型]), [['资料核对', 'pi']])
+  assert.equal(节点Of(库, 方案.节点们[0].编号), null, '用户确认前不创建节点')
+  assert.deepEqual(回答(思考中.条们), [])
+  assert.ok(!JSON.stringify(思考中).includes('内部测试内容'))
+  await writeFile(join(根, 'Pi思考已读取'), '')
+  const 工具中 = await 等阶段('工具', 条们 => 条们.at(-1)?.工具们?.length === 2)
+  const 运行中 = 工具中.条们.at(-1)
+  assert.equal(运行中.类, '工具过程')
+  assert.deepEqual(运行中.工具们, [{ 名: 'bash', 状态: '执行中' }, { 名: 'read', 状态: '执行中' }])
+  await writeFile(join(根, 'Pi工具已读取'), '')
+  const 输出中 = await 等阶段('输出', 条们 => 回答(条们).length > 0)
+  assert.deepEqual(回答(输出中.条们), ['Windows'])
+  await writeFile(join(根, 'Pi正文已读取'), '')
+  const 首轮截止 = Date.now() + 5000
+  while (ACP在跑(根, 母) && Date.now() < 首轮截止) await 等(15)
+  const 已完成 = await 读(), 第一轮 = 已完成.条们.at(-1)
+  assert.equal(第一轮?.状态, 'completed')
+  assert.equal(已完成.运行进度, undefined)
+  assert.deepEqual(ACP现场(根, 母), { 条们: [], 权限们: [] })
+  const 保存的工具 = 已完成.条们.filter(条 => 条.步骤ID === 运行中.步骤ID)
+  assert.deepEqual(保存的工具.map(条 => 条.工具们), [[{ 名: 'bash', 状态: '完成' }, { 名: 'read', 状态: '失败' }]])
+  assert.deepEqual(回答(已完成.条们), ['Windows Pi reply 1'])
   const 母会话 = 会话Of(母)
   assert.ok(第一轮.分叉锚)
   assert.ok(母会话)

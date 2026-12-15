@@ -3,9 +3,11 @@ export const ACP模型标识 = 值 => typeof 值 === 'string' && !!值 && 值.le
   !/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(值)
 
 const 列 = 值 => Array.isArray(值) ? 值 : []
+const 思考选项名 = /^(?:thought[ _-]?level|thinking[ _-]?(?:level|effort)|reasoning[ _-]?(?:level|effort))$/i
 const 配置Of = (会话, 分类) => {
   const 选项们 = 列(会话?.configOptions).filter(项 => 项?.type === 'select' && ACP模型标识(项.id))
-  return 选项们.find(项 => 项.category === 分类) || 选项们.find(项 => 项.id === 分类)
+  const 标准选项 = 选项们.find(项 => 项.category === 分类) || 选项们.find(项 => 项.id === 分类)
+  return 标准选项 || (分类 === 'thought_level' ? 选项们.find(项 => 思考选项名.test(项.category) || 思考选项名.test(项.id)) : undefined)
 }
 const 值们Of = 选项 => 列(选项?.options).flatMap(项 => Array.isArray(项?.options) ? 项.options : [项])
 
@@ -20,15 +22,17 @@ export function ACP配置模型目录(会话) {
   const 值们 = 模型 ? 值们Of(模型).map(项 => [项?.value, 项?.name])
     : 列(会话?.models?.availableModels).map(项 => [项?.modelId, 项?.name])
   const 当前 = ACP当前模型(会话)
-  const 档们 = [...new Set(值们Of(配置Of(会话, 'thought_level')).map(项 => 项?.value).filter(ACP模型标识))]
+  const 思考 = 配置Of(会话, 'thought_level')
+  const 档们 = [...new Set(值们Of(思考).map(项 => 项?.value).filter(ACP模型标识))]
+  const 默认档 = 档们.includes(思考?.defaultValue) ? 思考.defaultValue : 档们.length === 1 ? 档们[0] : ''
   const 模型们 = new Map()
   for (const [id, 名字] of 值们) {
     if (ACP模型标识(id) && !模型们.has(id)) 模型们.set(id, {
       id, 名字: typeof 名字 === 'string' && 名字.trim() ? 名字 : id,
-      ...(当前?.model === id ? { 档们, ...(当前.effort ? { 默认档: 当前.effort } : {}) } : {}),
+      ...(当前?.model === id ? { 档们, ...(默认档 ? { 默认档 } : {}) } : {}),
     })
   }
-  return { 模型们: [...模型们.values()], 当前, 档们 }
+  return { 模型们: [...模型们.values()], 当前, 档们, ...(默认档 ? { 默认档 } : {}) }
 }
 
 export async function ACP配置模型(连接, 会话, { model, effort }, 时限) {

@@ -17,7 +17,6 @@ import { 删除中的项目 } from './借来的/项目删除状态.js'
 import { 关闭节点终端 } from './借来的/终端.js'
 
 const 文档夹名 = '系统文档'
-const service = (ctx, name) => ctx.get?.(name) || ctx.root?.get?.(name)
 const run = promisify(execFile)
 
 /**
@@ -125,30 +124,32 @@ async function 验项目(root, projectRoot) {
 }
 
 /** 这个项目的所有 agent：工作目录在项目里的，或者没有工作目录、顺着父会话认回到项目里的。 */
-function 项目Actors(ctx, root, sessions) {
-  return [...ctx.root.agents.list()].filter(actor => {
+function 项目Actors(agents, sessions, root, sessionIds) {
+  return [...agents.list()].filter(actor => {
     let session = actor.session
     const seen = new Set()
     while (session && !seen.has(session.id)) {
       if (session.header?.cwd) return resolve(session.header.cwd) === root
-      if (sessions.has(session.id)) return true
+      if (sessionIds.has(session.id)) return true
       seen.add(session.id)
       const parent = session.header?.parentSession
-      session = ctx.root.agents.get(parent)?.session || ctx.sessions.get(parent)
+      session = parent ? agents.get(parent)?.session || sessions.get(parent) : undefined
     }
     return false
   })
 }
 
 async function 停稳项目(ctx, root, sessionIds) {
+  const agents = ctx.get('agents'), sessions = ctx.get('sessions')
+  if (!agents?.list || !agents?.get || !sessions?.get) throw new Error('会话服务不可用，项目文件未移动')
   const handled = new Set()
   for (let pass = 0; pass < 5; pass++) {
-    const fresh = 项目Actors(ctx, root, sessionIds).filter(actor => !handled.has(actor))
+    const fresh = 项目Actors(agents, sessions, root, sessionIds).filter(actor => !handled.has(actor))
     if (!fresh.length) return
     for (const actor of fresh) { handled.add(actor); sessionIds.add(actor.session.id); actor.cancel({ kind: 'user' }, { keepInbox: true }) }
     await Promise.all(fresh.map(actor => actor.whenIdle?.()))
     await 关闭节点终端(ctx, fresh, '用户删除项目，关闭所属终端')
-    await Promise.all(fresh.map(actor => ctx.sessions.flush?.(actor.session)))
+    await Promise.all(fresh.map(actor => sessions.flush?.(actor.session)))
   }
   throw new Error('项目仍有新执行产生，请稍后重试删除')
 }
@@ -166,7 +167,7 @@ export function 删除项目(ctx, directory, payload, { projectRoot, beforeMove 
   删除中的项目.add(root)
   const task = (async () => {
     const original = await 验项目(root, projectRoot)
-    const registry = service(ctx, 'workspaceRegistry')
+    const registry = ctx.get('workspaceRegistry')
     if (!registry?.list || !registry?.delete || !registry?.create) throw new Error('工作区服务不可用，项目文件未移动')
     const sessionIds = new Set(节点们(original.库).map(节 => 节.会话).filter(Boolean))
     await 停稳项目(ctx, root, sessionIds)

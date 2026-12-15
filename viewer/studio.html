@@ -1033,15 +1033,6 @@ body.side-off #side,body.side-off #vsplit{display:none}
   #np-host .brick.np{padding:20px;gap:20px}
 }
 @media (prefers-reduced-motion:reduce){.split::after{transition:none}}
-.node-restart-dialog{width:min(380px,calc(100vw - 32px));padding:24px;border:1px solid var(--ink);
-  background:var(--surface);color:var(--ink);box-shadow:0 8px 32px #0002}
-.node-restart-dialog::backdrop{background:#0004}
-.node-restart-dialog h2{margin:0 0 12px;font:600 16px/1.4 var(--font-ui)}
-.node-restart-dialog p{margin:0 0 20px;font:13px/1.6 var(--font-ui);color:var(--ink-2)}
-.node-restart-dialog footer{display:flex;justify-content:flex-end;gap:8px}
-.node-restart-dialog button{height:32px;padding:0 16px;border:1px solid var(--edge);
-  background:var(--surface);color:var(--ink);cursor:pointer;font:13px var(--font-ui)}
-.node-restart-dialog button:is([value="reset"],[value="clear"]){background:var(--ink);color:var(--surface);border-color:var(--ink)}
 </style></head><body>
 
 <div id="app">
@@ -1415,7 +1406,7 @@ function buildFlow(){
             <label class="np-k" for="np-model">Model</label>
             <div class="np-model-row">
               <select id="np-model" aria-describedby="np-model-hint" title="${esc(译('这个项目用哪个模型 —— 所有节点都用它；建好之后在树顶 Model 那条上还能改'))}">
-                <option value="">${esc(译('默认 —— 部署选好的那个'))}</option>
+                <option value="" disabled>${esc(译('正在读模型…'))}</option>
               </select>
               <select id="np-effort" aria-label="${esc(译('思考等级'))}" aria-describedby="np-effort-hint" title="${esc(译('选择这个项目使用的思考等级'))}" disabled>
                 <option value="">${esc(译('请选择模型'))}</option>
@@ -3918,53 +3909,6 @@ function 草稿树(){
   };
 }
 
-const 节点重启中 = new Set();
-const 节点重启请求 = new Map();
-/* 重启先问两句（2026-10-21 用户）：确定吗，无法撤销；再问它做出的改动清不清除。哪句取消都不重启。 */
-async function 确认节点重启(号){
-  if(await 重启问一句(译('确定重置节点 {n}？', {n: 号}), 译('清空本节点的对话与工作状态，用最初的任务重新开始，上次派出的分支会收回。无法撤销。'),
-    ['cancel', 译('取消')], ['reset', 译('重置')]) !== 'reset') return null;
-  const 答 = await 重启问一句(译('清除节点 {n} 做出的改动吗？', {n: 号}),
-    译('做出来的东西不对，选清除：它的文件回到开工那一刻，它派出的节点的文件一起删掉，已经交给上层的不动。只是对话出了问题，选保留：文件原样留着，重新开始后接着用。'),
-    ['keep', 译('保留')], ['clear', 译('清除')]);
-  return 答 === 'keep' || 答 === 'clear' ? {清除: 答 === 'clear'} : null;
-}
-function 重启问一句(标题, 说明, [否, 否字], [是, 是字]){
-  return new Promise(resolve => {
-    const dialog = document.createElement('dialog');
-    dialog.className = 'node-restart-dialog';
-    dialog.setAttribute('aria-labelledby', 'node-restart-title');
-    dialog.innerHTML = '<form method="dialog"><h2 id="node-restart-title"></h2><p></p><footer><button autofocus></button><button></button></footer></form>';
-    dialog.querySelector('h2').textContent = 标题;
-    dialog.querySelector('p').textContent = 说明;
-    const [否钮, 是钮] = dialog.querySelectorAll('button');
-    Object.assign(否钮, {value: 否, textContent: 否字}); Object.assign(是钮, {value: 是, textContent: 是字});
-    dialog.addEventListener('close', () => { dialog.remove(); resolve(dialog.returnValue); }, {once:true});
-    document.body.appendChild(dialog);
-    dialog.showModal();
-  });
-}
-async function 重启树节点(sessionId, nodeId, button){
-  const projectSessionId = S.at.在 === 'project' && S.at.项目;
-  if(!projectSessionId || 节点重启中.has(sessionId)) return;
-  节点重启中.add(sessionId);
-  try {
-    const 答 = await 确认节点重启(nodeId);
-    if(!答) return;
-    button.disabled = true;
-    if(!节点重启请求.has(sessionId)) 节点重启请求.set(sessionId, crypto.randomUUID());
-    const result = await rpc('node.restart', {sessionId, nodeId, projectSessionId, requestId:节点重启请求.get(sessionId), 清除:答.清除});
-    if(!result.ok) return;
-    节点重启请求.delete(sessionId);
-    const value = result.value;
-    toast(`节点 ${nodeId} 已从头开始`);
-    if(S.at.在 === 'project' && S.at.项目 === projectSessionId){
-      await 切到({在:'project', 项目:value.projectSessionId || projectSessionId, 看:value.targetSessionId});
-      await 取数据('全');
-    }
-  } finally { 节点重启中.delete(sessionId); button.disabled = false; }
-}
-
 function drawTree(草稿){
   const stage = document.getElementById('tree-stage');
   if(!stage) return;
@@ -3987,7 +3931,6 @@ function drawTree(草稿){
       wires: document.getElementById('tree-wires'),
       /* 点一张卡 = 把视线切到那个座位。未出生那张不是会话，点不动。 */
       onSelect: (id) => 切到({在:'project', 看:id}),
-      onRestart: 重启树节点,
       /* 按 PULSE ＝ 这个项目此刻许不许自动动人（服务端 `POST /api/pulse`）。
          **柜子路径是树带下来的**，这儿不拼路径 —— 跟点块看正文那条一个规矩。 */
       onPulse: (要开, 柜) => S.at.在 === 'draft' ? toast('项目还没建 —— 建好那一刻 Sys Pulse 就开着') : 按脉搏(要开, 柜),
@@ -5348,7 +5291,7 @@ function 造条(宿主, 条, 随){
   /* ---- 模型选择 ----
      名单走 llm.models(主机级,不占会话 —— 表开着的时候会话还不存在,session.models 问不了)。
      每次开表现取一次:模型名单是部署的实况,不缓存一份旧的。
-     选空(默认)＝一个字不送,Blueprint 会话用部署默认;选了＝建项目那一步服务端当场
+     目录不可用时沿用部署配置；选了模型＝建项目那一步服务端当场
      selectModel 到 Blueprint 会话上 —— 下游 assign 从父抄 provider/model,整棵树跟着它。 */
   const modelSel = document.getElementById('np-model');
   const modelHint = document.getElementById('np-model-hint');
@@ -5356,7 +5299,11 @@ function 造条(宿主, 条, 随){
   async function 装模型单(){
     modelHint.textContent = '';
     const r = await 取目录(true);   /* 新项目与现有节点同步使用刚读到的目录 */
-    if(!r.ok){ modelHint.textContent = 译('模型单读不出来（{error}）—— 还能建,用默认模型', {error: r.message || '?'}); return; }
+    if(!r.ok){
+      if(!模型单.length) modelSel.options[0].textContent = 译('未读取到');
+      modelHint.textContent = 译('模型目录读取失败：{error}', {error: r.message || '?'});
+      return;
+    }
     模型单 = [];
     modelSel.replaceChildren();
     for(const g of r.value.groups || []){
@@ -5380,6 +5327,10 @@ function 造条(宿主, 条, 随){
     if(选 < 0) 选 = 模型单.findIndex(x => /flash/i.test(x.model) && /vision/i.test(x.model));
     if(选 < 0) 选 = 0;
     if(模型单.length) modelSel.value = String(选);
+    else {
+      const o = new Option(译('暂时没有可选的模型'), '', true, true);
+      o.disabled = true; modelSel.add(o);
+    }
     projectReasoning.setModel(模型单[+modelSel.value]);
   }
   /* 左边那个预览节点读这张表的名字（模型和档位不读 —— 那一行只摆默认文字） */
@@ -5434,7 +5385,7 @@ function 造条(宿主, 条, 随){
     const 当前挡 = 各挡.map(f => f());
     /* 描述也送:服务端拿它落 prompt-0。
        初始用户要求那条消息照旧带全文 —— 这里是给机器的那份,那里是给 Blueprint 看的那份。 */
-    /* 挑了模型就带上;选着「默认」就一个字不送 —— 不替部署表态 */
+    /* 只在目录里有选中的模型时提交具体选择。 */
     const pick = 模型单[+modelSel.value];
     const 挑的模型 = pick ? {provider:pick.provider, model:pick.model} : undefined;
     const 档 = projectReasoning.value();

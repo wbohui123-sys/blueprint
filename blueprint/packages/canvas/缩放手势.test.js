@@ -6,12 +6,13 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
 const camera = source.slice(source.indexOf('const 停镜 ='), source.indexOf('const 看全 ='));
 const wheel = source.slice(source.indexOf('const 缩放 ='), source.indexOf('const pan ='));
-function harness(z = 1) {
+function harness(z = 1, 首页 = false) {
   const listeners = new Map();
   const scope = {
     cam: { current: { x: 123, y: -70, z } }, 镜头目标: { current: null }, 镜动: { current: 0 },
     自动取景Ref: { current: null },
     viewportRef: { current: {
+      hasAttribute: name => name === 'data-fixed-home' && 首页,
       getBoundingClientRect: () => ({ left: 20, top: 30, width: 1000, height: 700 }),
       addEventListener: (name, listener) => listeners.set(name, listener), removeEventListener() {},
     } },
@@ -73,6 +74,16 @@ test('普通双指滚动继续平移，不改变缩放比例', () => {
   const page = harness(.8), before = page.snapshot();
   page.event(20, { ctrlKey: false, deltaX: 12 });
   assert.deepEqual(page.snapshot(), { x: before.x - 12, y: before.y - 20, z: before.z });
+});
+
+test('首页的滚轮平移、修饰键缩放和 Safari 捏合都不移动镜头', () => {
+  const page = harness(1, true), before = page.snapshot();
+  page.event(20, { ctrlKey: false, deltaX: 12 });
+  page.event(-30, { ctrlKey: true });
+  page.gesture('gesturestart', 1);
+  page.gesture('gesturechange', 1.5);
+  page.gesture('gestureend', 1.5);
+  assert.deepEqual(page.snapshot(), before);
 });
 
 test('自动总览低于 20% 后，第一次手动缩放连续接上并暂停自动取景', () => {

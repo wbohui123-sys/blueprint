@@ -41,6 +41,8 @@
 .bpx-c-ruled{flex:none;margin:0;padding:12px 24px;border-top:1px solid var(--bp-line)}
 .bpx-c-now{margin:10px 0 4px;font-size:12px;color:var(--st-run-ink,var(--bp-secondary))}
 .bpx-c-now:before{content:'';display:inline-block;width:6px;height:6px;margin-right:8px;background:var(--st-run-rail,#14A177);vertical-align:middle}
+.bpx-c-now[data-retrying]{color:var(--bp-muted)}
+.bpx-c-now[data-retrying]:before{background:currentColor}
 @media (prefers-reduced-motion:no-preference){.bpx-c-now:before{animation:bpx-c-blink 1.2s ease-in-out infinite}}
 @keyframes bpx-c-blink{50%{opacity:.25}}
 /* 输入框（11-26 返工）：框里面用 dsh 原生输入框的类（外部run页.js 从样式表认出来），位置大小和普通节点共用（框架.js 的 .bp-chat-body [data-composer-seat]）。

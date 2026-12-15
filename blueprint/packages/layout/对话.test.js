@@ -199,6 +199,61 @@ test('真实空会话不挂载 Hero，无会话时不产生新会话界面，原
   assert.equal(native.component, original); assert.equal(listeners.size, 0)
 })
 
+test('Blueprint 输入框的模型入口固定为图标，沿用原生选择器及其参数', () => {
+  const 原生模型 = () => null
+  const entry = { component: 原生模型, options: {} }
+  const disposers = []
+  adapter().register({ effect: effect => { disposers.push(effect()) }, slots: {
+    entries: name => name === 'conversation.input.model' ? [entry] : [],
+    subscribe: () => () => {}, inject() {},
+  } })
+  for (const locked of [true, false]) {
+    const props = { locked }
+    const model = entry.component(props)
+    assert.deepEqual(plain(model.props.style), {
+      display: 'contents', '--dsh-composer-model-text-display': 'none', '--dsh-composer-model-icon-display': 'block',
+    })
+    assert.equal(model.children[0].type, 原生模型)
+    assert.equal(model.children[0].props, props)
+  }
+  for (const dispose of disposers.reverse()) dispose?.()
+  assert.equal(entry.component, 原生模型)
+})
+
+test('用量圆环在统计就绪前占位，就绪后显示真实百分比和详情入口', () => {
+  const client = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
+  const start = client.indexOf('const NativeContextMeter =')
+  const end = 'return ContextMeter; })();'
+  const element = (type, props) => ({ type, props })
+  let open = false
+  const context = vm.createContext({
+    译: text => text, 锚定位置: () => ({}),
+    react: { useState: () => [open, value => { open = value }], useRef: () => ({ current: null }), useEffect() {} },
+    react_jsx_runtime: { jsx: element, jsxs: element },
+    _deepseek_ai_dsh_client_ui_primitives: { useDismissOnOutsidePointer() {}, Tooltip: 'tooltip' },
+  })
+  vm.runInContext(client.slice(start, client.indexOf(end, start) + end.length) + '\nthis.Meter = NativeContextMeter', context)
+  const render = pressure => context.Meter({
+    useProjection: key => key === 'contextPressure' ? pressure : undefined,
+    t: (_key, { percent }) => `上下文已用 ${percent}`,
+  })
+  const button = tree => tree.props.children[0].props.children
+  for (const pressure of [undefined, { pressureTokens: 1214 }]) {
+    const placeholder = button(render(pressure))
+    assert.equal(placeholder.props.disabled, true)
+    assert.equal(placeholder.props['aria-label'], '暂无上下文用量')
+    assert.equal(placeholder.props.children[0].props.children[1].props.visibility, 'hidden')
+    assert.equal(placeholder.props.children[1].props.children, '—')
+  }
+  const ready = button(render({ pressureTokens: 2000, contextWindow: 100000 }))
+  assert.equal(ready.props.disabled, false)
+  assert.equal(ready.props['aria-haspopup'], 'dialog')
+  assert.equal(ready.props.children[1].props.children, '2%')
+  ready.props.onClick()
+  assert.equal(open, true)
+  assert.equal(button(render(undefined)).props.disabled, true, '投影暂时消失时保留占位并收起详情入口')
+})
+
 test('写过又删掉的文件：状态写已删除、点了只说一句不打开；还在的照旧打开', () => {
   const 文件行 = adapter().文件行, 开过 = [], 错 = []
   const 字 = node => typeof node === 'string' ? node : (node?.children || []).map(字).join('')

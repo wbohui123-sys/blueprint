@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { Agent按类型 } from '../defaults/src/外部agent/目录.js';
+import { 视图留白 } from '../canvas/视图留白.js';
 
 function 取段(源, 开头, 结尾) {
     const start = 源.indexOf(开头), end = 源.indexOf(结尾, start);
@@ -17,14 +18,21 @@ const actions = vm.runInNewContext('({' + 取段(generator, 'setBlueprintTab:', 
 const 开节点 = 取段(canvas, 'const 节点文档 =', '      /** 打开某一块');
 const 点卡 = 取段(canvas, 'onSelect: latest.current.选节点 =', '          // 卡顶：➕');
 const 交面板 = 取段(canvas, 'latest.current.交面板 =', '      React.useLayoutEffect');
-const 面板建好 = 取段(canvas, '建好: (果, 要) =>', ' }),\n        轻话');
-const 打开新节点 = 取段(canvas, '      React.useEffect(() => {\n        if (!新节点待开)', '      // 11-23 晚用户');
+const 面板建好 = 取段(canvas, '建好: 果 =>', ' }),\n        轻话');
+const 定位新节点 = 取段(canvas, '      React.useEffect(() => {\n        if (!新节点待定位)', '      React.useEffect(() => {\n        const 分支建好');
+const 分支建好 = 取段(canvas, '      React.useEffect(() => {\n        const 分支建好', '      // 11-23 晚用户');
+const 定方案 = 取段(canvas, 'latest.current.定方案 =', '      /* ── 收件箱');
+const 收工作台 = 取段(canvas, 'const 收工作台 =', '      const 新方案看全');
+const 取图纸状态 = 取段(canvas, '      const 图纸键 = ', '      const [notice,');
 const 选中节点 = 取段(frame, 'onSelectNode: doc => {', 'onSelectSeat:');
 const 工程 = '/p/游戏';
 
 function page(leftTab, nodes, { seat = null, leftOpen = false, 项目 = 工程,
-    开对话 = async () => ({ 会话: 'fresh' }), 建节点 = async () => ({ 编号: 'N2' }) } = {}) {
-    const state = { blueprint: { home: true, leftOpen, leftTab, seat } }, navigated = [], 平台们 = [], 定位们 = [];
+    开对话 = async () => ({ 会话: 'fresh' }), 建节点 = async () => ({ 编号: 'N2' }), 收起们 = [], 延迟画图 = false } = {}) {
+    const state = { blueprint: { home: !项目, leftOpen, leftTab, seat } }, navigated = [], 平台们 = [], 定位们 = [], 取景留白 = [], 进入们 = [], 要项目们 = [];
+    const events = new EventTarget();
+    events.addEventListener('blueprint-set-left-open', event => actions.setBlueprintOpen(state, event.detail.open));
+    let 待画 = [];
     const 左窗 = vm.runInNewContext('({' + 选中节点 + '})',
         { clearWorkRecord() {}, actions: {
             selectBlueprintNode: doc => actions.selectBlueprintNode(state, doc),
@@ -32,29 +40,64 @@ function page(leftTab, nodes, { seat = null, leftOpen = false, 项目 = 工程,
             setBlueprintTab: tab => actions.setBlueprintTab(state, tab),
         } });
     const latest = { current: { tree: { project: 项目, nodes }, projectPath: 项目, ...左窗,
-        要项目: async () => 工程, navigate: id => navigated.push(id), locateStatus: ids => 定位们.push(...ids),
+        要项目: async options => {
+            要项目们.push(options);
+            return options?.暂留首页 ? { 路径: 工程, 仍可进入: () => !latest.current.projectPath, 进入: () => {
+                latest.current.projectPath = context.projectPath = 工程;
+                actions.enterBlueprintProject(state);
+                进入们.push({ ...state.blueprint });
+                return true;
+            } } : 工程;
+        }, navigate: id => { navigated.push(id); }, locateStatus: (ids, _zoom, 留白) => { 定位们.push(...ids); 取景留白.push(留白); },
         平台: async 要 => {
             平台们.push({ ...要 });
-            return 要.动作 === '开对话' ? 开对话(要) : 建节点(要);
+            if (要.动作 === '开对话') return 开对话(要);
+            const 果 = await 建节点(要);
+            待画 = 果.新节点们 || [果];
+            return 果;
         } } };
+    const 画图 = () => {
+        for (const 节 of 待画) if (!nodes.some(node => node.node_id === 节.编号)) nodes.push(卡(节.编号, 节));
+        context.显示树 = { project: latest.current.projectPath, nodes };
+    };
     const context = vm.createContext({
         latest, Agent按类型, mirrorRef: { current: null }, stageRef: { current: {} },
-        projects: new Map([[项目, { tree: latest.current.tree }]]), projectPath: 项目,
+        projectPath: 项目, 显示树: latest.current.tree, 视图留白,
+        window: events, CustomEvent, setTimeout: fn => fn(), setNotice() {}, set加在() {},
         译: text => text, 轻提示() {}, requestAnimationFrame: fn => fn(),
-        新节点待开: null, set新节点待开: value => { context.新节点待开 = value; },
+        cam: { current: { z: 1 } }, loadProject: async () => {},
+        方案Of: () => ({}), 方案说明: () => ({}), 方案几样: () => '',
+        leftWidth: 520, leftSide: 'r', leftOpen,
+        新节点待定位: null, set新节点待定位: value => { context.新节点待定位 = value; },
+        收起们: new Set(收起们), 记收起() {}, set收起们: value => { context.收起们 = value; },
         React: { useEffect: run => run() },
     });
-    vm.runInContext(开节点 + 交面板, context);
+    vm.runInContext(开节点 + 交面板 + 收工作台 + 定方案 + 分支建好, context);
     const click = vm.runInContext('({' + 点卡 + '})', context);
     const { 建好 } = vm.runInContext('({' + 面板建好 + '})', context);
-    return { state: state.blueprint, navigated, click, 平台们, 定位们,
+    const 定位 = () => vm.runInContext(定位新节点, context);
+    return { state: state.blueprint, navigated, click, 平台们, 定位们, 取景留白, 进入们, 要项目们,
         async 建(要, 目标 = {}) {
             建好(await latest.current.交面板(要, 目标), 要);
-            vm.runInContext(打开新节点, context);
+            if (!延迟画图) 画图();
+            定位();
         },
+        async 确认方案() {
+            await latest.current.定方案('1', true);
+            画图();
+            定位();
+        },
+        分支完成(编号) {
+            events.dispatchEvent(new CustomEvent('blueprint-branch-created', { detail: { 项目: 工程, 编号 } }));
+            待画 = [{ 编号 }];
+            画图();
+            定位();
+        },
+        画图后定位() { 画图(); 定位(); },
+        收起的卡() { return [...context.收起们]; },
         换项目(project) {
             latest.current.projectPath = context.projectPath = project;
-            vm.runInContext(打开新节点, context);
+            定位();
         },
     };
 }
@@ -133,55 +176,157 @@ test('确实缺少会话的节点信息不打开上一个会话，也不创建�
     }
 });
 
-test('建普通节点后，从其他页签直接打开它的空白对话', async () => {
-    const current = page('software', [node]);
+test('建普通节点后收起工作台，以收起后的画布范围定位新卡', async () => {
+    const current = page('software', [node], { leftOpen: true });
     const 要 = { 动作: '加节点', 名字: '新节点', 类型: '普通' };
     await current.建(要);
     await 等一下();
-    assert.deepEqual(current.平台们, [{ ...要, 项目: 工程 }, { 动作: '开对话', 编号: 'N2', 项目: 工程 }]);
-    assert.equal(current.state.leftOpen, true);
-    assert.equal(current.state.leftTab, 'chat');
-    assert.equal(current.state.node.id, 'N2');
-    assert.equal(current.state.node.title, 'N2 新节点');
-    assert.deepEqual(current.navigated, ['fresh']);
+    assert.deepEqual(current.平台们, [{ ...要, 项目: 工程 }]);
+    assert.equal(current.state.leftOpen, false);
+    assert.equal(current.state.leftTab, 'software');
+    assert.equal(current.state.node, undefined);
+    assert.deepEqual(current.navigated, []);
     assert.deepEqual(current.定位们, ['N2']);
+    assert.deepEqual(current.取景留白, [视图留白({ leftOpen: false })]);
 });
 
-test('分支直接用已继承的会话，外部节点直接打开自己的对话页', async () => {
-    const branch = page('brief', [node], {
+test('分支和外置节点建好后都回到收起工作台的图纸', async () => {
+    const branch = page('brief', [node], { leftOpen: true,
         建节点: async () => ({ 编号: 'N4', 名字: '母节点的分支', 类型: '普通', 会话: 'forked' }),
     });
     await branch.建({ 动作: '新建对话分支', 上一层: 'N1', 类型: '普通' });
-    assert.equal(branch.state.node.title, 'N4 母节点的分支');
-    assert.equal(branch.state.leftTab, 'chat');
-    assert.deepEqual(branch.navigated, ['forked']);
+    assert.equal(branch.state.leftOpen, false);
+    assert.equal(branch.state.node, undefined);
+    assert.deepEqual(branch.navigated, []);
+    assert.deepEqual(branch.定位们, ['N4']);
     assert.equal(branch.平台们.length, 1);
 
     const external = page('files', [node, 卡('N2', { 类型: 'codex' })]);
     await external.建({ 动作: '加节点', 名字: '外部节点', 类型: 'codex' });
-    assert.equal(external.state.node.id, 'N2');
-    assert.equal(external.state.node.外部.执行者, 'Codex');
-    assert.equal(external.state.leftTab, 'chat');
+    assert.equal(external.state.node, undefined);
+    assert.equal(external.state.leftTab, 'files');
     assert.deepEqual(external.navigated, []);
     assert.equal(external.平台们.length, 1);
+    assert.deepEqual(external.定位们, ['N2']);
 });
 
-test('首个节点等进入新项目再打开，模板预览只定位卡片', async () => {
+test('首节点准备好后从首页进入新图纸，工作台保持收起', async () => {
+    let 节点就绪;
     const 要 = { 动作: '加节点', 名字: '第一个', 类型: '普通' };
-    const first = page('brief', [], { 项目: null });
-    await first.建(要);
-    assert.equal(first.state.node, undefined);
-    first.换项目(工程);
+    const first = page('brief', [], { 项目: null, 建节点: () => new Promise(resolve => { 节点就绪 = resolve; }) });
+    const 建着 = first.建(要);
     await 等一下();
-    assert.equal(first.state.node.root, 工程);
-    assert.equal(first.state.node.id, 'N2');
-    assert.equal(first.state.leftTab, 'chat');
+    assert.deepEqual(first.平台们.map(item => item.动作), ['加节点']);
+    assert.equal(first.要项目们[0].暂留首页, true);
+    assert.equal(first.state.home, true);
+    assert.equal(first.state.node, undefined);
+    assert.deepEqual(first.进入们, []);
+    节点就绪({ 编号: 'N0' });
+    await 建着;
+    assert.deepEqual(first.进入们.map(frame => [frame.home, frame.leftOpen, frame.leftTab, frame.node]), [[false, false, 'chat', null]]);
+    assert.equal(first.state.leftOpen, false);
+    assert.deepEqual(first.navigated, []);
+    assert.deepEqual(first.定位们, ['N0']);
+});
+
+test('取消建节点时只恢复原项目的工作台，创建成功时保持收起', () => {
+    const 关闭 = 取段(canvas, 'if (!开 && 开过面板.current && latest.current.收了左)', '        if (!开) {');
+    for (const [projectPath, 新节点待定位, 恢复] of [[工程, null, true], ['/p/新项目', null, false], [工程, { 编号们: ['N2'] }, false]]) {
+        const 事件们 = [], latest = { current: { 收了左: true, 开前项目: 工程 } };
+        vm.runInNewContext(关闭, { 开: false, 开过面板: { current: true }, latest, projectPath, 新节点待定位,
+            window: { dispatchEvent: event => 事件们.push(event.detail.open) }, CustomEvent, setTimeout: fn => fn() });
+        assert.equal(latest.current.收了左, false);
+        assert.deepEqual(事件们, 恢复 ? [true] : []);
+    }
+});
+
+test('等新卡画出并展开它的父卡后再定位，其他折叠保持原样', async () => {
+    const current = page('chat', [node], { leftOpen: true, 收起们: ['N1', 'N9'], 延迟画图: true,
+        建节点: async () => ({ 编号: 'N2', 上一层: 'N1' }) });
+    await current.建({ 动作: '加节点', 上一层: 'N1', 类型: '普通' });
+    assert.deepEqual(current.定位们, []);
+    current.画图后定位();
+    assert.deepEqual(current.收起的卡(), ['N9']);
+    assert.deepEqual(current.定位们, []);
+    current.画图后定位();
+    assert.deepEqual(current.定位们, ['N2']);
+    assert.equal(current.state.leftOpen, false);
+});
+
+test('确认方案把新节点一起取景，对话内完成外部分支也回图纸', async () => {
+    const proposal = page('chat', [node], { leftOpen: true,
+        建节点: async () => ({ 新节点们: [{ 编号: 'N2' }, { 编号: 'N3' }] }) });
+    await proposal.确认方案();
+    assert.deepEqual(proposal.定位们, ['N2', 'N3']);
+    assert.equal(proposal.state.leftOpen, false);
+
+    const branch = page('chat', [node], { leftOpen: true });
+    branch.分支完成('N4');
+    assert.deepEqual(branch.定位们, ['N4']);
+    assert.deepEqual(branch.navigated, []);
+    assert.equal(branch.state.leftOpen, false);
+});
+
+test('镜头按收起工作台的可用画布中心定位，批量创建时取新卡整体的中心', () => {
+    const 单卡 = { offsetLeft: 700, offsetTop: 420, offsetWidth: 240, offsetHeight: 100 };
+    const 另一卡 = { ...单卡, offsetLeft: 1060, offsetTop: 540 };
+    const 卡片 = { N2: 单卡, N3: 另一卡 };
+    const 留白 = 视图留白({ leftOpen: false, leftSide: 'r' });
+    const 区 = { L: 40, T: 100, W: 900, H: 500 };
+    const 镜头们 = [];
+    const context = vm.createContext({
+        latest: { current: {} }, CSS: { escape: String }, 能动: () => false, 自动取景Ref: {},
+        stageRef: { current: { querySelector: selector => 卡片[selector.split('"')[1]] } },
+        viewportRef: { current: { getBoundingClientRect: () => ({ width: 1000 }) } },
+        可用: 参数 => { assert.equal(参数, 留白); return 区; },
+        移镜: target => 镜头们.push(target), 留白,
+    });
+    vm.runInContext(取段(canvas, 'const 看全 =', '      const 工程看全') +
+        取段(canvas, 'latest.current.locateStatus =', '      React.useEffect(() => {\n        if (!新节点待定位)'), context);
+    context.latest.current.locateStatus(['N2'], 0.75, 留白);
+    context.latest.current.locateStatus(['N2', 'N3'], undefined, 留白);
+    const 居中 = ({ x, y, z }, 左, 上, 右, 下) => [
+        x + (左 + 右) * z / 2, y + (上 + 下) * z / 2,
+    ];
+    const 中心 = [区.L + 区.W / 2, 区.T + 区.H / 2];
+    assert.equal(镜头们[0].z, 0.75);
+    assert.deepEqual(居中(镜头们[0], 700, 420, 940, 520), 中心);
+    assert.deepEqual(居中(镜头们[1], 700, 420, 1300, 640), 中心);
+});
+
+test('首页首节点创建失败时留在表单，重试沿用项目', async () => {
+    let 次数 = 0;
+    const current = page('brief', [], { 项目: null, 建节点: async () => {
+        if (++次数 === 1) throw new Error('暂时不可用');
+        return { 编号: 'N2' };
+    } });
+    const 要 = { 动作: '加节点', 名字: '第一个', 类型: '普通' };
+    await assert.rejects(current.建(要), /暂时不可用/);
+    assert.equal(current.state.home, true);
+    assert.deepEqual(current.进入们, []);
+    await current.建(要);
+    assert.equal(current.要项目们.length, 1);
+    assert.equal(current.进入们.length, 1);
+});
+
+test('模板预览里加节点只定位卡片', async () => {
+    const 要 = { 动作: '加节点', 名字: '第一个', 类型: '普通' };
 
     const preview = page('brief', [], { 项目: null });
     await preview.建(要, { 模板预览: true });
     assert.deepEqual(preview.平台们, [要]);
     assert.deepEqual(preview.定位们, ['N2']);
     assert.equal(preview.state.node, undefined);
+});
+
+test('切换到新项目的第一帧直接采用该项目缓存，不绘制旧图或首页', () => {
+    const 缓存 = { tree: { project: 工程 }, loading: false };
+    const React = { useState: () => [{ key: '/p/旧项目', data: { tree: { project: '/p/旧项目' } } }], useMemo: run => run() };
+    const 首帧 = (projectPath, projects) => vm.runInNewContext(取图纸状态 + '\ndata', { React, projectPath, projects });
+    assert.equal(首帧(工程, new Map([[工程, 缓存]])), 缓存);
+    const 等着 = 首帧(工程, new Map());
+    assert.equal(等着.tree, null);
+    assert.equal(等着.loading, true);
 });
 
 test('切换项目或点开别的节点后，迟到的创建结果不会抢回对话', async () => {

@@ -215,6 +215,8 @@ window.__ModuleLoader__.load({
           添加 && h("div", { className: "bp-sk-add bpm-add" },
             h("p", null, 译("选择接口类型，填写地址、Key 和模型。")),
             h(连接编辑, { 选: null })),
+          (类 === "all" || 类 === "chat") && (!搜词 || "magpie".includes(搜词)) ? h(React.Fragment, null,
+            h("h3", { className: "bpa-list-title" }, 译("共享模型来源")), h(Magpie连接, { active })) : null,
           家可见.length ? h("section", { className: "bpa-quick", "aria-label": 译("常用服务商") },
             h("h3", null, 译("常用服务商")),
             h("div", { className: "bpa-grid" }, 家可见.map(家 => h("button", { key: 家.键, type: "button", className: "bpa-card", "aria-expanded": 快开 === 家.键,

@@ -15,7 +15,7 @@ export function 问题材料引用(question) {
     const add = (value, label = '', explicit = false) => {
         const path = 问材路径(value);
         if (!path || path.split('/').includes('..')) return;
-        if (/^[a-z][a-z\d+.-]*:/i.test(path) && !/^https?:\/\//i.test(path)) return;
+        if (/^[a-z][a-z\d+.-]*:/i.test(path) && !/^(?:https?:\/\/|[a-z]:\/)/i.test(path)) return;
         if (!explicit && !/^https?:\/\//i.test(path) && !new RegExp('\\.(' + 问材扩展名 + ')$', 'i').test(path)) return;
         if (!found.has(path)) found.set(path, { path, label: label || path.split('/').at(-1) || path });
     };

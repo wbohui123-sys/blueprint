@@ -12,15 +12,17 @@ export const 分工MCP脚本 = fileURLToPath(new URL('../../../host/src/分工MC
 export const 分工MCP名 = 'blueprint'
 
 let 接口Of = () => process.env.BLUEPRINT_API || ''
-/** studio 起来以后告诉这里：platform 接口的完整地址（`http://127.0.0.1:<端口>/studio/api/platform`）。 */
+/** Studio 提供回环接口和只对当前项目节点有效的凭据。 */
 export function 设分工接口(fn) { if (typeof fn === 'function') 接口Of = fn }
 
 /** { command, args, env }：这个项目这个节点的那一份；后台接口不知道 → null（不挂）。 */
 export function 分工MCP(根, 编号) {
-  let 接口 = ''
-  try { 接口 = String(接口Of(根, 编号) || '') } catch {}
-  if (!接口) return null
-  const env = { ELECTRON_RUN_AS_NODE: '1', BLUEPRINT_API: 接口, BLUEPRINT_ROOT: String(根), BLUEPRINT_NODE: String(编号), HOME: process.env.HOME || homedir() }
+  let 连接
+  try { 连接 = 接口Of(根, 编号) } catch {}
+  const 地址 = typeof 连接 === 'string' ? 连接 : 连接?.地址
+  if (!地址) return null
+  const env = { ELECTRON_RUN_AS_NODE: '1', BLUEPRINT_API: 地址, BLUEPRINT_ROOT: String(根), BLUEPRINT_NODE: String(编号), HOME: process.env.HOME || homedir(),
+    ...(连接?.凭据 ? { BLUEPRINT_MCP_TOKEN: 连接.凭据 } : {}) }
   return { command: process.execPath, args: [分工MCP脚本], env }
 }
 

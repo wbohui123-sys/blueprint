@@ -7,13 +7,32 @@ function BlueprintExternalRun({ node, pin = null, ...actions }) {
 }
 
 /* ── Codex 节点的对话页（11-25）：照 `Codex对话`（defaults 外部agent/Codex会话.js 记的 对话.jsonl）画——你的话在右、Codex 的话在左，
-   命令、改文件、图、查折成一行一行的小字（能展开），改的文件和图能「看」；出错醒目一行；结束不画（失败画原因）；在做时最后一行「进行中…」（11-26 用户：「在做两个字，改成进行中」）。
+   命令、改文件、图、查折成一行一行的小字（能展开），改的文件和图能「看」；最终出错醒目一行；重试用末尾的实时状态。
    底下一个输入框，随时能发（走 对节点说：没在做就开一轮，在做就插进这一轮）。在做时每 2 秒重读，不在做 5 秒。 ── */
 const Codex首行 = 文 => String(文 || '').split('\n').map(行 => 行.trim()).find(Boolean) || '';
-/** Codex 给的路径多是绝对路径：在项目里的折成相对项目的（打开文件那条路认相对的）。 */
-const Codex相对 = (根, 路) => { const r = String(根 || '').replace(/\/+$/, ''), p = String(路 || ''); return r && p.startsWith(r + '/') ? p.slice(r.length + 1) : p; };
-/** 不在项目里（绝对路径）：Codex 先落在 ~/.codex 的图、旧记录。 */
-const 项目外 = 路 => /^(\/|[A-Za-z]:[\\/])/.test(String(路 || ''));
+/** 外部 Agent 的本地路径和文件廊用同一个键。Windows 只在比对项目根时忽略大小写。 */
+function Codex相对(根, 路) {
+    let r = String(根 || ''), p = String(路 || '');
+    const win = /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(r);
+    if (win) {
+        try { p = decodeURIComponent(p); } catch { return ''; }
+        r = r.replace(/\\/g, '/');
+        p = p.replace(/\\/g, '/');
+    }
+    const 前缀 = r.replace(/\/+$/, '') + '/';
+    if (r && (win ? p.toLowerCase().startsWith(前缀.toLowerCase()) : p.startsWith(前缀))) p = p.slice(前缀.length);
+    if (!win || /^(?:\/|[a-z][a-z\d+.-]*:)/i.test(p)) return p;
+    const 段们 = [];
+    for (const 段 of p.split('/')) {
+        if (!段 || 段 === '.') continue;
+        if (段 === '..') {
+            if (!段们.length) return p;
+            段们.pop();
+        } else 段们.push(段);
+    }
+    return 段们.join('/');
+}
+const 项目外 = 路 => !路 || /^(?:\/|[a-z][a-z\d+.-]*:)|(?:^|\/)\.\.(?:\/|$)|[\0\r\n]/i.test(路);
 const Codex文件名 = 路 => String(路 || '').split(/[\\/]/).filter(Boolean).at(-1) || String(路 || '');
 /** 链接里的本地路径常带行号（11-26 截图：`设计/03-空间与六幕.md:21` 打开说文件不存在）：`a.md:21`、`a.md:21:5`、`a.md#L21`、`a.md#L21-L30` 拆成 { 路, 行 }。 */
 function Codex路行(路) {
@@ -47,24 +66,25 @@ const Codex指令文件 = 段 => 段?.指令 === 'visualize' && typeof 段.参�
 const 外部家Of = node => node?.外部?.ACP ? { 谁: node.外部.ACP, 名: node.外部.执行者, 角标: String(node.外部.短名 || node.外部.执行者 || '').toUpperCase(), ACP: true }
     : node?.类型 === 'claude-code' || node?.外部?.执行者 === 'Claude Code' ? { 谁: 'claude', 名: 'Claude Code', 角标: 'CLAUDE CODE' } : { 谁: 'codex', 名: 'Codex', 角标: 'CODEX' };
 /** 一条记录里点到的项目文件（相对项目）：改的文件（删掉的不算）、出的图、它话里链出来和用反引号点名的。 */
-function Codex条文件(条, 根) {
+function Codex条文件(条, 根, 回答者) {
     const 们 = 条.类 === '改文件' ? (条.文件们 || []).filter(x => x.改法 !== 'delete').map(x => x.路径)
         : 条.类 === '图' ? [条.文件]
-        : 条.类 === '话' && (条.谁 === 'codex' || 条.谁 === 'claude') ? Codex拆指令(条.文).flatMap(段 => 段.指令 !== undefined ? [Codex指令文件(段)]
+        : 条.类 === '话' && 条.谁 === 回答者 ? Codex拆指令(条.文).flatMap(段 => 段.指令 !== undefined ? [Codex指令文件(段)]
             : [...段.文.matchAll(/\]\s*\(<([^>\n]+)>\)|\]\s*\(([^)\s]+)\)|`([^`\n]+)`/g)].map(m => m[1] || m[2] || m[3])) : [];
-    return 们.map(路 => Codex相对(根, Codex路行(路).路.replace(/^\.\//, ''))).filter(路 => 路 && !/^(\/|[A-Za-z]:[\\/])/.test(路));
+    return 们.map(路 => Codex相对(根, Codex路行(路).路.replace(/^\.\//, ''))).filter(路 => !项目外(路));
 }
 /** 对话里改过、新建过的项目文件（删掉那条不算）、出的图和内嵌组件点名的文件，要查还在不在的。 */
 function Codex改过的(条们, 根) {
     return [...new Set((条们 || []).flatMap(条 => 条.类 === '改文件' ? (条.文件们 || []).filter(x => x.改法 !== 'delete').map(x => Codex相对(根, x.路径))
         : 条.类 === '图' ? [Codex相对(根, 条.文件)]
         : 条.类 === '话' ? Codex拆指令(条.文).map(Codex指令文件).filter(Boolean).map(路 => Codex相对(根, Codex路行(路).路)) : []))]
-        .filter(路 => 路 && !/^(\/|[A-Za-z]:[\\/])/.test(路));
+        .filter(路 => !项目外(路));
 }
 /** 打开对话里点到的文件：带行号的去掉行号再找，能跳就跳到那一行（dsh 的预览认 line）；项目里的绝对路径换成相对的。 */
 function Codex打开(根, 路, onOpenFile) {
     const { 路: 净, 行 } = Codex路行(路);
-    return onOpenFile?.(Codex相对(根, 净.replace(/^\.\//, '')), 行 ? { line: 行 } : undefined);
+    const 相对 = Codex相对(根, 净.replace(/^\.\//, ''));
+    if (!项目外(相对)) return onOpenFile?.(相对, 行 ? { line: 行 } : undefined);
 }
 /** 内嵌组件不露原文：visualize 点名了文件的画成一行「看图：名字」，点了照别的文件一样打开；认不出的只说一句这里显示不了；还没吐完的先不画。 */
 function Codex内嵌行(段, j, { 根, 家名, 删了, 看 }) {
@@ -122,27 +142,43 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
         } finally { 分叉中.current = false; }
     };
     react.useEffect(() => {
-        const controller = new AbortController(); let timer;
+        const controller = new AbortController();
+        let timer, 在跑 = false, 有进度 = false, 下次概况 = 0;
         const load = async () => {
-            let 在跑 = false;
             if (!document.hidden) try {
-                const [对话, 概, 料] = await Promise.all([平台({ 动作: 'Codex对话', 编号: node.id }),
-                    是队员 ? Promise.resolve({ ok: true, value: { 在跑: 队员Of(node.root, node.id)?.状态 === '在做' } }) : fetch('/studio/api/external-run?' + new URLSearchParams({ session: node.root, id: node.id, 视图: '工作' }), { credentials: 'same-origin', cache: 'no-store', signal: controller.signal }).then(r => r.json()).catch(() => null),
+                // 正文与工具进度单独快读，材料预览和运行概况仍按原节奏刷新。
+                const 读概况 = 是队员 || Date.now() >= 下次概况;
+                const [读对话, 概, 料] = await Promise.all([平台({ 动作: 'Codex对话', 编号: node.id }).then(值 => ({ 值 }), 错误 => ({ 错误 })),
+                    !读概况 ? null : 是队员 ? { ok: true, value: { 在跑: 队员Of(node.root, node.id)?.状态 === '在做' } } : fetch('/studio/api/external-run?' + new URLSearchParams({ session: node.root, id: node.id, 视图: '工作' }), { credentials: 'same-origin', cache: 'no-store', signal: controller.signal }).then(r => r.json()).catch(() => null),
                     // 它做出的文件（和文件廊「实时产物」同一份），在对话里点到它的那一条下面摆成卡（11-25 用户：「我希望直接在对话流里面出现，包括 codex 生成的所有文件」）。
-                    fetch('/studio/api/materials?' + new URLSearchParams({ session: node.root, view: 'live', scope: 'self', path: '', offset: '0', limit: '200', query: '', kind: '', id: String(node.id) }), { credentials: 'same-origin', cache: 'no-store', signal: controller.signal }).then(r => r.json()).catch(() => null)]);
+                    读概况 ? fetch('/studio/api/materials?' + new URLSearchParams({ session: node.root, view: 'live', scope: 'self', path: '', offset: '0', limit: '200', query: '', kind: '', id: String(node.id) }), { credentials: 'same-origin', cache: 'no-store', signal: controller.signal }).then(r => r.json()).catch(() => null) : null]);
                 if (controller.signal.aborted) return;
-                const 滚区 = 滚.current;
-                贴底.current = !滚区 || 滚区.scrollHeight - 滚区.scrollTop - 滚区.clientHeight < 40;
-                set条们(对话.条们 || []); set权限们(对话.权限们 || []); if (概?.ok) set头(概.value); set错('');
+                const 对话 = 读对话.值;
+                if (Array.isArray(对话?.条们)) {
+                    const 滚区 = 滚.current;
+                    贴底.current = !滚区 || 滚区.scrollHeight - 滚区.scrollTop - 滚区.clientHeight < 40;
+                    set条们(对话.条们); set权限们(对话.权限们 || []); set错('');
+                } else set错(读对话.错误?.message || 译('暂时无法读取对话记录'));
+                if (!是队员) {
+                    const 运行进度 = 对话?.运行进度;
+                    if (读概况) 下次概况 = Date.now() + 2000;
+                    if (有进度 && !运行进度 && !读概况) 下次概况 = 0;
+                    有进度 = !!运行进度;
+                    在跑 = 有进度 || (概?.ok ? !!概.value?.在跑 : 在跑);
+                    const 本轮在跑 = 在跑;
+                    set头(旧 => ({ ...(概?.ok ? 概.value : 旧), 在跑: 本轮在跑, 运行进度 }));
+                } else {
+                    if (概?.ok) set头(概.value);
+                    在跑 = !!概?.value?.在跑;
+                }
                 if (料?.ok) set材料(was => { const 新 = new Map((料.items || []).map(x => [x.path, x])); return JSON.stringify([...新]) === JSON.stringify([...was]) ? was : 新; });
-                在跑 = !!概?.value?.在跑;
             } catch (failure) { if (!controller.signal.aborted) set错(failure?.message || String(failure)); }
-            if (!controller.signal.aborted) timer = setTimeout(load, 在跑 ? 2000 : 5000);
+            if (!controller.signal.aborted) timer = setTimeout(load, 在跑 && !document.hidden ? (是队员 ? 2000 : 550) : 5000);
         };
         void load();
         return () => { controller.abort(); clearTimeout(timer); };
-    }, [node.root, node.id, 再读]);
-    // 卡上重置、切版本（11-28，画布发 blueprint:external-reload）：马上重读，不等下一次轮询——重置后是空的，切过去是那一版的。
+    }, [node.root, node.id, 是队员, 再读]);
+    // 版本切换时立即读取所选版本的对话。
     react.useEffect(() => {
         const 听 = e => { if (e.detail?.root === node.root && String(e.detail?.id) === String(node.id)) { 贴底.current = true; set再读(n => n + 1); } };
         window.addEventListener('blueprint:external-reload', 听);
@@ -176,10 +212,22 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
     const 坏码 = 码 => 码 != null && 码 !== 0;
     const 码字 = 码 => typeof 码 === 'number' ? 译('退出码 {n}', { n: 码 }) : 译('出错');
     const 看钮 = 路 => 删了.has(Codex相对(node.root, 路)) ? h('span', { className: 'bpx-c-gone', title: 译('这个文件已经删掉了') }, 译('已删除'))
-        : onOpenFile && !/^(\/|[A-Za-z]:[\\/])/.test(Codex相对(node.root, 路)) ? h('button', { type: 'button', className: 'bpx-c-see', onClick: () => void 看(路), title: 路 }, 译('看')) : null;
+        : onOpenFile && !项目外(Codex相对(node.root, 路)) ? h('button', { type: 'button', className: 'bpx-c-see', onClick: () => void 看(路), title: 路 }, 译('看')) : null;
     const 内嵌行 = (段, j) => Codex内嵌行(段, j, { 根: node.root, 家名: 家.名, 删了, 看: onOpenFile ? 看 : null });
+    // 用户插话不代表网络已经恢复。只看 Agent 的进展、结束和错误，且只看本轮。
+    const 最新进展 = 头?.在跑 ? 条们?.findLast(条 => (条.谁 === 家.谁 && (!条.流式 || 头.运行进度?.阶段 !== '重试')) || ['错', '停', '结束'].includes(条.类)) : null;
+    const 重试 = 最新进展?.类 === '错' && 最新进展.再试 && !(Date.parse(最新进展.at) < Date.parse(头.startedAt)) ? 最新进展 : null;
+    const 重连 = 重试?.文?.match(/^Reconnecting(?:\.{3}|…)\s*(\d+\/\d+)?\s*$/i);
+    const 工具名们 = 头?.运行进度?.工具名们 || [];
+    const 进度字 = {
+        连接: () => 译('正在连接 {name}…', { name: 家.名 }), 等待: () => 译('等待模型响应…'), 思考: () => 译('正在思考…'), 输出: () => 译('正在输出…'), 保存: () => 译('正在保存本轮…'),
+        授权: () => 译('等待工具授权…'), 等待工具: () => 译('等待工具启动…'), 重试: () => 译('正在重试…'),
+        工具: () => 工具名们.length === 1 && 工具名们[0] ? 译('正在运行 {name}…', { name: 工具名们[0] }) :
+            工具名们.length > 1 ? 译('正在运行 {count} 个工具…', { count: 工具名们.length }) : 译('正在运行工具…'),
+    }[头?.运行进度?.阶段]?.();
+    const 状态字 = 重连?.[1] ? 译('正在重连… {count}', { count: 重连[1] }) : 重连 ? 译('正在重连…') : 重试 ? 译('正在重试…') : 进度字 || 译('进行中…');
     const 行 = (条, i) => {
-        const 键 = i + ':' + 条.at;
+        const 键 = 条.步骤ID || i + ':' + 条.at;
         if (条.类 === '话' && 条.谁 === '你') {
             // 带的附件画成和普通节点一样的文件卡（读不到卡的信息先画一个名字小条，点了照样打开）。
             const 附 = (条.附件们 || []).filter(x => x?.path);
@@ -203,6 +251,12 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
         if (条.类 === '命令') return h('details', { key: 键, className: 'bpx-c-tool', 'data-bad': 坏码(条.码) ? '' : undefined },
             h('summary', {}, 译('跑命令'), ' ', h('code', {}, Codex首行(条.文).slice(0, 80)), 坏码(条.码) ? h('span', { className: 'bpx-c-code' }, 码字(条.码)) : null),
             h('pre', {}, 条.文));
+        if (条.类 === '工具过程') {
+            const 工具们 = 条.工具们 || [], 有失败 = 工具们.some(项 => 项.状态 === '失败');
+            return h('details', { key: 键, className: 'bpx-c-tool', 'data-bad': 有失败 ? '' : undefined },
+                h('summary', {}, 译('调用工具 {count} 次', { count: 工具们.length })),
+                h('ul', {}, 工具们.map((项, 序) => h('li', { key: 序 }, h('code', {}, 项.名 || 译('工具')), h('span', {}, 译(项.状态))))));
+        }
         if (条.类 === '改文件') {
             const 们 = 条.文件们 || [], 名 = 们.map(x => Codex文件名(x.路径)).join('、');
             const 法 = x => x.改法 === 'add' ? 译('新建') : x.改法 === 'delete' ? 译('删了') : 译('改了');
@@ -214,9 +268,13 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
         // 出的图（11-26 起拷进项目 素材/AI生成/，记的是项目里的路径）：这一行不写字，就地摆图片卡（下面 卡在 那里摆）；旧记录还在 ~/.codex 的照旧一行字。
         if (条.类 === '图') return 项目外(Codex相对(node.root, 条.文件)) ? h('div', { key: 键, className: 'bpx-c-tool is-flat' }, h('span', {}, 译('出了一张图：{name}', { name: Codex文件名(条.文件) })), 看钮(条.文件)) : null;
         if (条.类 === '查') return h('div', { key: 键, className: 'bpx-c-tool is-flat' }, h('span', {}, 译('搜：{q}', { q: 条.文 })));
-        if (条.类 === '错') return h('div', { key: 键, className: 'bpx-c-bad', role: 'note' }, 条.再试 ? 译('出错了，它会自己再试：{text}', { text: 条.文 }) : 译('出错了：{text}', { text: 条.文 }));
+        if (条.类 === '错') return 条.再试 ? null : h('div', { key: 键, className: 'bpx-c-bad', role: 'note' }, 译('出错了：{text}', { text: 条.文 }));
         if (条.类 === '停') return h('div', { key: 键, className: 'bpx-c-tool is-flat is-muted' }, h('span', {}, 条.文 === '停下' ? 译('停下') : 条.文));
-        if (条.类 === '结束' && 条.状态 === 'failed') return h('div', { key: 键, className: 'bpx-c-bad', role: 'note' }, 译('这一轮没做成：{text}', { text: 条.文 || '' }));
+        if (条.类 === '结束' && 条.状态 === 'failed') {
+            const 上条 = 条们[i - 1];
+            if (上条?.类 === '错' && !上条.再试 && 上条.文 && (!条.文 || 条.文 === 上条.文)) return null;
+            return h('div', { key: 键, className: 'bpx-c-bad', role: 'note' }, 条.文 ? 译('这一轮没做成：{text}', { text: 条.文 }) : 译('这一轮没做成'));
+        }
         if (!是队员 && 条.类 === '结束' && 条.状态 === 'completed' && 条.at && (!家.ACP || 条.分叉锚)) {
             const 当前 = 分支操作?.截至 === 条.at ? 分支操作 : null;
             return h('div', { key: 键, className: 'bpx-c-fork' },
@@ -232,7 +290,7 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
         const 最后 = new Map();
         条们.forEach((条, i) => {
             if (条.类 === '图' && !项目外(Codex相对(node.root, 条.文件))) { const 路 = Codex相对(node.root, 条.文件); if (!图卡.has(路)) 图卡.set(路, { i, at: 条.at }); return; }
-            for (const 路 of Codex条文件(条, node.root)) if (!图卡.has(路)) 最后.set(路, i);
+            for (const 路 of Codex条文件(条, node.root, 家.谁)) if (!图卡.has(路)) 最后.set(路, i);
         });
         for (const [路, { i }] of 图卡) (卡在[i] ||= []).push(路);
         for (const [路, i] of 最后) if (!图卡.has(路)) (卡在[i] ||= []).push(路);
@@ -259,7 +317,7 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
                     请求.options.map(项 => h('button', { key: 项.optionId, type: 'button', disabled: 权限处理中,
                         onClick: () => void 回权限(请求.id, 项.optionId) }, 项.name)),
                     h('button', { type: 'button', disabled: 权限处理中, onClick: () => void 回权限(请求.id, null) }, 译('取消'))))),
-            头?.在跑 ? h('div', { className: 'bpx-c-now', role: 'status' }, 译('进行中…')) : null)),
+            头?.在跑 ? h('div', { className: 'bpx-c-now', role: 'status', 'data-retrying': 重试 ? '' : undefined, title: 重试?.文 }, 状态字) : null)),
         Codex队员 ? h('p', { className: 'bpx-empty-line bpx-c-ruled' }, 译('它归 {id} 管：有话跟 {id} 说，停 {id} 会连它一起停。', { id: 带队号 }))
         : h(BlueprintExternalComposer, { 家, 头, 平台, 根: node.root, 编号: node.id, 发了, 错: 条们 != null ? 错 : '', ...(家.ACP ? { 只说话: true, 套: true } : {}), ...(是队员 ? { 只说话: true, 套: true,
             // Claude Code 的队员只听带它的那个：话送给带队的节点转达（后台 Claude队员说），框里先说一声。
@@ -574,7 +632,8 @@ function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 
     const [目录, set目录] = react.useState(null), [菜单, set菜单] = react.useState(''), [本地选, set本地选] = react.useState(undefined), [存着, set存着] = react.useState(false), [停着, set停着] = react.useState(false);
     const 选 = 本地选 !== undefined ? 本地选 : 头?.选模型 || null;
     const 项目 = 头?.项目模型;
-    const 查模型 = 家.ACP ? 选?.model || 项目?.model || 头?.model || '' : '';
+    const 要用模型 = 选?.model || 头?.model || 项目?.model || '';
+    const 查模型 = 能挑模型 ? 要用模型 : '';
     const 框 = react.useRef(null), 文件 = react.useRef(null), 菜单区 = react.useRef(null), 拼字 = react.useRef(false);
     const 类 = 外dsh类(), C = 名 => 类.c ? `${类.c}_${名}` : '', M = 名 => 类.m ? `${类.m}_${名}` : '';
     react.useEffect(() => { if (!能挑模型) return; let 关 = false, 次 = 0;
@@ -609,14 +668,15 @@ function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 
     const 模型条 = id => 模型们.find(m => m.id === id);
     const 已启动 = 头?.model ? { model: 头.model, effort: 头.effort } : null;
     const 读到 = 目录?.当前;
-    const 启动 = 家.ACP ? 已启动 || 读到 : 读到 || (项目?.model ? 项目 : 已启动);
-    const 模型 = 选?.model || (家.ACP ? 项目?.model : '') || 启动?.model || '';
-    const 项目档 = 家.ACP && (!选?.model || 选.model === 项目?.model) ? 项目?.effort : '';
-    const 档 = 选?.effort || 项目档 || (模型 === 启动?.model ? 启动.effort : '') || (模型 === 读到?.model ? 读到.effort : '') || 模型条(模型)?.默认档 || '';
+    const 模型 = 选?.model || 已启动?.model || 项目?.model || 读到?.model || '';
     const 模型名 = id => 模型条(id)?.名字 || id || (目录 ? 译('未读取到') : 译('正在读模型…'));
-    const 档名 = e => e === 'off' ? 译('关闭思考') : e ? e.charAt(0).toUpperCase() + e.slice(1) : 译('未读取到');
-    const 档们Of = id => (模型条(id)?.档们 ?? (id?.startsWith('magpie:') || (家.ACP && id !== 读到?.model) ? [] : 目录?.档们) ?? []).filter(e => e && e !== 'default');
+    const 档名 = e => e === 'off' ? 译('关闭思考') : e === 'default' ? 译('模型默认') : e.charAt(0).toUpperCase() + e.slice(1);
+    const 档们Of = id => (模型条(id)?.档们 ?? (id?.startsWith('magpie:') || (家.ACP && id !== 读到?.model) ? [] : 目录?.档们) ?? []).filter(Boolean);
     const 可选档们 = 档们Of(模型);
+    const 档 = 选?.effort || 模型条(模型)?.默认档 || (可选档们.length === 1 ? 可选档们[0] : '');
+    const 档位已知 = Array.isArray(模型条(模型)?.档们) || (读到?.model === 模型 && Array.isArray(目录?.档们));
+    const 档位占位 = 可选档们.length ? 译('请选择思考强度') : !目录 ? 译('正在读模型…')
+        : !目录.错 && (模型条(模型) || (模型 && 模型 === 读到?.model)) ? 译('未提供档位') : 译('未读取到');
     const 展示模型们 = 模型 && !模型条(模型) ? [{ id: 模型, 名字: 模型 }, ...模型们] : 模型们;
     const 展示档们 = 档 && !可选档们.includes(档) ? [档, ...可选档们] : 可选档们;
     const 存 = async 外部模型 => {
@@ -627,12 +687,11 @@ function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 
     };
     const 挑模型 = m => {
         if (m.id === 模型) { set菜单(''); return; }
-        const 保留 = 档们Of(m.id).includes(档);
-        void 存({ model: m.id, effort: 保留 ? (家.ACP ? 选?.effort || '' : 档) : m.默认档 || '' });
+        void 存({ model: m.id, effort: 档们Of(m.id).includes(选?.effort) ? 选.effort : m.默认档 || '' });
     };
     const 挑档 = effort => {
-        if (effort === 档) { set菜单(''); return; }
-        void 存({ model: 选?.model || '', effort });
+        if (effort === 选?.effort) { set菜单(''); return; }
+        void 存({ model: 模型, effort });
     };
     const 加 = async files => {
         const 新 = [...(files || [])].filter(Boolean);
@@ -653,9 +712,15 @@ function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 
         const 文 = 字.trim();
         if (!文 || 发着 || (家.ACP && 头?.在跑) || 存着) return;
         if (附件们.some(x => !x.data)) { set话(译('有附件没读出来，先移除它')); return; }
+        const 需要节点设置 = !只说话 && !头?.在跑;
+        if (需要节点设置 && (!模型 || (!档 && (!档位已知 || 可选档们.length)))) {
+            set话(译(模型 ? '请选择思考强度' : '请选择模型')); return;
+        }
         set发着(true); set话('');
         try {
-            await 平台({ 动作: '对节点说', 编号, 话: 文, ...(附件们.length ? { 附件们: 附件们.map(x => ({ name: x.name, data: x.data })) } : {}) });
+            await 平台({ 动作: '对节点说', 编号, 话: 文, ...(需要节点设置 && (选?.model !== 模型 || (选?.effort || '') !== 档)
+                ? { 外部模型: { model: 模型, effort: 档 } } : {}),
+                ...(附件们.length ? { 附件们: 附件们.map(x => ({ name: x.name, data: x.data })) } : {}) });
             set字(''); 附件们.forEach(x => x.预览 && URL.revokeObjectURL(x.预览)); set附件们([]); 发了();
         } catch (failure) { set话(failure?.message || String(failure)); }
         finally { set发着(false); }
@@ -685,7 +750,7 @@ function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 
         : [h('button', { key: 'm', type: 'button', role: 'menuitem', className: 类们(M('cell'), 'bpx-m-cell'), onClick: () => set菜单('model') },
                 h('span', { className: 类们(M('cellLabel'), 'bpx-m-label') }, 译('模型')), h('span', { className: 类们(M('cellValue'), 'bpx-m-value') }, 模型名(模型)), 外图标.右()),
             h('button', { key: 'e', type: 'button', role: 'menuitem', className: 类们(M('cell'), 'bpx-m-cell'), disabled: !可选档们.length, onClick: () => set菜单('effort') },
-                h('span', { className: 类们(M('cellLabel'), 'bpx-m-label') }, 档标题), h('span', { className: 类们(M('cellValue'), 'bpx-m-value') }, 档名(档)), 可选档们.length ? 外图标.右() : null)];
+                h('span', { className: 类们(M('cellLabel'), 'bpx-m-label') }, 档标题), h('span', { className: 类们(M('cellValue'), 'bpx-m-value') }, 档 ? 档名(档) : 档位占位), 可选档们.length ? 外图标.右() : null)];
     const 显示 = 头?.在跑 && 已启动 && 本地选 === undefined ? 已启动 : { model: 模型, effort: 档 };
     const 现名 = [模型名(显示.model), 显示.effort && 档名(显示.effort)].filter(Boolean).join(' · ');
     // 队员的那一份（只说话）套在 dsh 自己的输入框位置里：外面已经有 bp-chat-body 和 data-composer-seat，不再套一层。

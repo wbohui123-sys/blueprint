@@ -7,16 +7,15 @@ function BlueprintLogo({ square = false }) {
         h("span", { "aria-hidden": true, dangerouslySetInnerHTML: { __html: blueprintWordmark } });
 }
 
-
 // 收起只改变窗壳；内容始终保持原尺寸和挂载，缩放/淡出时不挤压文字，也不重建 dsh 会话。
-function BlueprintLeftWindow({ open, setOpen, tile, grips, children }) {
+function BlueprintLeftWindow({ open, setOpen, tile, grips, focusOnOpen = false, children }) {
     const logoRef = react.useRef(null);
     const contentId = react.useId();
     const { width, height, left, top } = tile.style;
     const right = tile["data-side"] === "r";
     react.useLayoutEffect(() => {
-        if (!open) logoRef.current?.focus({ preventScroll: true });
-    }, [open]);
+        if (!open || focusOnOpen) logoRef.current?.focus({ preventScroll: true });
+    }, [open, focusOnOpen]);
     return h("div", { ...tile, className: "bp-left", "data-open": open ? "" : undefined, "data-compact": width < 450 ? "" : undefined,
         style: { ...tile.style, width: open ? width : 50, height: open ? height : 50,
             left: open || !right ? left : left + width - 50, top,

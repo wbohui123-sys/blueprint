@@ -49,6 +49,8 @@ html[data-blueprint-soft-workbench] body {
   padding-inline-start:16px;
   border-inline-start:1px solid var(--bp-line);
   color:var(--bp-ink);
+}
+[data-blueprint-soft-workbench] .bp-top :is(.bp-blueprint-name,.bp-open-environment) {
   font:500 14px/22px var(--bp-font-ui);
 }
 [data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bp-top .bp-project-metrics-row {

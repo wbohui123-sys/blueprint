@@ -11,13 +11,16 @@
 import { createInterface } from 'node:readline'
 
 const 接口 = process.env.BLUEPRINT_API || '', 根 = process.env.BLUEPRINT_ROOT || '', 编号 = process.env.BLUEPRINT_NODE || ''
+const 凭据 = process.env.BLUEPRINT_MCP_TOKEN
 const 出 = m => { try { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n') } catch { /* 对面关了 */ } }
 const 没连上 = '现在连不上 Blueprint（它没开着，或者这个节点不是从 Blueprint 开的），这把工具用不了。'
 
 async function 问(请) {
   if (!接口) throw new Error(没连上)
   let 回
-  try { 回 = await (await fetch(接口 + (请.查 || ''), 请.送 ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(请.送) } : {})).json() }
+  const headers = 凭据 ? { Authorization: `Bearer ${凭据}` } : {}
+  if (请.送) headers['Content-Type'] = 'application/json'
+  try { 回 = await (await fetch(接口 + (请.查 || ''), { headers, redirect: 'error', ...(请.送 ? { method: 'POST', body: JSON.stringify(请.送) } : {}) })).json() }
   catch { throw new Error(没连上) }
   if (!回?.ok) throw new Error(String(回?.message || '没办成'))
   return 回.value

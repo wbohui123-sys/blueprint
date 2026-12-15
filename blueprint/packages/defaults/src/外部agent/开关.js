@@ -32,6 +32,7 @@ export const 默认选择偏好 = Object.freeze({
   dsh: '一般任务',
   codex: '前端、2D、3D、图片、视觉处理和视觉检查。',
   claudeCode: '复杂问题、品味、设计。',
+  ...Object.fromEntries(外部Agent们.filter(项 => 项.驱动 === 'ACP').map(项 => [项.key, ''])),
 })
 const 偏好上限 = 500
 /** 项目根 → 这个项目的设置文件。 */
@@ -59,7 +60,7 @@ const 规范偏好 = raw => Object.fromEntries(Object.keys(默认选择偏好).m
 const 默认值 = () => ({ 开关: { ...默认子代理开关 }, 模型: 规范模型(), 偏好: 规范偏好(), 设过: false })
 
 const 缓存 = new Map()
-/** @returns {{ 开关: { dsh: boolean, codex: boolean, claudeCode: boolean }, 模型: Record<string, { model: string, effort: string }>, 偏好: Record<'dsh'|'codex'|'claudeCode', string>, 设过: boolean, 错?: string }} */
+/** @returns {{ 开关: Record<string, boolean>, 模型: Record<string, { model: string, effort: string }>, 偏好: Record<string, string>, 设过: boolean, 错?: string }} */
 export function 读子代理开关(根) {
   if (!根) return 默认值()
   const path = 子代理开关路径(根)
@@ -98,7 +99,7 @@ export async function 写子代理开关(key, on, 根) {
   return 写入(根, value => { const next = { ...value, [key]: on }; return { ...next, dsh: 规范开关(next).dsh } })
 }
 
-/** 改一家的选择偏好：dsh／codex／claudeCode，一段话，最多 500 字。 */
+/** 改一家的选择偏好，一段话，最多 500 字。 */
 export async function 写选择偏好(key, text, 根) {
   if (!Object.hasOwn(默认选择偏好, key)) throw new Error('没有这家 Agent')
   if (typeof text !== 'string') throw new Error('选择偏好只能是一段文字')

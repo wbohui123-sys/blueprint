@@ -62,7 +62,7 @@ export function 规整节点们(原们) {
     if (!x.名字) throw new Error('模板里有节点没写名字')
     if (!类型们.includes(x.类型)) throw new Error(`「${x.名字}」的类型「${x.类型}」不认识`)
     if (x.类型 === '专家' && !x.大师) throw new Error(`「${x.名字}」是专家，要写哪位大师`)
-    if (x.类型 !== '专家') x.大师 = null
+    if (x.类型 === '普通') x.大师 = null
   }
   const 根们 = 们.filter(x => !x.接在)
   if (根们.length !== 1) throw new Error('一个模板是一棵树：只能有一个节点不接在别人后面')
@@ -112,7 +112,7 @@ export function 存成模板(根, 编号, { 名, 一句 = '', 覆盖 = false } =
   const 头 = 节点Of(库, 编号)
   if (!头) throw new Error(`没有节点 ${清(编号)}`)
   if (头.上一层) throw new Error('只能把一棵树的母节点存成模板')
-  const 们 = [], 走 = (节, 接在) => { 们.push({ key: 节.编号, name: 节.名字, type: 节.类型, ...(节.类型 === '专家' && 节.专家 ? { master: 节.专家 } : {}), ...(写给它的话(根, 节) ? { description: 写给它的话(根, 节) } : {}), ...(接在 ? { after: 接在 } : {}) }); for (const 下 of 下一层们(库, 节.编号)) 走(下, 节.编号) }
+  const 们 = [], 走 = (节, 接在) => { 们.push({ key: 节.编号, name: 节.名字, type: 节.类型, ...(节.专家 ? { master: 节.专家 } : {}), ...(写给它的话(根, 节) ? { description: 写给它的话(根, 节) } : {}), ...(接在 ? { after: 接在 } : {}) }); for (const 下 of 下一层们(库, 节.编号)) 走(下, 节.编号) }
   走(头, null)
   规整节点们(们)
   const 夹 = join(用户模板夹(), 模名)
@@ -199,7 +199,7 @@ export function 规整预览节点们(原们, 模) {
     if (!x.名字) throw new Error('预览里有节点没写名字')
     if (!类型们.includes(x.类型)) throw new Error(`「${x.名字}」的类型「${x.类型}」不认识`)
     if (x.类型 === '专家' && !x.大师) throw new Error(`「${x.名字}」是专家，要写哪位大师`)
-    if (x.类型 !== '专家') x.大师 = null
+    if (x.类型 === '普通') x.大师 = null
   }
   for (const x of 们) if (x.接在 && !键们.has(x.接在)) throw new Error(`「${x.名字}」接在「${x.接在}」后面，可预览里没有它`)
   const 排 = [], 走 = (x, 路) => { if (路.has(x.键)) throw new Error('预览里接成了一个圈'); 排.push(x); for (const 下 of 们.filter(y => y.接在 === x.键)) 走(下, new Set([...路, x.键])) }

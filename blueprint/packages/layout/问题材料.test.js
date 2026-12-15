@@ -54,6 +54,15 @@ test('保留网址的编码签名和锚点；错误网址不阻断其他材料�
     assert.deepEqual(result.missing.map(ref => ref.path), ['https://[']);
 });
 
+test('Windows 的提问材料按绝对路径匹配本会话输入，拒绝盘符相对路径和其他协议', () => {
+    const 路 = 'D:\\工作 空间\\文章\\初稿.md'
+    const refs = 问题材料引用({ question: '[稿](<' + 路 + '>) [相对](D:初稿.md) [链接](file:///初稿.md)' })
+    assert.deepEqual(refs.map(x => x.path), ['D:/工作 空间/文章/初稿.md'])
+    const 稿 = item('文章/初稿.md', 'document')
+    稿.history[0].input = 路
+    assert.equal(匹配问题材料(refs, [稿], session).entries[0].item.path, 稿.path)
+})
+
 test('安全文件入口补齐未登记的完整路径，缺失文件明确保留为缺失，不生成坏链接', async () => {
     const requests = [], signal = new AbortController().signal;
     const result = await 读取问题材料(session, { question: '[新片](作品空间/新片.mp4) [说明](作品空间/缺失.md)' }, {

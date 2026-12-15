@@ -34,12 +34,6 @@
 /* run 节点在名字右边标一个 run（删 2）：砖的画法和 print 一样，只多这一小签。 */
 .bhead .btype{flex:none;padding:1px 4px;border:1px solid rgba(23,23,23,.2);
        font:600 9px/1 var(--font-mono);letter-spacing:.2px;color:var(--ink-2)}
-.bhead .node-restart{flex:none;width:22px;height:19px;margin-right:-9px;padding:0;
-       border:0;border-left:1px solid rgba(23,23,23,.13);background:transparent;
-       color:var(--ink-2);font:16px/1 var(--font-ui);cursor:pointer}
-.bhead .node-restart:hover{background:var(--sys-fill);color:var(--ink)}
-.bhead .node-restart:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
-.bhead .node-restart:disabled{opacity:.45;cursor:wait}
 
 /* part 带。**中缝浅灰，不显眼** —— 它是一块砖内部的分带，不是两块砖之间的边。 */
 .band{height:40px;flex:none;display:flex;border-top:1px solid rgba(23,23,23,.08)}

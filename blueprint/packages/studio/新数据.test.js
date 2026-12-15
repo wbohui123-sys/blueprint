@@ -7,12 +7,14 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import * as info from '../defaults/src/index.js'
 import * as 视图 from './src/名册视图.js'
-import { 读节点信息 } from './src/节点信息.js'
+import { 读节点信息, 节点信息HTTP } from './src/节点信息.js'
 import { 树Of, 读名册 } from './src/新名册.js'
-import { 节点动作, 平台HTTP, 版本视图, 加节点选项, 大师插槽视图, 大师插槽动作, 平台视图, 块现在的字 } from './src/平台入口.js'
+import { 节点动作, 平台HTTP, 版本视图, 加节点选项, 大师HTTP, 大师插槽视图, 大师插槽动作, 平台视图, 块现在的字 } from './src/平台入口.js'
+import { 节点外部模型Of } from '../host/src/大师.js'
 import { 初始化项目名称, 读项目名称, 保存手动项目名称, 同步项目名称 } from './src/借来的/项目名称.js'
 import { 接上 as 接上宿主 } from '../host/src/启停.js'
 import { 记对话, 读Codex对话 } from '../defaults/src/外部agent/Codex会话.js'
+import { 外部Agent们 } from '../defaults/src/外部agent/目录.js'
 import { 开场段 } from '../defaults/src/看得到.js'
 
 /**
@@ -96,6 +98,37 @@ test('节点动作（工单 2.5）：加节点写节点的文件、不开工；�
   assert.equal(await 节点动作(根, { 动作: '装' }), undefined, '插槽页的动作不归这里')
 })
 
+test('回收站通过平台接口列出、恢复和永久删除节点及队员', async t => {
+  const { 根, 库, 游戏, 美术, boss } = await 小蓝图(t)
+  const 队员 = info.记队员(库, { 父: 游戏, 会话: 'recycled-worker', 名字: '队员' })
+  const api = 平台HTTP((_, code, body) => ({ code, body }), { projectRootOf: async ({ 项目 }) => 项目 })
+  const get = () => api({ method: 'GET', headers: {}, url: '/studio/api/platform?' + new URLSearchParams({ 项目: 根, 节点回收站: '1' }) }, {})
+  const post = (动作, 编号) => {
+    const req = Readable.from([JSON.stringify({ 项目: 根, 动作, 编号 })])
+    req.method = 'POST'; req.headers = { 'content-type': 'application/json' }
+    return api(req, {})
+  }
+  assert.equal((await post('删节点', 美术)).code, 200)
+  assert.equal((await post('删节点', 队员)).code, 200)
+  assert.deepEqual(new Set((await get()).body.value.map(项 => 项.编号)), new Set([美术, boss, 队员]))
+  assert.deepEqual((await post('恢复节点', 美术)).body.value.编号们, [美术, boss])
+  assert.deepEqual((await post('恢复节点', 队员)).body.value.编号们, [队员])
+  assert.equal(info.节点Of(库, 美术).上一层, 游戏)
+  assert.equal(info.队员们(库, 游戏).some(员 => 员.编号 === 队员), true)
+  assert.deepEqual((await get()).body.value, [])
+  assert.equal((await post('永久删除节点', 美术)).body.ok, false)
+  assert.equal((await post('删节点', 美术)).code, 200)
+  assert.equal((await post('删节点', 队员)).code, 200)
+  assert.deepEqual((await post('永久删除节点', 美术)).body.value.编号们, [美术])
+  assert.deepEqual((await post('永久删除节点', 队员)).body.value.编号们, [队员])
+  assert.deepEqual((await get()).body.value.map(项 => 项.编号), [boss])
+  assert.equal((await post('恢复节点', 美术)).body.ok, false)
+  assert.equal((await post('恢复节点', 队员)).body.ok, false)
+  assert.deepEqual((await post('恢复节点', boss)).body.value.编号们, [boss])
+  assert.equal(info.节点Of(库, boss).上一层, null)
+  assert.deepEqual((await get()).body.value, [])
+})
+
 test('加节点带 继承上下文（11-23）：接在节点后面才请宿主从上一层分叉；分不了照样建好、继承了是 false；根、外部节点、没勾都不请', async t => {
   const { 根, 游戏 } = await 小蓝图(t)
   const 请了 = []
@@ -137,8 +170,12 @@ test('外部对话分支按指定轮次保存独立会话和历史，母节点�
     const 原会话 = `${类型}-母会话`
     info.改外部(库, 母, () => ({ [字段]: 原会话, state: 'done', model: 'later-model', effort: 'medium' }))
     await 记对话(根, 母, { 谁: '系统', 类: '结束', 状态: 'completed', at: '2026-12-13T12:00:00.000Z', 分叉锚: '第一轮', model: 'first-model', effort: 'high' })
+    const HTTP = 平台HTTP((res, code, body) => Object.assign(res, { code, body }), { projectRootOf: async () => 根 })
+    const res = {}
+    await HTTP({ method: 'GET', headers: {}, url: '/studio/api/platform?' + new URLSearchParams({ 分支来源: 母 }) }, res)
+    assert.deepEqual(res.body.value, { 可继承: true, 源会话: 原会话, 时间: Date.parse('2026-12-13T12:00:00.000Z'), 截至: '2026-12-13T12:00:00.000Z' })
     await 记对话(根, 母, { 谁: '系统', 类: '结束', 状态: 'completed', at: '2026-12-13T12:01:00.000Z', 分叉锚: '第二轮' })
-    const { 编号: 子 } = await 节点动作(根, { 动作: '外部对话分支', 上一层: 母, 截至: '2026-12-13T12:00:00.000Z' }, {
+    const { 编号: 子 } = await 节点动作(根, { 动作: '外部对话分支', 上一层: 母, ...res.body.value }, {
       外部分叉: { [类型]: async (_根, source, anchor) => {
         assert.equal(source.外部[字段], 原会话)
         assert.equal(anchor, '第一轮')
@@ -165,7 +202,7 @@ const 对话事件 = [
 
 test('对话分支选用自己的模型并继承原生会话，默认名按已建分支递增', async t => {
   const { 根, 库, 游戏, 美术 } = await 小蓝图(t)
-  const 模型 = { provider: 'deepseek', model: 'branch-model' }
+  const 模型 = { provider: 'deepseek', model: 'branch-model', reasoningEffort: 'high' }
   const 新建 = { 动作: '新建对话分支', 上一层: 游戏, 类型: '普通', 模型 }
   const 依赖 = {
     读母会话: async () => 对话事件,
@@ -176,10 +213,25 @@ test('对话分支选用自己的模型并继承原生会话，默认名按已�
       return `child-${编号}`
     },
   }
-  const 甲 = await 节点动作(根, 新建, 依赖)
-  assert.deepEqual([甲.名字, 甲.会话, 甲.继承了], [`${游戏}.1`, `child-${甲.编号}`, true])
+  const 母会话模型 = { provider: 'deepseek', model: 'parent-model', reasoningEffort: 'low' }
+  const HTTP = 平台HTTP((res, code, body) => Object.assign(res, { code, body }), {
+    projectRootOf: async () => 根,
+    ctx: { get: 键 => 键 === 'sessionQuery' ? { observeSession: async () => ({
+      events: [...对话事件, { type: 'model/selection', data: 母会话模型 }],
+      [Symbol.dispose]() {},
+    }) } : null },
+  })
+  const 预览 = {}
+  await HTTP({ method: 'GET', headers: {}, url: '/studio/api/platform?' + new URLSearchParams({ 分支来源: 游戏 }) }, 预览)
+  assert.equal(预览.code, 200, 预览.body.message)
+  assert.deepEqual(预览.body.value.模型, 母会话模型)
+  const 甲 = await 节点动作(根, { ...新建, 源会话: 's-游戏', 截至序号: 3 }, {
+    ...依赖, 读母会话: async () => [...对话事件, { type: 'turn/end', seq: 5, data: { reason: { kind: 'completed' } } }],
+  })
+  assert.match(甲.编号, /^N\d+$/)
+  assert.deepEqual([甲.名字, 甲.会话, 甲.继承了], ['游戏分支1', `child-${甲.编号}`, true])
   info.改节点(库, 甲.编号, { 名字: '手动改名' })
-  assert.equal((await 节点动作(根, 新建, 依赖)).名字, `${游戏}.2`)
+  assert.equal((await 节点动作(根, 新建, 依赖)).名字, '游戏分支2')
   assert.equal(info.节点模型(库, 游戏), null)
   const 数量 = info.节点们(库).length
   await assert.rejects(节点动作(根, 新建, { 读母会话: async () => [] }), /已完成对话/)
@@ -214,7 +266,7 @@ test('换 Agent 的对话分支带上已经完成的对话及继承的前文', a
   assert.equal(码, 200, 回.message)
   assert.equal(已释放 && 已刷新, true)
   const 甲 = 回.value
-  assert.deepEqual([甲.名字, 甲.继承了], [`${游戏}.1`, true])
+  assert.deepEqual([甲.名字, 甲.继承了], ['游戏分支1', true])
   assert.deepEqual(info.节点Of(库, 甲.编号).外部, { 模型: { model: 'test/selected-model', effort: '' } })
   const 给Pi = 开场段(根, 甲.编号)
   assert.match(给Pi, /把城门设在东面/)
@@ -226,7 +278,7 @@ test('换 Agent 的对话分支带上已经完成的对话及继承的前文', a
   await 记对话(根, 甲.编号, { 谁: '你', 类: '话', 文: '没有完成的城墙修改' })
 
   const 乙 = await 节点动作(根, { 动作: '新建对话分支', 上一层: 甲.编号, 类型: '普通' })
-  assert.deepEqual([乙.名字, 乙.继承了], [`${甲.编号}.1`, true])
+  assert.deepEqual([乙.名字, 乙.继承了], ['游戏分支1分支1', true])
   assert.equal(info.节点Of(库, 乙.编号).会话, null)
   assert.equal(info.节点模型(库, 乙.编号), null)
   const 给内置 = 开场段(根, 乙.编号)
@@ -246,6 +298,42 @@ test('加节点选项带 下一个编号（11-23）：照内核的"编号到"算
   const 再 = await 节点动作(根, { 动作: '加节点', 上一层: null, 类型: '普通', 名字: '再一个' })
   assert.equal(再.编号, `N${最大 + 2}`, '真建出来的就是显示的那个')
   assert.equal(加节点选项(null).下一个编号, 'N0')
+})
+
+test('外部 Agent 自定义节点保存岗位页、继承模型并限制高级插槽', async t => {
+  const 夹 = await mkdtemp(join(tmpdir(), 'blueprint-agent-presets-'))
+  const 原 = process.env.BLUEPRINT_MASTERS_DIR
+  process.env.BLUEPRINT_MASTERS_DIR = 夹
+  t.after(() => {
+    if (原 === undefined) delete process.env.BLUEPRINT_MASTERS_DIR; else process.env.BLUEPRINT_MASTERS_DIR = 原
+    return rm(夹, { recursive: true, force: true })
+  })
+  const 回们 = []
+  const http = 大师HTTP((_res, 码, 体) => 回们.push({ 码, 体 }))
+  const 名 = 'PPT 制作'
+  const 外模 = { model: 'gpt-5', effort: 'high' }
+  const 存 = async (Agent, 原名) => {
+    const req = Readable.from([JSON.stringify({ 动作: '存', 名, 原名, Agent, 一句: '做演示文稿', 岗位页: '先列出幻灯片大纲。',
+      ...(原名 ? {} : { 外部模型们: { codex: 外模 } }) })])
+    req.method = 'POST'
+    await http(req, {})
+    assert.equal(回们.at(-1).码, 200)
+  }
+  await 存('codex')
+  assert.throws(() => 大师插槽视图(名), /仅适用于 DeepSeek Harness/)
+  await assert.rejects(大师插槽动作({ 大师: 名, 动作: '新条' }), /仅适用于 DeepSeek Harness/)
+  const { 根, 库 } = await 小蓝图(t)
+  const { 编号 } = await 节点动作(根, { 动作: '加节点', 类型: 'codex', 名字: 名, 大师: 名 })
+  const 节 = info.节点Of(库, 编号)
+  assert.equal(节.专家, 名)
+  assert.deepEqual(节点外部模型Of(节), 外模)
+  assert.match(开场段(根, 编号), /岗位页[\s\S]+先列出幻灯片大纲/)
+  assert.equal(加节点选项(根).大师们.find(大 => 大.名 === 名).Agent, 'codex')
+  await 存('dsh', 名)
+  assert.equal(大师插槽视图(名).大师, 名)
+  assert.equal(info.节点Of(库, 编号).类型, 'codex')
+  await 存('codex', 名)
+  assert.deepEqual(回们.at(-1).体.value.大师.外部模型们.codex, 外模)
 })
 
 test('专家那一层的插槽（11-23；11-24 逐层查找）：?大师= 读、{大师} 写；用户那层只放改过的块、下面是自带卡带的（只读）；项目里这位专家的节点收到，插槽页看得到来自哪', async t => {
@@ -300,6 +388,33 @@ test('插槽页看得到开场和插进来的话（11-24「所有 prompt 类的�
   for (const 何时 of ['图上的结构变了', '收件箱']) assert.ok(事件.includes(何时), 何时)
   assert.ok(!/【/.test(事件), '只放段的正文，不带段名记号')
   assert.match(await 块现在的字({}, 根, 号, '@dsh'), /还没开工/)
+})
+
+test('插槽的 dsh 预览从服务读取活跃会话，并区分未加载与尚未开工', async t => {
+  const { 根, 游戏 } = await 小蓝图(t)
+  let 活跃 = true
+  const agent = {
+    loopCtx: { get: key => key === 'systemPrompt' ? { assemble({ agent: 本次, scope }) {
+      assert.equal(本次, agent)
+      assert.equal(scope, agent)
+      return { sections: [{ text: '测试系统提示' }], contexts: [], tools: [{ name: 'example', description: '测试工具' }], variables: {} }
+    } } : null },
+  }
+  const ctx = {
+    get root() { throw new Error('cannot get property "root" without inject') },
+    get: key => key === 'agents' ? { get: id => 活跃 && id === 's-游戏' ? agent : undefined } : undefined,
+  }
+  const 回们 = []
+  const http = 平台HTTP((res, 码, 体) => 回们.push([码, 体]), { ctx, projectRootOf: async () => 根 })
+  const 读 = () => http({ method: 'GET', url: '/studio/api/platform?' + new URLSearchParams({ 看: 游戏, 块: '@dsh' }) }, {})
+  await 读()
+  assert.equal(回们[0][0], 200)
+  assert.match(回们[0][1].value.文, /测试系统提示/)
+  assert.match(回们[0][1].value.文, /测试工具/)
+  活跃 = false
+  await 读()
+  assert.equal(回们[1][0], 200)
+  assert.match(回们[1][1].value.文, /会话当前未加载/)
 })
 
 test('插槽页「存到所有项目」走接口（11-24 逐层查找）：改自带的一块、到 everywhere，只写用户那层一份；另一个没改过的项目马上看到，本项目那层没有', async t => {
@@ -383,7 +498,45 @@ test('收件箱（段二 2.6）：树带待你的收件们；回收件以后它�
   assert.deepEqual(树Of(根).收件们.map(件 => 件.节点), [建模])
 })
 
-test('外部节点重置后切回已运行的旧版本，状态恢复为交了，再重置仍是没开始', async t => {
+test('关闭收件提醒解除节点等待，但不唤醒节点，旧请求重试不影响新问题', async t => {
+  const { 根, 库, 游戏, 建模 } = await 小蓝图(t)
+  const 唤醒 = [], 推送 = []
+  t.after(接上宿主({ 会话: {
+    活着的: () => null, 拿: async id => ({ agent: { id } }), 唤醒: (...参数) => 唤醒.push(参数),
+  } }, {}))
+  const 问 = info.放收件(库, 游戏, '答', '塔要几种？')
+  const 别的提醒 = info.放收件(库, 建模, '定', '看一下模型')
+  const 方案 = info.提方案(库, 游戏, [{ 键: '地图', 名字: '地图' }])
+  const HTTP = 平台HTTP((res, code, body) => Object.assign(res, { code, body }), { projectRootOf: async () => 根, onChange: 根 => 推送.push(根) })
+  const 关 = async () => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ 动作: '关闭收件提醒', 号们: [问, 方案] }))]), { method: 'POST', headers: {} })
+    const res = {}
+    await HTTP(req, res)
+    assert.equal(res.code, 200)
+    assert.equal(res.body.ok, true)
+    await info.排完(根, 游戏)
+  }
+  assert.equal(树Of(根).节点们[游戏].等你什么, '回答')
+  await 关()
+  assert.deepEqual(唤醒, [])
+  assert.deepEqual(推送, [根])
+  assert.equal(info.收件Of(库, 问).回的话, null)
+  info.关信息库(根)
+  const 重开 = info.开信息库(根)
+  const 树 = 树Of(根)
+  assert.equal(树.节点们[游戏].状态, '交了')
+  assert.equal(树.节点们[游戏].等你什么, undefined)
+  assert.deepEqual(树.收件们.map(件 => 件.号), [别的提醒])
+  assert.equal(树.方案们[0].提醒已关闭, true)
+  assert.equal(info.方案Of(重开, 方案).状态, '待定')
+  const 新问 = info.放收件(重开, 游戏, '答', '炮塔要不要升级？')
+  await 关()
+  assert.equal(树Of(根).节点们[游戏].等你什么, '回答')
+  assert.deepEqual(树Of(根).收件们.map(件 => 件.号), [别的提醒, 新问])
+  assert.deepEqual(唤醒, [])
+})
+
+test('旧项目里尚未开启的外部节点会话可以切回已保存的版本', async t => {
   const { 根, 库 } = await 小蓝图(t)
   for (const 类型 of ['codex', 'claude-code']) {
     const 编号 = info.开节点(库, { 类型, 名字: `${类型} 版本状态回归` })
@@ -392,21 +545,18 @@ test('外部节点重置后切回已运行的旧版本，状态恢复为交了�
     info.改外部(库, 编号, () => ({ 模型: { model: 'test-model' }, [会话键]: `${类型}-旧版`, state: 'done', attempt: 1 }))
     info.标记(库, 编号, true)
     assert.equal(当前().状态, '交了')
-    await 节点动作(根, { 动作: '重置', 编号 })
+    info.改外部(库, 编号, () => ({ 模型: { model: 'test-model' } }))
+    info.记事件(库, { 种类: '重置', 节点: 编号, 带: { 旧会话: `${类型}-旧版` } })
     assert.equal(当前().状态, '没开始')
     assert.equal(当前().当前版, 2)
-    assert.equal(当前().已重置, true)
     await 节点动作(根, { 动作: '切版本', 编号, 第几版: 1 })
     assert.equal(当前().当前版, 1)
-    assert.equal(当前().已重置, true, '切回唯一保存的 V1 也保持版本按钮，不恢复重置图标')
     assert.equal(当前().状态, '交了', `${类型} 的旧版本跑过，不能因重置历史误判成没开始`)
     assert.equal(当前().标记, true, '用户的小旗标记独立于运行状态')
-    await 节点动作(根, { 动作: '重置', 编号 })
-    assert.equal(当前().状态, '没开始', '只有模型配置的新版本仍未开始')
   }
 })
 
-test('节点标记按黄、红、无循环，红色持久化；重置和切版保留标记，连续点击不漏档', async t => {
+test('节点标记按黄、红、无循环，红色持久化；切版保留标记，连续点击不漏档', async t => {
   const { 根, 库, 游戏, 美术 } = await 小蓝图(t)
   for (const 编号 of [游戏, 美术]) {
     const 当前 = () => 树Of(根).节点们[编号]
@@ -428,7 +578,6 @@ test('节点标记按黄、红、无循环，红色持久化；重置和切版�
   const 再开 = info.开信息库(根)
   for (const 编号 of [游戏, 美术]) {
     assert.equal(info.节点Of(再开, 编号).标记色, 'red')
-    info.重置(再开, 编号)
     assert.equal(树Of(根).节点们[编号].标记色, 'red')
   }
   info.切版本(再开, 游戏, 1)
@@ -437,14 +586,13 @@ test('节点标记按黄、红、无循环，红色持久化；重置和切版�
   assert.equal(树Of(根).节点们[游戏].标记, false, '旧的显式取消接口保持可用')
 })
 
-test('十个版本停在 V7，关闭项目库再打开仍是 V7；切回 V1 仍记得已重置', async t => {
+test('十个版本停在 V7，关闭项目库再打开仍是 V7；仍能切回 V1', async t => {
   const { 根, 库 } = await 小蓝图(t)
   const 编号们 = []
   for (const 类型 of ['普通', 'codex', 'claude-code']) {
     const 编号 = info.开节点(库, { 类型, 名字: `${类型} 十版选择保留` })
     编号们.push(编号)
     for (let 版 = 1; 版 <= 10; 版++) {
-      if (版 > 1) info.重置(库, 编号)
       if (类型 === '普通') info.记会话(库, 编号, `${类型}-版本-${版}`)
       else info.改外部(库, 编号, () => ({ [类型 === 'codex' ? '线程' : '会话']: `${类型}-版本-${版}`, state: 'done' }))
     }
@@ -455,10 +603,8 @@ test('十个版本停在 V7，关闭项目库再打开仍是 V7；切回 V1 仍�
   for (const 编号 of 编号们) {
     assert.equal(树.节点们[编号].版本数, 10)
     assert.equal(树.节点们[编号].当前版, 7)
-    assert.equal(树.节点们[编号].已重置, true)
     info.切版本(info.开信息库(根), 编号, 1)
     assert.equal(树Of(根).节点们[编号].当前版, 1)
-    assert.equal(树Of(根).节点们[编号].已重置, true)
   }
 })
 
@@ -515,21 +661,24 @@ test('状态（11-24 真跑）：在对话里按停（dsh 会话最后一轮没�
   assert.equal(状态(undefined), '交了', '不给就当没断')
 })
 
-test('项目的模型（段二 2.8）：树带 模型（没设是 null）；设模型先存进项目信息、再请宿主换开着的节点（宿主没起来就报，说清已经存下）；旧的 改模型、全局模型 认会话所在的项目、读写同一份', async t => {
-  const { 根, 库 } = await 小蓝图(t)
+test('项目模型为新节点提供建议，修改它不改变已有节点的模型', async t => {
+  const { 根, 库, 游戏 } = await 小蓝图(t)
   assert.equal(树Of(根).模型, null)
-  await assert.rejects(节点动作(根, { 动作: '设模型', provider: 'deepseek', model: 'v4', reasoningEffort: 'high' }), /模型存下了，已经开着会话的节点没换成：宿主还没起来/)
+  const 节点模型 = { provider: 'deepseek', model: 'v4', reasoningEffort: 'low' }
+  info.设节点模型(库, 游戏, 节点模型)
+  assert.deepEqual((await 节点动作(根, { 动作: '设模型', provider: 'deepseek', model: 'v4', reasoningEffort: 'high' })).换了, [])
   assert.deepEqual(树Of(根).模型, { provider: 'deepseek', model: 'v4', reasoningEffort: 'high' })
   assert.deepEqual(JSON.parse(info.项目信息(库, '模型')), { provider: 'deepseek', model: 'v4', reasoningEffort: 'high' }, '存成一段 JSON，宿主照这个读')
   await assert.rejects(节点动作(根, { 动作: '设模型', provider: 'deepseek' }), /provider 和 model/)
   const ctx = { sessions: { get: id => id === 's-游戏' ? { header: { cwd: 根 } } : null }, get: () => undefined }
   assert.deepEqual(await 视图.全局模型(ctx, 's-游戏'), { provider: 'deepseek', model: 'v4', reasoningEffort: 'high' })
-  await assert.rejects(视图.改模型(ctx, 's-游戏', { provider: 'deepseek', model: 'v4-flash' }), /模型存下了/)
+  await 视图.改模型(ctx, 's-游戏', { provider: 'deepseek', model: 'v4-flash' })
   assert.deepEqual(树Of(根).模型, { provider: 'deepseek', model: 'v4-flash' })
+  assert.deepEqual(info.节点模型(库, 游戏), 节点模型)
   await assert.rejects(视图.改模型(ctx, 's-不在', { provider: 'x', model: 'y' }), /哪个项目/)
 })
 
-test('版本（段三 2.3）：树带版本数；版本们带 dsh 那几栏；节点文件预填；重置先写文件、改描述、会话清空、算没开始；切版本换会话；状态照当前这一版', async t => {
+test('版本（段三 2.3）：树带版本数；可读取并切换历史版本，已移除的重置操作不会改动当前节点', async t => {
   const { 根, 库, 游戏, 建模 } = await 小蓝图(t)
   await info.写节点文件(根, 游戏, '旧的关键信息')
   info.记事件(库, { 谁: info.你, 种类: '开始', 节点: 游戏 })
@@ -537,11 +686,6 @@ test('版本（段三 2.3）：树带版本数；版本们带 dsh 那几栏；�
   assert.equal(树Of(根).节点们[游戏].版本数, 1, '记会话就是一版')
   assert.equal(树Of(根).节点们[游戏].状态, '停了')
   assert.equal(树Of(根).节点们[建模].版本数, 0)
-  assert.deepEqual(await 节点动作(根, { 动作: '重置', 编号: 游戏, 描述: '重做初版', 节点文件: '新的关键信息' }), { ok: true })
-  const 游 = info.节点Of(库, 游戏)
-  assert.deepEqual([游.会话, 游.描述, 游.名字], [null, '重做初版', '游戏'], '只继承位置、名字；会话清空')
-  assert.equal(String(await info.节点文件(根, 游戏)).trim(), '新的关键信息')
-  assert.equal(树Of(根).节点们[游戏].状态, '没开始', '重置后还没跑过：没开始（之前的暂停不算）')
   info.记会话(库, 游戏, 's-游戏2')
   const 版 = await 版本视图(根, 游戏, id => id === 's-游戏2' ? { 标题: '新的一版', 在跑: true } : {})
   assert.deepEqual(版.版本们.map(v => [v.第几版, v.会话, v.当前, v.标题, v.在跑]), [[1, 's-游戏', false, undefined, false], [2, 's-游戏2', true, '新的一版', true]])
@@ -550,13 +694,18 @@ test('版本（段三 2.3）：树带版本数；版本们带 dsh 那几栏；�
   assert.equal(info.节点Of(库, 游戏).会话, 's-游戏')
   assert.equal(树Of(根).节点们[游戏].状态, '交了', '切回第一版：它跑过，切版本以后没暂停过')
   await assert.rejects(节点动作(根, { 动作: '切版本', 编号: 游戏, 第几版: 0 }), /1 起的整数/)
-  await assert.rejects(节点动作(根, { 动作: '重置', 编号: 'N99' }), /没有节点 N99/)
   const 回们 = []
-  const http = 平台HTTP((_res, code, body) => 回们.push(body), { projectRootOf: async () => 根 })
-  await http({ method: 'GET', url: `/studio/api/platform?项目=x&节点文件=${游戏}` }, {})
-  assert.deepEqual(回们[0].value, { 文字: String(await info.节点文件(根, 游戏)) })
+  const http = 平台HTTP((_res, code, body) => 回们.push([code, body]), { projectRootOf: async () => 根 })
+  const req = Readable.from([JSON.stringify({ 动作: '重置', 编号: 游戏, 描述: '重做初版', 节点文件: '新的关键信息' })])
+  req.method = 'POST'
+  await http(req, {})
+  assert.equal(回们[0][0], 400)
+  assert.equal(回们[0][1].ok, false)
+  assert.equal(info.节点Of(库, 游戏).会话, 's-游戏')
+  assert.equal(info.节点Of(库, 游戏).描述, '做初版')
+  assert.equal(String(await info.节点文件(根, 游戏)).trim(), '旧的关键信息')
   await http({ method: 'GET', url: `/studio/api/platform?项目=x&版本=${游戏}` }, {})
-  assert.deepEqual(回们[1].value.版本们.map(v => v.当前), [true, false])
+  assert.deepEqual(回们[1][1].value.版本们.map(v => v.当前), [true, false])
 })
 
 test('加节点（11-22 晚）：没给描述用关键信息第一行；外部节点的 外部模型 存进「外部」那一栏的 模型，名字不安全回错；只存模型不算跑过', async t => {
@@ -781,6 +930,18 @@ test('换类型（11-26 卡顶的「换类型」）：只换类型和大师，�
   await 节点动作(根, { 动作: '改节点', 编号: boss, 类型: 'codex', 大师: '' })
   节 = info.节点Of(库, boss)
   assert.deepEqual([节.类型, 节.专家, 节.名字, 节.描述], ['codex', null, 'boss', '做 boss 战'], '换成专家以外的，大师清掉')
+  const 设定 = '最后一关的大怪，三段血'
+  const 请求 = new URL('http://localhost/studio/api/node-information?' + new URLSearchParams({ 项目: 根, id: boss }))
+  const 读设定 = 节点信息HTTP((_res, status, data) => {
+    assert.equal(status, 200)
+    assert.equal(data.value.文件, 设定)
+  }, { 项目根Of: async ({ 项目 }) => 项目 === 根 ? 根 : null })
+  for (const 类型 of [...外部Agent们.map(agent => agent.类型), '普通']) {
+    await 节点动作(根, { 动作: '改节点', 编号: boss, 类型, 大师: '' })
+    await 读设定({ method: 'GET' }, {}, 请求)
+    assert.equal(info.节点文件(根, boss), 设定)
+    assert.ok(开场段(根, boss).includes(设定), 类型)
+  }
   // 开过会话（保守判法：有会话就算开工过）、外部程序跑过的，都不给换；名字照旧能改。
   await assert.rejects(节点动作(根, { 动作: '改节点', 编号: 游戏, 类型: '专家', 大师: 'plan' }), /已经开工过/)
   info.改外部(库, 美术, e => ({ ...e, state: 'done', attempt: 1 }))

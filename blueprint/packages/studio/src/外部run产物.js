@@ -5,6 +5,7 @@ import { join, basename, isAbsolute } from 'node:path'
 import { 产物路径, 产物类型, 安全产物文件, 汇集产物 } from './产物.js'
 import { 开信息库, 节点Of } from '../../defaults/src/index.js'
 import { 是外部worker, 外部worker在跑 } from '../../defaults/src/外部agent/外部worker.js'
+import { Agent按类型 } from '../../defaults/src/外部agent/目录.js'
 import { 过程步骤, 解析过程记录 } from '../../defaults/src/外部agent/过程.js'
 import { 读Codex对话 } from '../../defaults/src/外部agent/Codex会话.js'
 import { 材料分页 } from './材料.js'
@@ -15,7 +16,7 @@ export async function 外部run文件页(root, { session, id, ...filter }) {
   const 库 = 开信息库(root)
   if (!库) throw new Error('这个项目没有节点表')
   const 节 = 节点Of(库, String(id))
-  if (!是外部worker(节)) throw new Error('请选择 Codex／Claude Code 节点')
+  if (!是外部worker(节)) throw new Error('请选择外部节点')
   const live = await 外部run实时产物(root, 节.编号)
   const refs = live.文件们.filter(file => !file.已删除).map(file => ({ path: file.位置, title: basename(file.名字), kind: file.类型 || 产物类型(file.位置),
     session, time: file.修改于 || 0, seq: 0, source: '实时文件' }))
@@ -46,7 +47,8 @@ export async function 外部run实时产物(root, id) {
     // 11-25 用户：「codex 节点的文件廊里面没有正常显示文件」——原来只读一次性 exec 的过程记录（外部.log），Codex 节点没有它。
     const 对话 = 节 ? await 读Codex对话(root, 节.编号).catch(() => []) : []
     // 它跑命令拷进项目的（比如把生成的图 cp 进 产出/）不记成改文件；它在话里链出来、用反引号点名的项目里的文件也算（和普通节点正文里点名的文件一样），不存在的不列。
-    const 话里的 = new Set(对话.filter(条 => (条.谁 === 'codex' || 条.谁 === 'claude') && 条.类 === '话').flatMap(条 =>
+    const 回答者 = 节?.类型 === 'claude-code' ? 'claude' : Agent按类型[节?.类型]?.key
+    const 话里的 = new Set(对话.filter(条 => 条.类 === '话' && 回答者 && 条.谁 === 回答者).flatMap(条 =>
       外部话里点名(条.文))
       .map(路 => 产物路径(root, String(路 || ''), { any: true })?.path).filter(Boolean))
     const 对话里的 = [...对话.flatMap(条 => 条.类 === '改文件' ? (条.文件们 || []).map(x => x.路径) : 条.类 === '图' ? [条.文件] : [])

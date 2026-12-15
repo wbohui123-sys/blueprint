@@ -1,5 +1,5 @@
 /* 图标沿 Blueprint 三格波，运行详情悬浮在工具栏下方。 */
-.bpc-running{position:relative;flex:none;max-width:100%}
+.bpc-running{flex:none;max-width:100%}
 .bpc-running-toggle{display:grid;grid-template-columns:14px auto auto;align-items:center;gap:6px;height:32px;padding:0 8px;border:0;border-left:1px solid var(--bpc-overlay-divider);border-radius:0;background:transparent;color:var(--bp-secondary,#59616b);font:500 10px/14px var(--bp-font-mono,ui-monospace,"SF Mono",Menlo,"Cascadia Mono",Consolas,monospace);cursor:pointer}
 .bpc-running-toggle:hover,.bpc-running-toggle[aria-expanded=true]{border-color:rgba(29,35,42,.4);background:rgba(245,247,249,.86);color:var(--bp-ink,#1d232a)}
 .bpc-running-toggle:focus-visible,.bpc-running-main:focus-visible,.bpc-running-stop:focus-visible,.bpc-running-note button:focus-visible{outline:2px solid #1d232a;outline-offset:-2px}
@@ -14,7 +14,8 @@
 .bpc-running-toggle[data-active] .bpc-running-mark i:nth-child(2){animation-delay:.15s}
 .bpc-running-toggle[data-active] .bpc-running-mark i:nth-child(3){animation-delay:.3s}
 @keyframes bpc-running-wave{0%,70%,100%{background-color:color-mix(in srgb,currentColor 35%,transparent)}35%{background-color:currentColor}}
-.bpc-running-panel{position:absolute;right:0;top:calc(100% + 5px);z-index:8;display:flex;flex-direction:column;width:min(240px,100cqw);max-height:min(440px,max(80px,calc(100vh - var(--bpc-command-bottom,100px) - 64px)));border:1px solid #dce1e6;background:#fff;box-shadow:0 4px 16px rgba(24,32,44,.09);color:#303942}
+/* 两个弹层都沿项目工具栏定位，当前运行靠右、回收站靠左。 */
+.bpc-running-panel{position:absolute;right:0;top:calc(100% + 5px);z-index:8;display:flex;flex-direction:column;width:min(290px,100cqw);max-height:min(440px,max(80px,calc(100vh - var(--bpc-command-bottom,100px) - 64px)));border:1px solid var(--bpc-overlay-line,#dce1e6);background:var(--surface,#fff);box-shadow:0 4px 16px rgba(24,32,44,.09);color:var(--ink,#303942)}
 .bpc-running-panel>header{display:flex;align-items:center;justify-content:space-between;flex:none;gap:8px;padding:10px 12px;border-bottom:1px solid #e3e7eb;font:12px/18px -apple-system,system-ui,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
 .bpc-running-panel>header b{font-weight:600}
 .bpc-running-panel>header>span{font-size:10px;color:#84909b}
@@ -40,3 +41,18 @@ button.bpc-running-main:hover{background:#f5f7f9}
 .bpc-running-note{flex:none;margin:0;padding:10px 12px;color:#7c8792;font:11px/18px -apple-system,system-ui,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
 .bpc-running-note button{margin-left:8px;padding:0;border:0;background:transparent;color:#303942;font:inherit;text-decoration:underline;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.bpc-running-mark i{animation:none!important}}
+
+.bpc-trash{flex:none}
+.bpc-trash-toggle{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 8px;border:0;border-left:1px solid var(--bpc-overlay-divider);background:transparent;color:var(--ink);font:500 11px/1 var(--font-ui,system-ui);white-space:nowrap;cursor:pointer}
+.bpc-trash-toggle svg{display:block;flex:none;width:16px;height:16px}
+.bpc-trash-toggle:hover,.bpc-trash-toggle[aria-expanded=true]{background:var(--chip);color:var(--ink)}
+.bpc-trash-toggle:focus-visible,.bpc-trash-row button:focus-visible{outline:2px solid var(--selection-line);outline-offset:-2px}
+.bpc-trash-panel{left:0;right:auto;white-space:normal}
+.bpc-trash-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px 10px;border-top:1px solid var(--hairline)}
+.bpc-trash-row b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.bpc-trash-row small{display:block;color:var(--ink-2);font-size:10px}
+.bpc-trash-actions{display:flex;gap:5px;white-space:nowrap}
+.bpc-trash-row button{padding:3px 7px;border:1px solid var(--bpc-overlay-line);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.bpc-trash-row .bpc-trash-permanent{color:var(--st-stop-rail,#ad3a2b)}
+.bpc-trash-row button:hover:not(:disabled){background:var(--chip)}
+.bpc-trash-row button:disabled{opacity:.5;cursor:default}

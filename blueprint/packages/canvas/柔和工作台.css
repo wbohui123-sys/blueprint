@@ -394,6 +394,9 @@
   border-color:var(--soft-line);
   color:var(--soft-muted);
 }
+[data-blueprint-soft-workbench] .bpc .bpc-add-kinds>.bpc-add-agent-settings {
+  border-radius:5px;
+}
 [data-blueprint-soft-workbench] .bpc :is(.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add):hover {
   color:var(--soft-ink);
   border-color:var(--skin-control,#bfbfbf);
@@ -470,7 +473,7 @@
 [data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-running-panel {
   color:var(--skin-ink);
 }
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-running-row,.bpc-running-stop,.bpc-vs-card:not(.is-reset),.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add) {
+[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-running-row,.bpc-running-stop,.bpc-vs-card,.bpc-stage>.bpc-add,.bpc-add-kinds>.bpc-add) {
   background:var(--skin-surface);
   border-color:var(--skin-line);
 }
@@ -504,20 +507,11 @@
   border-color:var(--skin-line);
   box-shadow:inset 3px 0 var(--st-wait-rail);
 }
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-vs-card.is-reset {
-  background:repeating-linear-gradient(135deg,var(--skin-inset) 0 6px,var(--skin-line) 6px 7px);
-}
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-vs-card.is-reset .bpc-vs-head {
-  background:transparent;
-}
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-vs-card.is-reset[data-at=mid]:hover {
-  background:repeating-linear-gradient(135deg,var(--skin-soft) 0 6px,var(--skin-control) 6px 7px);
-}
 [data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-add-panel :is(input,textarea,select) {
   background:var(--skin-reading);
 }
 
-/* 首页延续轻阅读面，侧栏以细线划分，输入卡内部不再嵌套灰色控制带。 */
+/* 首页延续轻阅读面，侧栏以细线划分。 */
 [data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-heading h1 {
   font-family:var(--bp-editorial,Georgia,"Songti SC","Microsoft YaHei UI","Microsoft YaHei",serif);
   font-weight:400;
@@ -528,38 +522,12 @@
   background:var(--skin-nav);
   border-color:var(--skin-line);
 }
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-ask {
-  background:var(--skin-reading);
-  border-color:var(--skin-line);
-}
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-ask-bar {
-  background:transparent;
-  box-shadow:none;
-}
 [data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-card {
   background:var(--skin-surface);
   border-color:var(--skin-line);
 }
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-home-attach,.bpc-home-mode-btn) {
-  background:transparent;
-  border-color:transparent;
-}
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-attach[aria-pressed=true],
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-mode-btn[aria-expanded=true] {
-  background:var(--skin-selected);
-  border-color:var(--skin-line);
-  color:var(--skin-ink);
-}
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-modes {
-  background:var(--skin-reading);
-  border-color:var(--skin-line);
-}
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-home-card:hover,.bpc-home-modes button:hover,.bpc-home-attach:hover,.bpc-home-mode-btn:hover) {
+[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-card:hover {
   background:var(--skin-hover);
-}
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-file {
-  background:var(--skin-inset);
-  border-color:var(--skin-line);
 }
 [data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-home-card>button {
   color:var(--skin-muted);

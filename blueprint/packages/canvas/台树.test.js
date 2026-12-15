@@ -9,6 +9,17 @@ const 后台树 = 们 => ({ 根们: 们.filter(n => !n.上一层).map(n => n.编
 /** 游戏（N1）后面接美术 N2、建模 N3（序反着给）；美术后面接 boss N4；另有一个根 N5。 */
 const 例 = () => 台树(后台树([节('N1'), 节('N3', 'N1', 1, { 类型: '专家', 大师: '建模大师' }), 节('N2', 'N1', 0, { 类型: 'codex' }), 节('N4', 'N2'), 节('N5', null, 1)]));
 
+test('Antigravity 卡用短名显示旧的默认名，保留自定义名称', () => {
+  const 原图 = 后台树([
+    节('N1', null, 0, { 类型: 'antigravity', 名字: 'Google Antigravity' }),
+    节('N2', null, 1, { 类型: 'antigravity', 名字: 'Google Antigravity 文档研究' }),
+  ]);
+  const { nodes } = 台树(原图);
+  assert.deepEqual(nodes.map(n => n.类型显示), ['Antigravity', 'Antigravity']);
+  assert.deepEqual(nodes.map(n => n.名字显示), ['Antigravity', 'Google Antigravity 文档研究']);
+  assert.equal(原图.节点们.N1.名字, 'Google Antigravity');
+});
+
 test('后台的 { 根们, 节点们 } 折成显示树：一种卡、一条带（描述、状态），渲染器不自己画线', () => {
   const t = 例();
   assert.deepEqual(t.根们, ['N1', 'N5']);

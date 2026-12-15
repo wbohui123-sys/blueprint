@@ -36,7 +36,7 @@ async function 创建调用适配(ctx, 行) {
   const 概况 = 模型概况(行, model)
   const pi模型 = {
     ...概况, api: 协议, baseUrl: baseURL + '/v1', input: 概况.inputModalities,
-    reasoning: 行.档们.length > 0,
+    reasoning: 档位.some(档 => 行.档们.includes(档)),
     thinkingLevelMap: Object.fromEntries(档位.map(档 => [档, 行.档们.includes(档) ? 档 : null])),
     contextWindow: 行.contextWindow || 默认上下文,
     maxTokens: 行.maxTokens || 默认输出上限,
@@ -91,10 +91,11 @@ class Magpie适配 extends LlmAdapter {
     if (!this.#模型们.has(model)) await this.listModels()
     signal?.throwIfAborted()
     const 行 = this.#模型们.get(model)
+    const 思考档 = 档位.filter(档 => 行?.档们.includes(档))
     return { ...模型概况(行, model),
       context: { contextWindow: 行?.contextWindow || 默认上下文 },
       ...(行?.maxTokens ? { defaultMaxTokens: 行.maxTokens } : {}),
-      ...(行?.档们.length ? { reasoning: { efforts: 档位.filter(档 => 行.档们.includes(档))
+      ...(思考档.length ? { reasoning: { efforts: 思考档
         .map(id => ({ id, name: id[0].toUpperCase() + id.slice(1) })) } } : {}),
     }
   }

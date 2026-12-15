@@ -4,12 +4,58 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, realpath, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir, homedir } from 'node:os'
-import { 建项目仓库, 项目忽略, 项目排除, 建项目, 空名字, 打开文件夹 } from './src/新项目.js'
-import { 开信息库, 关信息库, 信息库路径, 节点们 } from '../defaults/src/index.js'
+import { 建项目仓库, 项目忽略, 项目排除, 建项目, 空名字, 打开文件夹, 删除项目 } from './src/新项目.js'
+import { 开信息库, 关信息库, 信息库路径, 节点们, 开节点, 记会话 } from '../defaults/src/index.js'
 import { 读项目名称 } from './src/借来的/项目名称.js'
+
+test('删除项目只通过已注入的服务停稳本项目会话，再移到回收站', async t => {
+  const 外 = await realpath(await mkdtemp(join(tmpdir(), 'bp-删除项目-')))
+  const 根 = await 建项目(外, '待删项目')
+  const 其他 = await 建项目(外, '其他项目')
+  t.after(async () => { 关信息库(根); 关信息库(其他); await rm(外, { recursive: true, force: true }) })
+  const 库 = 开信息库(根)
+  记会话(库, 开节点(库, { 名字: '工作' }), 'saved')
+  const 记录 = [], 退到 = join(外, '废纸篓中的项目')
+  const actor = (id, header) => ({
+    session: { id, header }, cancel: () => 记录.push(['停止', id]),
+    whenIdle: async () => 记录.push(['停稳', id]),
+  })
+  const 项目会话 = actor('main', { cwd: 根 })
+  const 子会话 = actor('child', { parentSession: 'cold-parent' })
+  const 外部会话 = actor('other', { cwd: 其他, parentSession: 'main' })
+  const registry = {
+    list: () => [{ id: 'target', path: 根, sessionIds: ['main'] }, { id: 'other', path: 其他, sessionIds: ['other'] }],
+    delete: async id => 记录.push(['移除工作区', id]),
+    create: () => assert.fail('成功移动时无需恢复工作区'),
+  }
+  const services = {
+    agents: { list: () => [项目会话, 子会话, 外部会话], get: id => id === 'main' ? 项目会话 : undefined },
+    sessions: {
+      get: id => id === 'cold-parent' ? { id, header: { cwd: 根 } } : undefined,
+      flush: async s => 记录.push(['保存', s.id]),
+    },
+  }
+  const ctx = { get: name => services[name], get root() { throw new Error('cannot get property "root" without inject') } }
+  const payload = { projectPath: 根, requestId: 'trash-1' }
+  const options = {
+    projectRoot: 外,
+    beforeMove: ids => { 记录.push(['待移动', ...ids]) },
+    trash: async path => { assert.equal(path, 根); await rename(path, 退到); 记录.push(['移入回收站', path]) },
+  }
+  await assert.rejects(删除项目(ctx, 根, payload, options), /工作区服务不可用/)
+  assert.deepEqual(记录, [])
+  services.workspaceRegistry = registry
+  const result = await 删除项目(ctx, 根, payload, options)
+  assert.deepEqual(result, { trashed: true, projectPath: 根, sessionIds: ['saved', 'main', 'child'] })
+  assert.deepEqual(记录, [
+    ['停止', 'main'], ['停止', 'child'], ['停稳', 'main'], ['停稳', 'child'], ['保存', 'main'], ['保存', 'child'],
+    ['待移动', 'saved', 'main', 'child'], ['移除工作区', 'target'], ['移入回收站', 根],
+  ])
+  assert.ok(!existsSync(根) && existsSync(信息库路径(退到)) && existsSync(信息库路径(其他)))
+})
 
 test('建项目仓库：git init、写 .gitignore、系统文档整个排除；已经是仓库的不动；git 不在照样往下走', async t => {
   const 外 = await mkdtemp(join(tmpdir(), 'bp-项目仓库-')); t.after(() => rm(外, { recursive: true, force: true }))

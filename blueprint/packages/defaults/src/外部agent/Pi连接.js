@@ -35,8 +35,16 @@ export function Pi连接(spec, { 更新 = () => {} } = {}, 会话目录, Magpie 
     if (行.type === 'response') return 回(行.id, 行.success ? null : new Error(行.error || 'Pi 请求失败'), 行.data)
     if (!回合) return
     const 事件 = 行.assistantMessageEvent
-    if (行.type === 'message_update' && 事件?.type === 'text_delta') {
-      更新({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 事件.delta } } })
+    const 发更新 = update => 更新({ sessionId, update })
+    if (行.type === 'message_update') {
+      if (事件?.type === 'thinking_start' || 事件?.type === 'thinking_delta') 发更新({ sessionUpdate: 'agent_thought_chunk' })
+      if (事件?.type === 'text_start' || 事件?.type === 'text_delta') 发更新({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 事件.delta || '' } })
+    }
+    if (行.type === 'tool_execution_start' && typeof 行.toolCallId === 'string' && typeof 行.toolName === 'string') {
+      发更新({ sessionUpdate: 'tool_call', toolCallId: 行.toolCallId, title: 行.toolName, status: 'in_progress' })
+    }
+    if (行.type === 'tool_execution_end' && typeof 行.toolCallId === 'string') {
+      发更新({ sessionUpdate: 'tool_call_update', toolCallId: 行.toolCallId, status: 行.isError ? 'failed' : 'completed' })
     }
     if (行.type === 'agent_end') {
       const 最后一条 = 行.messages?.findLast(条 => 条.role === 'assistant')

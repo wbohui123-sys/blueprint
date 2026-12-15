@@ -13,12 +13,15 @@
  *   总 agent（11-23 晚，撤了 superagent）：最上面一排的第一个节点，不是一种类型；"隐藏"那一栏留着、不再用。
  * 会话、外部、缩略是别的部件记的账（宿主、外部 agent、影子），内核只替它们存着，改了不记事件。
  * 标记：无、黄、红三态，只管卡的颜色；不改状态、不进收件箱、不叫醒节点、模型看不到，也不记事件。
- * 版本（段三）：这个位置开过的每一个会话都是一版（`记会话` 顺手记）；重置清空会话、切版本换指向，各记一条事件，不算结构事件。
+ * 版本（段三）：这个位置开过的每一个会话都是一版（`记会话` 顺手记）；切版本换指向并记一条事件，不算结构事件。
  */
 import { Agent按类型, 外部Agent们 } from '../外部agent/目录.js'
-import { 事务, 现在, 文, 你, 项目信息, 记项目信息 } from './库.js'
+import { existsSync, readFileSync } from 'node:fs'
+import { 事务, 现在, 文, 你, 项目信息, 记项目信息, 根Of库 } from './库.js'
 import { 记事件, 事件们, 最新序, 结构事件们 } from './事件.js'
-import { 归入分支版本, 撤回分支版本, 清待用分支上下文, 删分支上下文 } from './分支上下文.js'
+import { 归入分支版本, 撤回分支版本, 删分支上下文 } from './分支上下文.js'
+import { 分支默认名称 } from './分支命名.js'
+import { 节点文件路径, 写节点文件 } from './分工表.js'
 
 export const 类型们 = Object.freeze(['普通', '专家', ...外部Agent们.map(项 => 项.类型)])
 /** 跑这个节点的程序：普通、专家是 DeepSeek（dsh 会话，记在"会话"），codex、claude-code 是外部 agent（记在"外部"）。 */
@@ -70,16 +73,9 @@ export function 分支节点们(库) {
 }
 
 export function 默认分支名(库, 母) {
-  const 分支们 = 分支节点们(库), 前缀 = `${母.编号}.`
-  let 数量 = 0, 最大 = 0
-  for (const 子 of 下一层们(库, 母.编号)) {
-    if (子.隐藏) continue
-    const 序号 = 子.名字.startsWith(前缀) ? Number(子.名字.slice(前缀.length)) : 0
-    const 有序号 = Number.isSafeInteger(序号) && 序号 > 0 && 子.名字 === 前缀 + 序号
-    if (有序号) 最大 = Math.max(最大, 序号)
-    if (有序号 || 分支们.has(子.编号) || 子.外部?.分支 === true) 数量++
-  }
-  return `${前缀}${Math.max(数量, 最大) + 1}`
+  const 分支们 = 分支节点们(库)
+  const 子们 = 下一层们(库, 母.编号).map(子 => ({ 名字: 子.名字, 分支: 分支们.has(子.编号) || 子.外部?.分支 === true }))
+  return 分支默认名称(母, 子们)
 }
 /** 从它直接的上一层一层层往上到根（不含它自己）。 */
 export function 上一层们(库, 编号) {
@@ -160,7 +156,7 @@ function 开一个(库, { 类型, 名字, 描述, 上一层, 专家, 开它的, 
     要类型(类型)
     const 上 = 隐藏 ? null : 认上一层(库, 上一层)
     const 开 = 认开它的(库, 开它的)
-    const 大师 = 类型 === '专家' ? 文(专家 ?? '') : ''
+    const 大师 = 类型 === '普通' ? '' : 文(专家 ?? '')
     if (类型 === '专家' && !大师) throw new Error('专家节点要写是哪位大师（专家）')
     const 名 = 文(名字 ?? '') || 大师
     if (!名) throw new Error('要写名字')
@@ -231,8 +227,8 @@ export function 改节点(库, 编号, { 名字, 描述, 类型, 专家, 谁 = n
     if (描述 !== undefined) 新.描述 = 文(描述 ?? '') || null
     if (类型 !== undefined) 新.类型 = 要类型(类型)
     if (专家 !== undefined) 新.专家 = 文(专家 ?? '') || null
-    if (新.类型 !== '专家') 新.专家 = null
-    else if (!新.专家) throw new Error('专家节点要写是哪位大师（专家）')
+    if (新.类型 === '专家' && !新.专家) throw new Error('专家节点要写是哪位大师（专家）')
+    if (新.类型 === '普通' || (新.类型 !== 节.类型 && 跑它的(新.类型) !== 'dsh' && 专家 === undefined)) 新.专家 = null
     const 改了 = Object.keys(新).filter(栏 => (新[栏] ?? null) !== ((栏 === '描述' ? 节.描述 || null : 节[栏]) ?? null))
     if (!改了.length) return []
     库.prepare(`UPDATE "节点" SET ${改了.map(栏 => `"${栏}" = ?`).join(', ')} WHERE "编号" = ?`).run(...改了.map(栏 => 新[栏]), 节.编号)
@@ -272,19 +268,108 @@ export function 挪节点(库, 编号, { 上一层 = null, 序 = null, 谁 = nul
  * 删节点：连后面的一起删，各记一条"删节点"事件（带它删掉前的类型、名字、上一层；后面跟着删的带 `跟着`）。
  * 版本表、收件表里它们的几行一起删。回删掉的编号（从最底下往上）。
  */
-export function 删节点(库, 编号, { 谁 = null } = {}) {
+export function 删节点(库, 编号, { 谁 = null, 回收 = true } = {}) {
   return 事务(库, () => {
     const 节 = 要节点(库, 编号)
     const 删的 = 连下面(库, 节.编号).reverse()
+    const 批次 = 最新序(库) + 1, 时间 = 现在()
     for (const 号 of 删的) {
       const 那 = 节点Of(库, 号)
+      if (回收 && !那.隐藏) {
+        const 节点 = 库.prepare('SELECT * FROM "节点" WHERE "编号" = ?').get(号)
+        const 版本 = 库.prepare('SELECT * FROM "版本" WHERE "节点" = ?').all(号)
+        const 收件 = 库.prepare('SELECT * FROM "收件" WHERE "节点" = ?').all(号)
+        const 分支 = 项目信息(库, `分支上下文:${号}`)
+        const 根 = 根Of库(库), 路径 = 根 && 节点文件路径(根, 号)
+        const 文档 = 路径 && existsSync(路径) ? readFileSync(路径, 'utf8') : null
+        库.prepare('INSERT INTO "节点回收" VALUES (?, ?, ?, ?)').run(号, 批次, 时间, JSON.stringify({ 节点, 版本, 收件, 分支, 文档 }))
+      }
       库.prepare('DELETE FROM "节点" WHERE "编号" = ?').run(号)
       库.prepare('DELETE FROM "版本" WHERE "节点" = ?').run(号)
       库.prepare('DELETE FROM "收件" WHERE "节点" = ?').run(号)
       删分支上下文(库, 号)
-      记事件(库, { 谁: 谁Of(谁), 种类: '删节点', 节点: 号, 带: { 类型: 那.类型, 名字: 那.名字, 上一层: 那.上一层, ...(号 === 节.编号 ? {} : { 跟着: 节.编号 }) } })
+      记事件(库, { 谁: 谁Of(谁), 种类: '删节点', 节点: 号, 带: { 类型: 那.类型, 名字: 那.名字, 上一层: 那.上一层,
+        ...(!回收 || 那.隐藏 ? { 回收: false } : {}), ...(号 === 节.编号 ? {} : { 跟着: 节.编号 }) } })
     }
     return 删的
+  })
+}
+
+const 读回收行 = 行 => ({ ...行, ...JSON.parse(行.内容) })
+function 旧删除记录(库) {
+  const 已看 = new Set()
+  return 事件们(库, { 种类: ['删节点', '恢复节点', '永久删除节点'] }).reverse().filter(事件 => {
+    if (已看.has(事件.节点)) return false
+    已看.add(事件.节点)
+    return 事件.种类 === '删节点' && 事件.带.回收 !== false && /^N\d+$/.test(事件.节点)
+  })
+}
+
+/** 历史硬删除只保留事件里的基本资料。 */
+export function 回收节点们(库) {
+  const 条目 = 库.prepare('SELECT * FROM "节点回收" ORDER BY "批次" DESC').all().map(读回收行)
+  const 有副本 = new Set(条目.map(行 => 行.编号))
+  return [
+    ...条目.map(({ 节点, 时间 }) => ({ 编号: 节点.编号, 名字: 节点.名字, 类型: 节点.类型, 时间 })),
+    ...旧删除记录(库).filter(事件 => !有副本.has(事件.节点) && !节点Of(库, 事件.节点))
+      .map(({ 节点, 带, 时间 }) => ({ 编号: 节点, 名字: 带.名字 || 节点, 类型: 带.类型, 时间, 旧记录: true })),
+  ].sort((a, b) => String(b.时间).localeCompare(String(a.时间)))
+}
+
+/** 删除回收副本，保留事件上的编号，避免旧删除记录再次出现在列表里。 */
+export function 永久删除节点(库, 编号) {
+  return 事务(库, () => {
+    const 号 = String(编号)
+    if (!/^N\d+$/.test(号) || 节点Of(库, 号)) throw new Error(`回收站里没有节点 ${号}`)
+    const 删了 = 库.prepare('DELETE FROM "节点回收" WHERE "编号" = ?').run(号).changes
+    if (!删了 && !旧删除记录(库).some(事件 => 事件.节点 === 号)) throw new Error(`回收站里没有节点 ${号}`)
+    库.prepare('DELETE FROM "项目信息" WHERE "键" = ?').run(节点模型键(号))
+    记事件(库, { 谁: 你, 种类: '永久删除节点', 节点: 号 })
+    return [号]
+  })
+}
+
+function 写回行(库, 表, 栏名, 行们) {
+  if (!行们.length) return
+  const 栏 = 栏名.split(' ')
+  const 写 = 库.prepare(`INSERT INTO "${表}" (${栏.map(名 => '"' + 名 + '"').join(', ')}) VALUES (${栏.map(() => '?').join(', ')})`)
+  for (const 行 of 行们) 写.run(...栏.map(名 => 行[名] ?? null))
+}
+
+export function 恢复节点(库, 编号) {
+  return 事务(库, () => {
+    const 号 = String(编号)
+    if (!/^N\d+$/.test(号) || 节点Of(库, 号)) throw new Error(`不能恢复节点 ${号}`)
+    const 原 = 库.prepare('SELECT * FROM "节点回收" WHERE "编号" = ?').get(号)
+    let 们
+    if (原) {
+      const 同批 = 库.prepare('SELECT * FROM "节点回收" WHERE "批次" = ?').all(原.批次).map(读回收行)
+      们 = []
+      const 放 = 行 => {
+        们.push(行)
+        for (const 下 of 同批.filter(别 => 别.节点.上一层 === 行.编号)) 放(下)
+      }
+      放(读回收行(原))
+    } else {
+      const 旧 = 旧删除记录(库).find(事件 => 事件.节点 === 号)
+      if (!旧) throw new Error(`回收站里没有节点 ${号}`)
+      const 类型 = 类型们.includes(旧.带.类型) && 旧.带.类型 !== '专家' ? 旧.带.类型 : '普通'
+      们 = [{ 编号: 号, 节点: { 编号: 号, 名字: 旧.带.名字 || 号, 类型, 上一层: 旧.带.上一层,
+        序: 0, 结构到: 0, 开它的: 你, 隐藏: 0, 标记: 0, 时间: 旧.时间 }, 版本: [], 收件: [] }]
+    }
+    const 根 = 根Of库(库)
+    for (const { 节点, 版本, 收件, 分支, 文档 } of 们) {
+      const 上 = 节点Of(库, 节点.上一层)
+      写回行(库, '节点', '编号 类型 名字 描述 上一层 序 会话 专家 结构到 缩略 开它的 隐藏 外部 标记 时间',
+        [{ ...节点, 上一层: 上 && !上.隐藏 ? 上.编号 : null }])
+      写回行(库, '版本', '节点 第几版 会话 时间 程序', 版本)
+      写回行(库, '收件', '号 节点 类 给 内容 状态 回的话 时间 回时', 收件)
+      if (分支) 记项目信息(库, `分支上下文:${节点.编号}`, 分支)
+      if (根 && 文档 != null && !existsSync(节点文件路径(根, 节点.编号))) 写节点文件(根, 节点.编号, 文档, { 原样: true })
+      库.prepare('DELETE FROM "节点回收" WHERE "编号" = ?').run(节点.编号)
+      记事件(库, { 谁: 你, 种类: '恢复节点', 节点: 节点.编号 })
+    }
+    return 们.map(行 => 行.编号)
   })
 }
 
@@ -312,7 +397,6 @@ export function 记会话(库, 编号, 会话) {
 
 /**
  * 外部节点（Codex、Claude Code）的会话号：记在"外部"里（Codex 是 线程、Claude Code 是 会话）。不是外部节点、还没开 → null。
- * 11-28 用户：「要不要给外置节点也加上节点重置功能」，选了「和 DeepSeek 节点完全一样」——外部节点的每一条会话也是一版，能重置、能切回去。
  */
 export const 外部会话号 = 节 => 跑它的(节?.类型) === 'dsh' ? null : (节?.外部?.线程 || 节?.外部?.会话 || null)
 const 外部会话键 = 类型 => 类型 === 'codex' ? '线程' : '会话'
@@ -339,22 +423,6 @@ export function 版本们(库, 编号) {
 }
 const 同程序的版 = (库, 编号, 程) => 库.prepare(`SELECT * FROM "版本" WHERE "节点" = ? AND ${程 ? '"程序" = ?' : '"程序" IS NULL'} ORDER BY "第几版"`).all(...(程 ? [String(编号), 程] : [String(编号)]))
 
-/**
- * 重置：给了描述先改描述（照 改节点，记"改节点"）；再把会话清空、结构到清零——下次开会话就是一个干净的新版本，旧的留在版本里。
- * 记"重置"（`带: { 旧会话 }`）。名字、类型、专家、上一层、序、后面的节点都不动。用户：「他要继承的只是这个位置」。
- */
-export function 重置(库, 编号, { 描述, 谁 = null } = {}) {
-  return 事务(库, () => {
-    const 节 = 要节点(库, 编号)
-    if (描述 !== undefined) 改节点(库, 节.编号, { 描述, 谁 })
-    库.prepare('UPDATE "节点" SET "会话" = NULL, "结构到" = 0 WHERE "编号" = ?').run(节.编号)
-    // 外部节点：忘掉它现在这条会话和做到哪的那些，只留用户给它挑的模型（下次开始开一条新的，带开场）。
-    if (跑它的(节.类型) !== 'dsh') 库.prepare('UPDATE "节点" SET "外部" = ? WHERE "编号" = ?').run(节.外部?.模型 ? JSON.stringify({ 模型: 节.外部.模型 }) : null, 节.编号)
-    清待用分支上下文(库, 节.编号)
-    记事件(库, { 谁: 谁Of(谁), 种类: '重置', 节点: 节.编号, 带: { 旧会话: 现在的会话(节) } })
-  })
-}
-
 /** 切版本：节点的"会话"指向那一版的会话，记"切版本"（`带: { 第几版, 会话 }`）。已经是那一版 → 不记，回 false。 */
 export function 切版本(库, 编号, 第几版, { 谁 = null } = {}) {
   return 事务(库, () => {
@@ -375,7 +443,7 @@ export function 切版本(库, 编号, 第几版, { 谁 = null } = {}) {
 
 /**
  * 标记：传「循环」按无→黄→红→无切换；原有 true／false 调用仍表示黄／无。库里存 0／1／2，旧黄标无需迁移。
- * 只改这一栏：不记事件（分工表不重写、节点不被叫醒），别的动作（开始、暂停、重置、改节点、切版本）都不碰它。回现在亮不亮；没有这个节点就报错。
+ * 只改这一栏：不记事件（分工表不重写、节点不被叫醒），别的动作（开始、暂停、改节点、切版本）都不碰它。回现在亮不亮；没有这个节点就报错。
  */
 export function 标记(库, 编号, 开) {
   const 节 = 要节点(库, 编号)

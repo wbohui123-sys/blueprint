@@ -3,17 +3,16 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { 开信息库, 现在 } from '../内核/库.js'
 import { 节点Of, 改外部 } from '../内核/节点.js'
-import { 系统临时目录, 隔离命令 } from '../隔离.js'
+import { 系统临时目录, 隔离命令, 真路径 } from '../隔离.js'
 import { Agent按类型 } from './目录.js'
-import { 程序位置, 干净环境, 外部范围, 试跑范围, PiWindows设置目录, Pi会话根, Pi项目会话目录 } from './程序.js'
-import { 记对话 } from './Codex会话.js'
+import { 程序位置, 干净环境, 外部范围, 试跑范围, PiWindows设置目录, Pi会话根, Pi项目会话目录, Pi桥路径 } from './程序.js'
+import { 记对话, 记对话多条 } from './Codex会话.js'
 import { 分工MCP, 分工MCP名 } from './分工MCP.js'
 import { ACP连接 } from './ACP连接.js'
 import { ACP当前模型, ACP配置模型目录, ACP配置模型 } from './ACP模型.js'
-import { 读子代理开关 } from './开关.js'
+import { 外置节点选项, 完成节点选项, 记外置节点选项 } from './节点模型.js'
 import { Magpie不经代理 } from './Magpie.js'
 import { Pi连接 } from './Pi连接.js'
 import { PiMagpie配置 } from './PiMagpie.js'
@@ -22,7 +21,6 @@ import { MiniMax会话服务参数, MiniMax分叉锚, MiniMax历史分叉 } from
 import { WindowsAgent进程 } from './WindowsAgent进程.js'
 import { 准备PiWindows配置 } from './PiWindows配置.js'
 
-const Pi桥 = fileURLToPath(new URL('./Pi桥.mjs', import.meta.url))
 const 会话服务 = {
   kimiCode: { 参数: Kimi会话服务参数, 分叉: Kimi历史分叉, 锚: (_, 文, 开始) => Kimi分叉锚(文, 开始, Date.now()) },
   miniMaxCode: { 参数: MiniMax会话服务参数, 分叉: MiniMax历史分叉, 锚: MiniMax分叉锚 },
@@ -78,6 +76,7 @@ function ACP进程(Agent, 根, 编号, { 试跑 = false, 分叉 = false, 目录�
     范围.读.push(目录临时)
   }
   if (试跑 && Pi) {
+    范围.读.push(真路径(Pi桥路径))
     范围.护.push(Pi会话根())
     范围.写 = 范围.写.filter(路径 => 路径 !== Pi项目会话目录(范围.根))
   }
@@ -97,7 +96,7 @@ function ACP进程(Agent, 根, 编号, { 试跑 = false, 分叉 = false, 目录�
     if (Pi) {
       会话目录 = 试跑 ? join(临时目录 || 目录临时 || 范围.根, 'Pi试跑会话') : Pi项目会话目录(范围.根)
       mkdirSync(会话目录, { recursive: true, mode: 0o700 })
-      加参数.push('--session-dir', 会话目录, '--extension', Pi桥)
+      加参数.push('--session-dir', 会话目录, '--extension', Pi桥路径)
       delete env.BLUEPRINT_PI_MCP
       delete env.BLUEPRINT_PI_FORK
       delete env.BLUEPRINT_PI_MAGPIE
@@ -192,7 +191,7 @@ export async function ACP模型目录(Agent, { model, 根 } = {}) {
       const [模型们, 当前] = await Promise.all([
         连接.模型目录(时限), model ? 连接.设模型({ model }, 时限) : 连接.当前模型(时限),
       ])
-      return { 模型们: 模型们.map(项 => 项.id === 当前?.model && 当前.effort ? { ...项, 默认档: 当前.effort } : 项), 当前 }
+      return { 模型们, 当前 }
     }
     const 能力 = await 握手(Agent, 连接, 时限)
     const 会话 = await 开会话(连接, 开.项目, 能力, null, 时限)
@@ -214,8 +213,51 @@ export async function ACP模型目录(Agent, { model, 根 } = {}) {
 export function ACP现场(根, 编号) {
   const 轮 = 活着.get(键(根, 编号))
   if (!轮) return { 条们: [], 权限们: [] }
-  const 条们 = 轮.文 && !轮.已写 ? [{ at: 轮.开始, 类: '话', 谁: 轮.Agent.key, 文: 轮.文 }] : []
-  return { 条们, 权限们: [...轮.权限.values()].map(({ 回, ...选 }) => 选) }
+  const 权限们 = [...轮.权限.values()].map(({ 回, ...选 }) => 选)
+  return { 条们: 轮.已写 ? [] : 轮.条们.slice(), 权限们,
+    运行进度: { 阶段: 权限们.length ? '授权' : 轮.阶段, 工具名们: [...轮.工具索引.values()].filter(项 => 项.状态 === '执行中').map(项 => 项.名) } }
+}
+
+const 工具状态 = new Map([['pending', '待执行'], ['in_progress', '执行中'], ['completed', '完成'], ['failed', '失败']])
+function 记过程更新(轮, update) {
+  const 步骤 = (类, 内容) => {
+    const 最后 = 轮.条们.at(-1)
+    if (最后?.类 === 类) return 最后
+    const 新 = { at: 现在(), 步骤ID: randomUUID(), 谁: 轮.Agent.key, 类, ...内容 }
+    轮.条们.push(新)
+    return 新
+  }
+  switch (update?.sessionUpdate) {
+    case 'agent_thought_chunk': 轮.阶段 = '思考'; break
+    case 'agent_message_chunk': {
+      const 文 = update.content?.text
+      if (update.content?.type !== 'text' || typeof 文 !== 'string') break
+      if (文) {
+        步骤('话', { 文: '' }).文 += 文
+        轮.阶段 = '输出'
+      } else if (!update.messageId) 轮.阶段 = '输出'
+      break
+    }
+    case 'tool_call':
+    case 'tool_call_update': {
+      const id = update.toolCallId
+      if (typeof id !== 'string' || !id) break
+      let 工具 = 轮.工具索引.get(id)
+      if (!工具) {
+        if (update.sessionUpdate !== 'tool_call') break
+        工具 = { 名: '', 状态: '待执行' }
+        步骤('工具过程', { 工具们: [] }).工具们.push(工具)
+        轮.工具索引.set(id, 工具)
+      }
+      if (typeof update.title === 'string' && update.title.trim()) 工具.名 = update.title.trim().replace(/\s+/g, ' ').slice(0, 160)
+      工具.状态 = 工具状态.get(update.status) || 工具.状态
+      const 状态们 = [...轮.工具索引.values()].map(项 => 项.状态)
+      if (状态们.includes('执行中')) 轮.阶段 = '工具'
+      else if (状态们.includes('待执行')) 轮.阶段 = '等待工具'
+      else if (轮.阶段 === '工具' || 轮.阶段 === '等待工具') 轮.阶段 = '等待'
+      break
+    }
+  }
 }
 
 export function ACP选择权限(根, 编号, 请求, 选项) {
@@ -245,7 +287,7 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
   const key = 键(根, 编号)
   if (活着.has(key)) throw new Error('这一轮还在进行，完成或暂停后可以继续')
   const 轮 = { 根, 编号, Agent, 原会话: 节.外部?.会话 || null, 会话: null, 起: Date.now(), 开始: 现在(),
-    文: '', 锚: null, 权限: new Map(), 停止: '', 作废: false, 已写: false, 连接: null }
+    文: '', 锚: null, 权限: new Map(), 停止: '', 作废: false, 已写: false, 连接: null, 阶段: '连接', 条们: [], 工具索引: new Map() }
   let 已绑定 = 轮.原会话, 确认中
   活着.set(key, 轮)
   变了()
@@ -270,12 +312,9 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
   const 跑 = async () => {
     let 错, 结束 = 'failed', 停原因 = ''
     try {
-      const 项目模型 = 读子代理开关(根).模型[Agent.key], 节点模型 = 节.外部?.模型
-      const 模型 = {
-        model: 节点模型?.model || 项目模型?.model || '',
-        effort: 节点模型?.effort || (!节点模型?.model || 节点模型.model === 项目模型?.model ? 项目模型?.effort : '') || '',
-      }
-      const Magpie = Agent.转接 === 'Pi RPC' ? await PiMagpie配置(模型.model) : null
+      const 选 = 外置节点选项(节)
+      if (!选.model) throw new Error('请选择此节点的模型，再开始工作')
+      const Magpie = Agent.转接 === 'Pi RPC' ? await PiMagpie配置(选.model) : null
       if (轮.停止 || 轮.作废) return
       const { 连接, 项目 } = 起连接(Agent, 根, 编号, {
         更新: params => {
@@ -286,7 +325,9 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
             轮.配置 = 更新.configOptions
             return
           }
-          if (!轮.会话 || 更新?.sessionUpdate !== 'agent_message_chunk' || 更新.content?.type !== 'text') return
+          if (!轮.会话 || 轮.作废) return
+          记过程更新(轮, 更新)
+          if (更新?.sessionUpdate !== 'agent_message_chunk' || 更新.content?.type !== 'text' || typeof 更新.content.text !== 'string') return
           确认中 ??= 确认会话().catch(() => {})
           轮.文 += 更新.content.text
           const messageId = 更新.messageId ?? 更新._meta?.messageId
@@ -300,26 +341,32 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
       const 会话 = 已接.sessionId
       if (轮.停止 || 轮.作废) return
       轮.会话 = 会话
-      if (!连接.会话已保存) 绑定会话()
-      改(旧 => ({ ...旧, state: 'running', startedAt: 轮.开始, endedAt: '', reason: '', stopReason: '' }))
-      await 记对话(根, 编号, { 谁, 类: '话', 文: 话, ...记成 })
       if (!轮.停止 && !轮.作废) {
-        const 有选择 = !!(模型?.model || 模型?.effort)
         if (连接.当前模型) {
-          const 实际 = 有选择 ? await 连接.设模型(模型) : await 连接.当前模型()
+          const 目录 = 选.effort ? null : { 模型们: await 连接.模型目录() }
+          const 模型 = 完成节点选项(选, 目录)
+          const 实际 = await 连接.设模型(模型)
+          记外置节点选项(根, 节, 模型)
           记实际(实际)
         } else {
           const 初始 = 轮.配置 ? { ...已接, configOptions: 轮.配置 } : 已接
-          const 配置 = 有选择 ? await ACP配置模型(连接, 初始, 模型) : 初始
+          const 模型配置 = await ACP配置模型(连接, 初始, { model: 选.model })
+          const 模型 = 完成节点选项(选, ACP配置模型目录(模型配置))
+          const 配置 = await ACP配置模型(连接, 模型配置, { effort: 模型.effort })
+          记外置节点选项(根, 节, 模型)
           轮.配置 = 配置.configOptions
           轮.模型会话 = 配置
           记实际(ACP当前模型(配置))
         }
       }
       if (轮.停止 || 轮.作废) return
+      if (!连接.会话已保存) 绑定会话()
+      改(旧 => ({ ...旧, state: 'running', startedAt: 轮.开始, endedAt: '', reason: '', stopReason: '' }))
+      await 记对话(根, 编号, { 谁, 类: '话', 文: 话, ...记成 })
       const 内容 = [轮.原会话 ? '' : 开场, 话].filter(Boolean).join('\n\n')
       const 服务 = 会话服务[Agent.key]
       const 发于 = Date.now()
+      轮.阶段 = '等待'
       const 回 = await 连接.请('session/prompt', { sessionId: 会话, prompt: [{ type: 'text', text: 内容 }] }, 30 * 60_000)
       if (服务 && 回?.stopReason === 'end_turn') 轮.锚 = 服务.锚(回, 内容, 发于)
       if (轮.模型会话 && 轮.配置 !== 轮.模型会话.configOptions) {
@@ -335,13 +382,16 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
     } catch (error) { 错 = error }
     finally {
       clearTimeout(轮.停钟)
+      轮.阶段 = '保存'
+      for (const 工具 of 轮.工具索引.values()) if (工具.状态 === '执行中' || 工具.状态 === '待执行') 工具.状态 = '中断'
       if (轮.停止) 结束 = 'cancelled'
       await 轮.连接?.关()
       try {
         await 确认中
         await 确认会话().catch(() => {})
         if (!轮.作废) {
-          if (轮.文) { await 记对话(根, 编号, { at: 轮.开始, 谁: Agent.key, 类: '话', 文: 轮.文 }); 轮.已写 = true }
+          await 记对话多条(根, 编号, 轮.条们)
+          轮.已写 = true
           if (错 && !轮.停止) await 记对话(根, 编号, { 类: '错', 文: 错.message })
           if (轮.会话 && !轮.作废) await 记对话(根, 编号, { 类: '结束', 状态: 结束,
             用时: Date.now() - 轮.起, ...(结束 === 'completed' ? 轮.实际 : {}),

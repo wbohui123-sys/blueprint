@@ -41,7 +41,7 @@ html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree.sel::after{border-color:v
 html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree :is(.node-tools,.node-actions) button:not(.node-versions,.node-mark.is-on,.node-undo-delete){color:#919191}
 html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree:is(.sel,:hover,:focus-within) :is(.node-tools,.node-actions) button:not(:disabled,[aria-disabled=true],.node-versions,.node-mark.is-on){color:var(--skin-ink)}
 html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree :is(.node-tools,.node-actions) button:hover:not(:disabled){background:var(--skin-hover)}
-html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:not(.is-reset):hover:not(:disabled),
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:hover:not(:disabled),
 html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree .node-tools button.node-undo-delete:hover{background:var(--skin-primary);color:var(--skin-on-primary)}
 html[data-blueprint-soft-night] .bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked .node-actions button.node-mark.is-on:hover{background:var(--mark-rail);color:var(--mark-ink)}
 html[data-blueprint-soft-night] .bpc .nbrick .nplugins{background:var(--skin-surface);border-color:var(--skin-line)}
@@ -53,22 +53,9 @@ html[data-blueprint-soft-night] .bpc .bpc-wires path[stroke]:not([data-cross]){s
 html[data-blueprint-soft-night] .bpc .bpc-wires path[data-cross]{stroke:var(--skin-focus)}
 html[data-blueprint-soft-night] .bpc .bpc-wires .bpc-zone{stroke:var(--skin-line)}
 
-/* 首页保留人文标题；输入本体局部提亮，内部操作不再另铺一条灰带。 */
+/* 首页保留人文标题。 */
 html[data-blueprint-soft-night] .bpc .bpc-home-heading h1{font-family:var(--bp-editorial,Georgia,"Songti SC","Microsoft YaHei UI","Microsoft YaHei",serif);font-weight:400;line-height:1.12;letter-spacing:-.025em}
 html[data-blueprint-soft-night] .bpc .bpc-home-list{background:var(--skin-nav);border-color:var(--skin-line)}
-html[data-blueprint-soft-night] .bpc .bpc-home-ask{background:var(--skin-raised);border-color:var(--skin-line);border-radius:10px;box-shadow:var(--soft-shadow)}
-html[data-blueprint-soft-night] .bpc .bpc-home-ask:is(:focus-within,[data-drag]){border-color:var(--skin-focus)}
-html[data-blueprint-soft-night] .bpc .bpc-home-ask-bar{background:transparent;border-radius:0 0 9px 9px}
-html[data-blueprint-soft-night] .bpc :is(.bpc-home-attach,.bpc-home-mode-btn){background:transparent;border-color:transparent;color:var(--skin-secondary)}
-html[data-blueprint-soft-night] .bpc :is(.bpc-home-attach:hover,.bpc-home-model:hover,.bpc-home-mode-btn:hover){background:var(--skin-hover);border-color:transparent;color:var(--skin-ink)}
-html[data-blueprint-soft-night] .bpc :is(.bpc-home-attach[aria-pressed=true],.bpc-home-mode-btn[aria-expanded=true]){background:var(--skin-selected);border-color:var(--skin-line);color:var(--skin-ink)}
-html[data-blueprint-soft-night] .bpc .bpc-home-model option{background:var(--skin-raised);color:var(--skin-ink)}
-html[data-blueprint-soft-night] .bpc .bpc-home-modes{background:var(--skin-raised);border-color:var(--skin-line);border-radius:8px;box-shadow:var(--soft-shadow-floating)}
-html[data-blueprint-soft-night] .bpc .bpc-home-modes button:is(:hover,:focus-visible){background:var(--skin-hover)}
-html[data-blueprint-soft-night] .bpc .bpc-home-go{background:var(--skin-primary);border-color:var(--skin-primary);color:var(--skin-on-primary)}
-html[data-blueprint-soft-night] .bpc .bpc-home-go:hover:not(:disabled){background:var(--skin-primary-hover);border-color:var(--skin-primary-hover);color:var(--skin-on-primary)}
-html[data-blueprint-soft-night] .bpc .bpc-home-file{background:var(--skin-inset);border-color:var(--skin-line)}
-html[data-blueprint-soft-night] .bpc .bpc-home-file[data-bad]{border-color:var(--st-stop-line)}
 html[data-blueprint-soft-night] .bpc .bpc-home-card{background:var(--skin-surface);border-color:var(--skin-line);border-radius:7px;overflow:hidden}
 html[data-blueprint-soft-night] .bpc .bpc-home-card:is(:hover,:focus-visible){background:var(--skin-hover);border-color:var(--skin-control)}
 html[data-blueprint-soft-night] .bpc .bpc-home-card>button{color:var(--skin-muted)}
@@ -88,16 +75,14 @@ html[data-blueprint-soft-night] .bpc .bpc-collab-menu{background:var(--skin-rais
 html[data-blueprint-soft-night] .bpc .bpc-inbox{background:var(--skin-surface);border-color:var(--skin-line);border-radius:8px}
 html[data-blueprint-soft-night] .bpc .bpc-inbox-head{background:var(--skin-surface);color:var(--st-ask-ink);border-bottom:1px solid var(--skin-line);border-radius:7px 7px 0 0;box-shadow:inset 3px 0 var(--st-ask-rail)}
 html[data-blueprint-soft-night] .bpc .bpc-inbox[data-level=确认] .bpc-inbox-head{background:var(--skin-surface);color:var(--st-wait-ink);border-color:var(--skin-line);box-shadow:inset 3px 0 var(--st-wait-rail)}
-html[data-blueprint-soft-night] .bpc .bpc-inbox-pick:last-child{border-radius:0 0 7px 7px}
+html[data-blueprint-soft-night] .bpc .bpc-inbox-row:last-child .bpc-inbox-pick{border-bottom-left-radius:7px}
+html[data-blueprint-soft-night] .bpc .bpc-inbox-row:last-child .bpc-inbox-dismiss{border-bottom-right-radius:7px}
 html[data-blueprint-soft-night] .bpc .bpc-plan-bar button:hover{background:var(--skin-hover)}
 html[data-blueprint-soft-night] .bpc .bpc-plan-bar button.is-primary:hover{background:var(--skin-primary-hover);border-color:var(--skin-primary-hover);color:var(--skin-on-primary)}
 html[data-blueprint-soft-night] .bpc .bpc-vs-card{background:var(--skin-surface);border-radius:9px}
 html[data-blueprint-soft-night] .bpc .bpc-vs-head{background:var(--skin-surface);border-color:var(--skin-line)}
 html[data-blueprint-soft-night] .bpc .bpc-vs-head>em.is-run{color:var(--st-run-ink)}
 html[data-blueprint-soft-night] .bpc .bpc-vs-card[data-at=mid]{box-shadow:0 0 0 1px var(--skin-focus),var(--soft-shadow-raised)}
-html[data-blueprint-soft-night] .bpc .bpc-vs-card.is-reset{background:repeating-linear-gradient(135deg,var(--skin-surface) 0 6px,var(--skin-line) 6px 7px);border-color:var(--skin-control)}
-html[data-blueprint-soft-night] .bpc .bpc-vs-card.is-reset .bpc-vs-head{background:transparent}
-html[data-blueprint-soft-night] .bpc .bpc-vs-card.is-reset[data-at=mid]:hover{background:repeating-linear-gradient(135deg,var(--skin-soft) 0 6px,var(--skin-control) 6px 7px)}
 html[data-blueprint-soft-night] .bpc .bpc-vs-rail>button:hover:not(:disabled){background:var(--skin-hover)}
 
 /* 新建节点与确认框沿用相同的暗纸与轻边线，表头不额外铺亮色。 */
@@ -109,7 +94,7 @@ html[data-blueprint-soft-night] .bpc .bpc-add-kind[aria-pressed=true]{box-shadow
 html[data-blueprint-soft-night] .bpc .bpc-add-kind[aria-pressed=true] .bpc-add-kind-spine{background:var(--skin-focus)}
 html[data-blueprint-soft-night] .bpc .bpc-add-panel :is(input,textarea,select){background:var(--skin-inset);border-color:var(--skin-control);color:var(--skin-ink)}
 html[data-blueprint-soft-night] .bpc .bpc-add-panel :is(input,textarea,select):disabled{color:var(--skin-disabled)}
-html[data-blueprint-soft-night] .bpc .bpc-add-panel .bpc-add-masters :is(.bpc-add-master-pick,[data-new-master],.bpc-add-star):hover{background:var(--skin-hover)}
+html[data-blueprint-soft-night] .bpc .bpc-add-panel :is(.bpc-add-master-pick,.bpc-add-new-preset,.bpc-add-star):hover{background:var(--skin-hover)}
 html[data-blueprint-soft-night] .bpc .bpc-add-foot button:hover:not(:disabled){background:var(--skin-hover)}
 html[data-blueprint-soft-night] .bpc .bpc-add-foot button.is-primary:hover:not(:disabled){background:var(--skin-primary-hover);border-color:var(--skin-primary-hover);color:var(--skin-on-primary)}
 html[data-blueprint-soft-night] .bpc .bpc-add-panel>header .bpc-add-inherit[aria-checked=true] i::after{background:var(--skin-canvas)}
@@ -132,7 +117,7 @@ html[data-blueprint-soft-night] .bpc .bpc-running-stop:disabled{color:var(--skin
 html[data-blueprint-soft-night] .bpc .bpc-running-row .bpc-running-error{color:var(--st-stop-ink)}
 html[data-blueprint-soft-night] .bpc :is(.bpc-message,.bpc-operation-message,.bpc-soft-note){background:var(--skin-raised);border-color:var(--skin-line);color:var(--skin-secondary);box-shadow:var(--soft-shadow-floating)}
 html[data-blueprint-soft-night] .bpc :is(button,input,textarea,select):focus-visible{outline-color:var(--skin-focus)}
-html[data-blueprint-soft-night] .bpc :is(.bpc-home-attach,.bpc-home-mode-btn,.bpc-home-go,.bpc-home-modes button,.bpc-home-file,.bpc-plan-bar button,.bpc-vs-rail>button,.bpc-add-panel input,.bpc-add-panel textarea,.bpc-add-panel select,.bpc-add-panel button,.bpc-running-stop){border-radius:5px}
+html[data-blueprint-soft-night] .bpc :is(.bpc-plan-bar button,.bpc-vs-rail>button,.bpc-add-panel input,.bpc-add-panel textarea,.bpc-add-panel select,.bpc-add-panel button,.bpc-running-stop){border-radius:5px}
 html[data-blueprint-soft-night] .bpc .bpc-soft-note{border-radius:7px}
 
 /* 删除确认框挂在 body，单独接回颜色变量；破坏性操作仍用语义色。 */

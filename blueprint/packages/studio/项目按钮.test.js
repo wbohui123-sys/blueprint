@@ -41,7 +41,6 @@ function serverHarness(items, {
   stopBackground = 停止会话后台,
   remove = async () => ({ removed: true, retiredSessions: [] }),
   trash = async () => ({ trashed: true, sessionIds: [] }),
-  restart = async () => ({ targetSessionId: 'a-restarted', projectSessionId: 'a', retiredSessions: [] }),
 } = {}) {
   const calls = [], resumed = []
   const session = {
@@ -62,7 +61,7 @@ function serverHarness(items, {
     我是谁: identify, 准备节点续工: prepare, 准备用户续工: async () => null,
     删除项目: trash, 认项目: async ({ 项目 }) => { if (!['/projects/a', '/opened/x'].includes(项目)) throw new Error('这个文件夹不是 Blueprint 项目'); return 项目 },
     自动停止: { forget() {} }, resolve: p => p, PROJ_ROOT: '/projects', 项目父目录: root => root?.startsWith('/projects/') ? '/projects' : null, 图纸流: { forget() {} }, send() {},
-    删除分身: remove, 重启节点: restart, 关闭问题: () => {}, 停用会话持续目标,
+    删除分身: remove, 关闭问题: () => {}, 停用会话持续目标,
     json: (res, status, body) => { res.status = status; res.body = body },
   })
   const start = server.indexOf('  const 要子节点 =')
@@ -89,18 +88,11 @@ test('真实 RPC 返回当前项目名单和身份；普通会话列表仍可查
   assert.equal(h.calls.length, 0)
 })
 
-test('节点重启 RPC 先校验项目，再调用 node 的重启；越界调用不停止或唤醒任何会话', async () => {
-  const calls = []
-  const h = serverHarness(rows(), { restart: async (_ctx, root, id, payload) => {
-    calls.push([root, id, payload.sessionId, payload.requestId])
-    return { targetSessionId: 'a-restarted', projectSessionId: 'a', retiredSessions: [] }
-  } })
-  assert.equal((await h.rpc('node.restart', { sessionId: 'b', nodeId: '0', projectSessionId: 'a', requestId: '越界重启' })).ok, false)
-  assert.deepEqual(calls, [])
-  const value = await h.rpc('node.restart', { sessionId: 'a-worker', nodeId: '1', projectSessionId: 'a', requestId: '节点重启' })
-  assert.equal(value.ok, true, value.message)
-  assert.equal(value.value.targetSessionId, 'a-restarted')
-  assert.deepEqual(calls, [['/projects/a', '1', 'a-worker', '节点重启']])
+test('旧节点重启请求被拒绝，已有会话继续运行', async () => {
+  const h = serverHarness(rows())
+  const result = await h.rpc('node.restart', { sessionId: 'a-worker', nodeId: '1', projectSessionId: 'a' })
+  assert.equal(result.ok, false)
+  assert.match(result.message, /^没有这条:node\.restart/)
   assert.deepEqual(h.calls, [])
   assert.deepEqual(h.resumed, [])
 })

@@ -10,7 +10,8 @@ import { 程序覆盖 } from '../defaults/src/外部agent/程序.js'
 import { ACP在跑, ACP试跑, ACP停, ACP模型目录 } from '../defaults/src/外部agent/ACP会话.js'
 import { 写子代理设置 } from '../defaults/src/外部agent/开关.js'
 import { Pi连接 } from '../defaults/src/外部agent/Pi连接.js'
-import { Agent按键 } from '../defaults/src/外部agent/目录.js'
+import { Agent按键, 外部Agent们 } from '../defaults/src/外部agent/目录.js'
+import { 设分工接口 } from '../defaults/src/外部agent/分工MCP.js'
 import { 节点动作 } from './src/平台入口.js'
 import { 检查一个, 登录命令, 试跑子代理 } from './src/子代理.js'
 
@@ -26,14 +27,23 @@ test('Kimi 中国大陆登录在原生登录命令上显式指定区域', t => {
 
 const 假ACP = String.raw`
 import { createInterface } from 'node:readline'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
+import { setTimeout as 等 } from 'node:timers/promises'
 const 发 = row => console.log(JSON.stringify({ jsonrpc: '2.0', ...row }))
 const 加载 = id => JSON.parse(readFileSync(id + '.json', 'utf8'))
 const 存 = (id, turns) => writeFileSync(id + '.json', JSON.stringify(turns))
 const Kimi = process.argv[2] === 'kimi'
 const Grok = process.argv[2]?.startsWith('grok')
+const 检查分工配置 = params => {
+  if (process.argv[3] !== 'check-blueprint-mcp') return
+  const [服] = params.mcpServers || []
+  const 环境 = new Map(服?.env?.map(项 => [项.name, 项.value]) || [])
+  if (服?.name !== 'blueprint' || !服.args?.[0]?.endsWith('分工MCP.mjs') ||
+      环境.get('BLUEPRINT_ROOT') !== process.cwd() || 环境.get('BLUEPRINT_API') !== 'http://127.0.0.1:5555/tools' ||
+      环境.get('BLUEPRINT_MCP_TOKEN') !== 'scoped-fixture-' + 环境.get('BLUEPRINT_NODE')) throw Error('ACP 会话缺少当前节点的分工接口')
+}
 if (Grok && process.argv.includes('--version')) { console.log('Grok Build 2.0.5'); process.exit(0) }
 if (Grok && (process.env.XAI_API_KEY || process.env.GROK_DISABLE_API_KEY_AUTH !== '1')) throw Error('Grok Build 不应使用按量 API Key')
 if (Kimi && process.argv[3] === 'web') {
@@ -71,13 +81,14 @@ const 配置 = () => [
     options: [{ group: 'models', name: 'Models', options: [
       { value: 'host/default', name: 'Default model' }, { value: 'host/selected', name: 'Selected model' },
     ] }] },
-  { id: 'thought_level', type: 'select', currentValue: 当前档,
+  { id: 'reasoningEffort', type: 'select', currentValue: 当前档,
     options: [{ value: 当前模型 === 'host/selected' ? 'medium' : 'low' }, { value: 'high', name: 'High' }] },
 ]
 for await (const line of 读) {
   const { id, method, params, result } = JSON.parse(line)
   const 回 = result => 发({ id, result })
-  const 更新 = (text, messageId) => 发({ method: 'session/update', params: { sessionId: 已开, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text }, ...(Kimi ? {} : { messageId }) } } })
+  const 进度 = update => 发({ method: 'session/update', params: { sessionId: 已开, update } })
+  const 更新 = (text, messageId) => 进度({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text }, ...(Kimi ? {} : { messageId }) })
   switch (method) {
     case 'initialize': {
       const authMethods = [{ id: 'xai.api_key' }]
@@ -92,9 +103,11 @@ for await (const line of 读) {
     case 'session/new':
       if (!已认证) throw Error('未认证')
       if (process.cwd().includes('Blueprint-Agent登录检测-')) throw Error('检测登录时不能创建会话')
+      检查分工配置(params)
       已开 = randomUUID(); 存(已开, []); 回({ sessionId: 已开, configOptions: 配置() }); break
     case 'session/resume':
       if (!已认证) throw Error('未认证')
+      检查分工配置(params)
       已开 = params.sessionId; 加载(已开); 回({ configOptions: 配置() }); break
     case 'session/fork': {
       const 母 = 加载(params.sessionId), 锚 = params._meta?.['jetbrains.air.fork']?.messageId
@@ -106,14 +119,31 @@ for await (const line of 读) {
     case 'session/set_config_option':
       if (params.sessionId !== 已开) throw Error('配置需要有效会话')
       if (params.configId === '模型开关') { 当前模型 = params.value; 当前档 = 当前模型 === 'host/selected' ? 'medium' : 'low' }
-      else if (params.configId === 'thought_level') 当前档 = params.value
+      else if (params.configId === 'reasoningEffort') 当前档 = params.value
       else throw Error('必须用 Agent 声明的配置编号')
       回({ configOptions: 配置() }); break
     case 'session/prompt': {
       if (process.cwd().includes('Blueprint-Agent模型-')) throw Error('模型目录请求不能发起对话')
       if (已开 !== params.sessionId) throw Error('没有接上会话')
       const 话 = params.prompt[0].text, 前 = 加载(已开)
-      if (话.endsWith('检查权限')) {
+      if (话.endsWith('检查过程')) {
+        const 等检查 = async 文件 => {
+          const 限 = Date.now() + 5000
+          while (!existsSync(文件) && Date.now() < 限) await 等(15)
+          if (!existsSync(文件)) throw Error('未检查：' + 文件)
+        }
+        进度({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '内部测试内容' } })
+        await 等检查('ACP思考已读取')
+        进度({ sessionUpdate: 'tool_call', toolCallId: 'fixture-tool', title: '搜索', status: 'pending' })
+        await 等检查('ACP待执行已读取')
+        进度({ sessionUpdate: 'tool_call_update', toolCallId: 'fixture-tool', status: 'in_progress' })
+        await 等检查('ACP运行已读取')
+        进度({ sessionUpdate: 'tool_call_update', toolCallId: 'fixture-tool', title: '搜索结果', content: [] })
+        进度({ sessionUpdate: 'tool_call_update', toolCallId: 'fixture-tool', status: 'completed' })
+        更新('初步结果', 'turn-fixture')
+        await 等检查('ACP正文已读取')
+        更新('发布。', 'turn-fixture'); 回({ stopReason: 'end_turn' })
+      } else if (话.endsWith('检查权限')) {
         更新('正在等待许可', '待检测')
         待 = id
         发({ id: 'permission', method: 'session/request_permission', params: { sessionId: 已开,
@@ -146,6 +176,46 @@ async function 等到(fn) {
   throw new Error('等待 ACP 响应超时')
 }
 
+test('原生 ACP Agent 开始和续聊携带分工工具，工具状态与正文进入对话', async t => {
+  const 临时 = realpathSync(await mkdtemp(join(tmpdir(), 'blueprint-acp-live-progress-')))
+  设分工接口((根, 编号) => ({ 地址: 'http://127.0.0.1:5555/tools', 凭据: `scoped-fixture-${编号}` }))
+  t.after(async () => { 设分工接口(() => process.env.BLUEPRINT_API || ''); await rm(临时, { recursive: true, force: true }) })
+  for (const Agent of 外部Agent们.filter(项 => 项.驱动 === 'ACP' && 项.转接 !== 'Pi RPC')) await t.test(Agent.名, async 子测 => {
+    const 根 = join(临时, Agent.类型)
+    await mkdir(根)
+    const 模式 = { kimiCode: 'kimi', grok: 'grok' }[Agent.key] || Agent.key
+    // 沙箱允许读取已启动的程序及同目录资源。
+    const 本地程序 = join(根, 'ACP进度测试程序.mjs')
+    await writeFile(本地程序, 假ACP)
+    开信息库(根, { 新建: true })
+    程序覆盖.set(Agent.key, { 命令: [process.execPath, 本地程序, 模式, 'check-blueprint-mcp'] })
+    const 做 = (动作, 要) => 节点动作(根, { 动作, ...要 })
+    const { 编号 } = await 做('加节点', { 类型: Agent.类型, 名字: Agent.名, 外部模型: { model: 'host/default', effort: 'low' } })
+    子测.after(async () => { await ACP停(根, 编号); 程序覆盖.delete(Agent.key); 关信息库(根) })
+    const 读 = () => 做('Codex对话', { 编号 })
+    const 等阶段 = 阶段 => 等到(async () => { const 当前 = await 读(); return 当前.运行进度?.阶段 === 阶段 && 当前 })
+    await 做('对节点说', { 编号, 话: '检查过程' })
+    assert.ok(!JSON.stringify(await 等阶段('思考')).includes('内部测试内容'))
+    await writeFile(join(根, 'ACP思考已读取'), '')
+    const 待执行 = await 等阶段('等待工具')
+    assert.deepEqual(待执行.条们.at(-1).工具们, [{ 名: '搜索', 状态: '待执行' }])
+    await writeFile(join(根, 'ACP待执行已读取'), '')
+    const 工具 = await 等阶段('工具')
+    assert.deepEqual(工具.运行进度.工具名们, ['搜索'])
+    await writeFile(join(根, 'ACP运行已读取'), '')
+    const 正文 = await 等阶段('输出')
+    assert.equal(正文.条们.at(-1).文, '初步结果')
+    await writeFile(join(根, 'ACP正文已读取'), '')
+    await 等到(() => !ACP在跑(根, 编号))
+    const { 条们, 运行进度 } = await 读()
+    assert.equal(运行进度, undefined)
+    assert.deepEqual(条们.filter(条 => 条.谁 === Agent.key).map(条 => 条.文 || 条.工具们), [[{ 名: '搜索结果', 状态: '完成' }], '初步结果发布。'])
+    await 做('对节点说', { 编号, 话: '续聊' })
+    await 等到(() => !ACP在跑(根, 编号))
+    assert.equal((await 读()).条们.at(-1)?.状态, 'completed')
+  })
+})
+
 test('ACP 节点流式回答、跨启动续聊、原生历史分叉、授权和取消', async t => {
   const 临时 = realpathSync(await mkdtemp(join(tmpdir(), 'blueprint-acp-project-')))
   const 根 = join(临时, '项目')
@@ -161,14 +231,14 @@ test('ACP 节点流式回答、跨启动续聊、原生历史分叉、授权和�
     await rm(临时, { force: true, recursive: true })
   })
   assert.deepEqual(await ACP模型目录(Agent按键.antigravity), {
-    模型们: [{ id: 'host/default', 名字: 'Default model', 档们: ['low', 'high'], 默认档: 'low' },
+    模型们: [{ id: 'host/default', 名字: 'Default model', 档们: ['low', 'high'] },
       { id: 'host/selected', 名字: 'Selected model' }],
     当前: { model: 'host/default', effort: 'low' },
     档们: ['low', 'high'],
   })
   assert.deepEqual(await ACP模型目录(Agent按键.antigravity, { model: 'host/selected' }), {
     模型们: [{ id: 'host/default', 名字: 'Default model' },
-      { id: 'host/selected', 名字: 'Selected model', 档们: ['medium', 'high'], 默认档: 'medium' }],
+      { id: 'host/selected', 名字: 'Selected model', 档们: ['medium', 'high'] }],
     当前: { model: 'host/selected', effort: 'medium' },
     档们: ['medium', 'high'],
   })
@@ -177,10 +247,14 @@ test('ACP 节点流式回答、跨启动续聊、原生历史分叉、授权和�
   await 写子代理设置(根, { 模型: { antigravity: 默认模型 } })
   assert.deepEqual(await ACP试跑(Agent按键.antigravity, 根, '检查模型', 默认模型), { 文: 'host/selected · medium', stopReason: 'end_turn' })
   const 做 = (动作, 要 = {}) => 节点动作(根, { 动作, ...要 })
-  const { 编号: 母 } = await 做('加节点', { 类型: 'antigravity', 名字: '母节点' })
+  const { 编号: 母 } = await 做('加节点', { 类型: 'antigravity', 名字: '母节点', 外部模型: 默认模型 })
   const 说 = (编号, 话) => 做('对节点说', { 编号, 话 })
   const 读 = 编号 => 做('Codex对话', { 编号 })
   const 做完 = 编号 => 等到(() => !ACP在跑(根, 编号))
+  const { 编号: 未选档 } = await 做('加节点', { 类型: 'antigravity', 名字: '旧节点', 外部模型: { model: 'host/selected' } })
+  await 说(未选档, '验证没有配置档位时的提示'); await 做完(未选档)
+  assert.match(节点Of(库, 未选档).外部.reason, /请选择此节点的思考强度/)
+  assert.ok(!(await 读(未选档)).条们.some(条 => 条.谁 === 'antigravity' && 条.类 === '话'))
   const { 编号: 模型节点 } = await 做('加节点', { 类型: 'antigravity', 名字: '模型节点', 上一层: 母, 外部模型: { model: 'host/selected', effort: 'high' } })
   await 说(模型节点, '检查模型'); await 做完(模型节点)
   await 说(模型节点, '续聊时检查模型'); await 做完(模型节点)
@@ -228,7 +302,7 @@ test('Kimi 用 ACP 续聊，按指定轮次创建原生子会话，子会话还�
     await rm(临时, { force: true, recursive: true })
   })
   const 做 = (动作, 要) => 节点动作(根, { 动作, ...要 })
-  const { 编号: 母 } = await 做('加节点', { 类型: 'kimi-code', 名字: 'Kimi 母节点' })
+  const { 编号: 母 } = await 做('加节点', { 类型: 'kimi-code', 名字: 'Kimi 母节点', 外部模型: { model: 'host/default', effort: 'low' } })
   const 说完 = async (编号, 话) => {
     await 做('对节点说', { 编号, 话 })
     await 等到(() => !ACP在跑(根, 编号))
@@ -316,7 +390,7 @@ test('Grok Build 用本机账号检测并查询模型，开节点后在原生会
   assert.deepEqual(await ACP试跑(Agent按键.grok, 根, '检测'), { 文: 'ok 1', stopReason: 'end_turn' })
 
   const 做 = (动作, 要) => 节点动作(根, { 动作, ...要 })
-  const { 编号 } = await 做('加节点', { 类型: 'grok', 名字: 'Grok 节点' })
+  const { 编号 } = await 做('加节点', { 类型: 'grok', 名字: 'Grok 节点', 外部模型: { model: 'host/default', effort: 'low' } })
   const 会话Of = () => 节点Of(库, 编号).外部.会话
   await 做('对节点说', { 编号, 话: '第一轮' })
   await 等到(() => !ACP在跑(根, 编号))

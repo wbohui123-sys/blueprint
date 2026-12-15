@@ -8,6 +8,7 @@ import { Agent按类型 } from '../../defaults/src/外部agent/目录.js'
 import { Pi设置目录, 程序位置 } from '../../defaults/src/外部agent/程序.js'
 import { 对话记录相对 } from '../../defaults/src/外部agent/Codex会话.js'
 import { 开信息库, 节点们, 现在的会话 } from '../../defaults/src/内核/index.js'
+import { Magpie模型提供方 } from '../../defaults/src/外部agent/Magpie.js'
 
 const 忽略不存在 = error => {
   if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
@@ -18,7 +19,7 @@ const 读JSON = text => { try { return JSON.parse(text) } catch { return null } 
 const 时间Of = 值 => Number.isFinite(值) ? 值 : Date.parse(值) || 0
 const 记录号 = (...部分) => createHash('sha256').update(部分.join('\0')).digest('hex')
 const 安全版本 = 号 => String(号).replace(/[^\w.-]/g, '_')
-const 取消息 = (role, text, at, model) => ({ role, text, at: 时间Of(at), model })
+const 取消息 = (role, text, at, model, provider) => ({ role, text, at: 时间Of(at), model, provider })
 const 文Of = content => typeof content === 'string' ? content
   : (Array.isArray(content) ? content : []).filter(块 => 块?.type === 'text' && typeof 块.text === 'string').map(块 => 块.text).join('\n')
 
@@ -30,8 +31,14 @@ export function DSH对话消息(事件) {
     }
     if (条.type !== 'assistant/message') return []
     const 项 = 条.data?.message, 文 = 文Of(项?.content)
-    return 文.trim() ? [取消息('assistant', 文, 条.time, 项.source?.model)] : []
+    return 文.trim() ? [取消息('assistant', 文, 条.time, 项.source?.model, 项.source?.provider)] : []
   })
+}
+
+export function DSH对话设置(事件, 消息们) {
+  const 选 = 事件.findLast(条 => 条.type === 'model/selection' && 条.data?.provider && 条.data?.model)?.data
+    || (消息们 ?? DSH对话消息(事件)).findLast(条 => 条.role === 'assistant' && 条.provider && 条.model)
+  return 选 && { provider: 选.provider, model: 选.model, reasoningEffort: 选.reasoningEffort }
 }
 
 async function* 读记录(文件) {
@@ -61,7 +68,9 @@ async function 项目保存的对话(项目根们) {
         if (!状态?.isFile() || !状态.size) return null
         const 原会话 = 项.name === '对话.jsonl' ? 现在的会话(节) : 项.name.slice(3, -6)
         const 版本 = 原会话 ? 安全版本(原会话) : 项.name
-        return { id: 记录号(Agent.key, cwd, 节.编号, 版本), 来源: Agent.key, 原会话, 文件, cwd, title: 节.名字 || '', at: 状态.mtimeMs }
+        const 当前 = 项.name === '对话.jsonl' ? 节.外部 : null
+        const 设置 = 当前 && { model: 当前.model || 当前.模型?.model, effort: 当前.effort || 当前.模型?.effort }
+        return { id: 记录号(Agent.key, cwd, 节.编号, 版本), 来源: Agent.key, 原会话, 文件, cwd, title: 节.名字 || '', at: 状态.mtimeMs, 设置 }
       }))).filter(Boolean)
     }))).flat()
   }))
@@ -70,12 +79,15 @@ async function 项目保存的对话(项目根们) {
 
 async function 读项目对话(项) {
   const 消息们 = []
+  let 设置 = 项.设置
   for await (const 行 of 读记录(项.文件)) {
+    if (行.model || 行.effort) 设置 = { model: 行.model || 设置?.model,
+      effort: 行.effort || ((!行.model || 行.model === 设置?.model) ? 设置?.effort : undefined) }
     if (行.类 !== '话' || typeof 行.文 !== 'string' || !行.文.trim()) continue
     if (行.谁 === '你' || 行.谁 === 项.来源)
-      消息们.push(取消息(行.谁 === '你' ? 'user' : 'assistant', 行.文, 行.at))
+      消息们.push(取消息(行.谁 === '你' ? 'user' : 'assistant', 行.文, 行.at, 行.model))
   }
-  return { ...项, 消息们 }
+  return { ...项, 设置, 消息们 }
 }
 
 async function Pi文件们(根, 深度 = 3) {
@@ -110,18 +122,24 @@ async function Pi项目(文件, 模式 = '详情', 状态) {
   if (模式 === '摘要') return 有话 ? { ...摘要, title: 标题 || 短句(首句) } : null
   const 消息们 = []
   const 走过 = new Set()
+  let 模型, effort
   while (叶 && !走过.has(叶)) {
     const 行 = 记录.get(叶)
     if (!行) break
     走过.add(叶)
     const 项 = 行.message, 文 = 文Of(项?.content)
+    if (!模型 && 行.type === 'model_change' && 行.provider && 行.modelId) 模型 = [行.provider, 行.modelId]
+    if (!模型 && 项?.role === 'assistant' && 项.provider && 项.model) 模型 = [项.provider, 项.model]
+    if (!effort && 行.type === 'thinking_level_change') effort = 行.thinkingLevel
+    if (!effort && 项?.role === 'assistant') effort = 项.thinkingLevel
     if (行.type === 'message' && ['user', 'assistant'].includes(项?.role) && 文.trim())
       消息们.push(取消息(项.role, 文, 项.timestamp ?? 行.timestamp, 项.model))
     叶 = 行.parentId
   }
   消息们.reverse()
   if (!消息们.length) return null
-  return { ...摘要, title: 标题 || 短句(消息们.find(项 => 项.role === 'user')?.text || ''), 消息们 }
+  const model = 模型 ? (模型[0] === Magpie模型提供方 ? `magpie:${模型[1]}` : 模型.join('/')) : ''
+  return { ...摘要, title: 标题 || 短句(消息们.find(项 => 项.role === 'user')?.text || ''), 消息们, 设置: { model, effort } }
 }
 
 async function Pi摘要(文件) {
@@ -147,7 +165,7 @@ async function Kimi项目们(根) {
       if (!状态?.isFile() || !状态.size) return null
       const 元数据 = 读JSON(await readFile(join(夹, 'state.json'), 'utf8').catch(error => { 忽略不存在(error); return '' }))
       if (typeof 元数据?.id !== 'string') return null
-      return { id: 记录号('kimiCode', 元数据.id), 原会话: 元数据.id, 文件, cwd: 元数据.cwd || '',
+      return { id: 记录号('kimiCode', 元数据.id), 原会话: 元数据.id, 文件, 日志: join(夹, 'logs', 'kimi-code.log'), cwd: 元数据.cwd || '',
         title: 元数据.title || 元数据.lastPrompt?.replace(/\s+/g, ' ').trim().slice(0, 60) || '', at: 时间Of(元数据.updatedAt) || 状态.mtimeMs }
     }))).filter(Boolean)
   }))).flat()
@@ -164,7 +182,16 @@ async function 读Kimi(项) {
       if (文.trim()) 消息们.push(取消息('assistant', 文, 行.time))
     }
   }
-  return { ...项, 消息们 }
+  let 设置
+  // 原生 wire 记录只存对话，Kimi 每一步的模型和思考强度在本会话的日志里。
+  const 日志 = await readFile(项.日志, 'utf8').catch(error => { 忽略不存在(error); return '' })
+  for (const 行 of 日志.split('\n')) {
+    if (!/\bINFO\s+llm config\s/.test(行)) continue
+    const model = /\bmodelAlias=(\S+)/.exec(行)?.[1] || /\bmodel=(\S+)/.exec(行)?.[1]
+    const effort = /\bthinkingEffort=(\S+)/.exec(行)?.[1]
+    if (model || effort) 设置 = { model, effort }
+  }
+  return { ...项, 消息们, 设置 }
 }
 
 export function 创建导入环境({ 项目根们, 列出DSH, 读取DSH,
@@ -204,7 +231,14 @@ export function 本机会话适配(Agent) {
         }
       } else if (key === 'kimiCode') {
         const 项 = (await Kimi项目们(环境.Kimi目录)).find(条 => 条.id === id)
-        if (项) return 读Kimi(项)
+        if (项) {
+          const 会话 = await 读Kimi(项)
+          if (会话.设置?.model && 会话.设置?.effort) return 会话
+          const 项目记录 = (await 项目们(环境)).find(条 => 条.原会话 === 项.原会话)
+          if (!项目记录) return 会话
+          const 设置 = (await 读项目对话(项目记录)).设置
+          return { ...会话, 设置: { model: 会话.设置?.model || 设置?.model, effort: 会话.设置?.effort || 设置?.effort } }
+        }
       }
       const 项 = (await 项目们(环境)).find(条 => 条.id === id)
       return 项 ? 读项目对话(项) : null

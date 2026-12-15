@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime, { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { Magpie模型提供方 } from '../defaults/src/外部agent/Magpie.js'
+import { 查Magpie, Magpie模型档, Magpie模型提供方 } from '../defaults/src/外部agent/Magpie.js'
 import { 创建Agent默认设置 } from '../defaults/src/外部agent/默认设置.js'
 import { 接Magpie模型 } from './src/Magpie模型.js'
 
@@ -22,7 +22,7 @@ test('DSH 从 Magpie 读取原始模型 ID、思考档和上下文，用同一�
   const 网关 = createServer(async (req, res) => {
     if (req.url === '/api/hello') return res.end(JSON.stringify({ name: 已连接 ? 'magpie' : 'other' }))
     if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [
-      { id: 'gateway/selected-model', display_name: '已选模型', reasoning_levels: ['high'], context_window: 64_000, max_output_tokens: 4096 },
+      { id: 'gateway/selected-model', display_name: '已选模型', reasoning_levels: ['high', 'ultra'], context_window: 64_000, max_output_tokens: 4096 },
     ] }))
     if (req.url !== '/v1/chat/completions') return res.writeHead(404).end()
     const chunks = []
@@ -43,6 +43,8 @@ test('DSH 从 Magpie 读取原始模型 ID、思考档和上下文，用同一�
     })
     await mkdir(join(根, 'magpie'))
     await writeFile(join(根, 'magpie', 'settings.json'), JSON.stringify({ port: 网关.address().port }))
+    const { 模型们: [网关行] } = await 查Magpie()
+    assert.deepEqual(Magpie模型档('codex', 网关行), ['high', 'ultra'])
     const studio = ctx.plugin(child => { child.inject(['llm'], 接Magpie模型) })
     await studio
     await ctx.plugin(LlmRuntime)

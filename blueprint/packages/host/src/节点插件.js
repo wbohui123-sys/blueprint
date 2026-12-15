@@ -27,18 +27,18 @@ import { 专家们, 自带技能们 } from './专家.js'
 import { 装媒体工具 } from './媒体工具.js'
 import { 挑应对, 忘了上次, 应对来路 } from './selector.js'
 import { 接上, 删掉的会话, 记住 } from './启停.js'
-import { 开信息库, 会话的节点, 节点Of, 记看到结构, 放收件, 待你的, 你开口, 改收件类, 说话算开始, 回纸条们, 事务, 开节点, 记会话, 跑它的 } from '../../defaults/src/内核/index.js'
+import { 开信息库, 会话的节点, 节点Of, 节点模型, 设节点模型, 记看到结构, 放收件, 待你的, 你开口, 改收件类, 说话算开始, 回纸条们, 事务, 开节点, 记会话, 跑它的 } from '../../defaults/src/内核/index.js'
 import { 默认分支名 } from '../../defaults/src/内核/节点.js'
 import { 分支上下文, 存分支上下文 } from '../../defaults/src/内核/分支上下文.js'
-import { 简介上限, 分工参数, 分工说明, 摆方案, 可派外置 as 可派外置Of, 纸条参数, 纸条说明, 递纸条 } from './分工工具.js'
+import { 简介上限, 分工参数, 分工说明, 摆方案, 纸条参数, 纸条说明, 递纸条 } from './分工工具.js'
 import { 会话器Of } from '../../defaults/src/会话器.js'
 import { 开场段, 结构变了话 } from '../../defaults/src/看得到.js'
 import { 工具说明 } from '../../defaults/src/页.js'
-import { 测试记录文件 } from '../../defaults/src/外部agent/可派.js'
+import { 测试记录文件, 可派节点类型, 提交可派节点类型 } from '../../defaults/src/外部agent/可派.js'
 import { 记原话, 记一轮 } from '../../defaults/src/记忆/流水.js'
 import { 记快照 } from '../../defaults/src/快照.js'
 import { 设做梦的问 } from '../../defaults/src/记忆/梦.js'
-import { 项目模型 } from './模型.js'
+import { 项目模型, 校验节点模型, 固定节点模型, 选单会话模型 } from './模型.js'
 import { BlockAssembler } from '@deepseek-ai/dsh-llm'
 import { 文字Of, 这一轮最后说的 } from '../../defaults/src/会话事件.js'
 import { 藏外部委派工具 } from './外部委派.js'
@@ -93,6 +93,8 @@ function 分叉挂到图上(agent, source) {
     const 名字 = 默认分支名(库, 母)
     const 编号 = 开节点(库, { 名字, 上一层: 母.编号, 分支: true })
     记会话(库, 编号, 会话.id)
+    const 模型 = 节点模型(库, 母.编号)
+    if (模型) 设节点模型(库, 编号, 模型)
     const 上下文 = 分支上下文(库, 母.编号, { 会话: 头.parentSession })
     if (上下文) 存分支上下文(库, 编号, 上下文, { 加入开场: false })
   })
@@ -135,6 +137,44 @@ export async function apply(ctx) {
   藏外部委派工具(ctx)
   const 底座们Of = 根 => Object.keys(底座做法们(根)).map(键 => 选的做法(根, 键)).filter(Boolean)
   接上(api, ctx)
+  // Blueprint 节点复用原生选模菜单，只写回这个节点和会话。
+  ctx.inject?.(['sessionController'], scope => scope.effect(() => {
+    const 控制器 = scope.get('sessionController')
+    const 原选模 = 控制器?.selectModel
+    if (typeof 原选模 !== 'function') return
+    const 选模 = async function (请求) {
+      const id = String(请求.sessionId)
+      const session = ctx.agents?.get(id)?.session || ctx.sessions?.get(id)
+      let 根 = session?.header?.cwd
+      if (!根 && !session) {
+        let 观察
+        try {
+          观察 = await scope.get('sessionQuery')?.observeSession?.(id)
+          根 = 观察?.header?.cwd
+        } catch { /* 原生入口处理无法读取的会话。 */ }
+        finally { 观察?.[Symbol.dispose]?.() }
+      }
+      const 库 = 根 && 开信息库(根)
+      const 节点 = 库 && 会话的节点(库, id)
+      if (!节点 || 跑它的(节点.类型) !== 'dsh') return 原选模.call(this, 请求)
+      const selected = await 校验节点模型(ctx, 请求)
+      await ctx.get('llm').resolveCallConfig(selected)
+      const { error } = await 选单会话模型(控制器, id, selected)
+      if (error) throw error
+      设节点模型(库, 节点.编号, selected)
+      return { selected }
+    }
+    控制器.selectModel = 选模
+    return () => { if (控制器.selectModel === 选模) 控制器.selectModel = 原选模 }
+  }))
+  ctx.on('agent/request', async ({ agent, signal }, next) => {
+    const 请求 = await next()
+    const 根 = 根Of(agent), 节点 = 根 && 认节点(agent)
+    if (!节点 || 跑它的(节点.类型) !== 'dsh') return 请求
+    const 选 = await 固定节点模型(ctx, 根, 节点.编号, 请求, signal)
+    const { reasoningEffort, ...其余 } = 请求
+    return { ...其余, ...选 }
+  }, { prepend: true })
   // dreaming（11-27 段二，要求账记 28）：调一次模型，不挂在哪个节点的会话上。模型照这个项目选的，没选照 dsh 的默认；用到时现取 llm。
   设做梦的问(async (根, 系统, 文) => {
     const llm = ctx.get('llm')
@@ -177,22 +217,15 @@ export async function apply(ctx) {
 
   // ── 分工（段二，「把拍节点功能变成 skill，所有节点都能自己调用」）：系统只做节点做不了的——把方案摆给用户（11-25 起不再让节点开工）。
   //    用户确认以后真的建节点（后台调内核的 确认方案），提的那个节点收到新节点的编号（启停.js 听 确认分工）。
-  //    能开哪几种（11-25 用户：「codex 节点和 Claudecode节点只有检测通过三个灯全绿的时候才进入可排节点名单，不然不出现，不然会错派」；
-  //    又：「把 1.18 版本的外置节点的页，开关，整个这一页的设计都加回来吧，这里打开就是能用，不打开就是不行」）：
-  //    普通、专家总有；codex、claude-code 要本机在「Agent 选择」页里打开，
-  //    并且本机的测试记录还通过（检测查出灯灭了就作废）。defaults 外部agent/可派.js。
-  //    工具挂在会话自己的作用域里，按项目读取偏好；外部类型的可选值按本机开关和检测结果现算。
-  //    调的时候再查一遍，没打开的退回。全局那一份只有普通、专家（不在项目里的会话用）。
-  // 说明、参数、校验、回执在 分工工具.js（11-26 抽出来，和 Codex、Claude Code 节点的 MCP 服务共用一份）。
+  // 说明、参数和实际提交都按当前项目读取可用 Agent，与外置 MCP 共用同一份规则。
   const 记录文件 = () => { try { return 测试记录文件((ctx.root?.get?.('sessionPersistence') ?? ctx.get?.('sessionPersistence'))?.root) } catch { return null } }
-  // 给 Codex、Claude Code 节点开的 MCP 服务也要查同一份测试记录：记在进程环境里，开它们时带过去（外部agent/分工MCP.js）。
-  try { const 文件 = 记录文件(); if (文件) process.env.BLUEPRINT_AGENTS_RECORD = 文件 } catch {}
-  const 可派外置 = 根 => 可派外置Of(根, 记录文件())
+  const 可派 = 根 => 可派节点类型(根, 记录文件())
   const 分工Of = 根 => {
-    const 定义 = 节点工具定义('propose_nodes', 分工参数([]), (现场, { nodes = [] }) => 摆方案(现场.根, 现场.节点.编号, nodes, 可派外置(现场.根)))
+    const 定义 = 节点工具定义('propose_nodes', 分工参数(), async (现场, { nodes = [] }) =>
+      摆方案(现场.根, 现场.节点.编号, nodes, await 提交可派节点类型(现场.根, 记录文件(), nodes)))
     Object.defineProperties(定义, {
-      description: { enumerable: true, get: () => 分工说明(根, 根 ? 可派外置(根) : [], 说明Of) },
-      parameters: { enumerable: true, get: () => 分工参数(根 ? 可派外置(根) : []) },
+      description: { enumerable: true, get: () => 分工说明(根, 可派(根), 说明Of) },
+      parameters: { enumerable: true, get: () => 分工参数(可派(根)) },
     })
     return 定义
   }

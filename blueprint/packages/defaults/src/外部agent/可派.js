@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { 外部Agent们 } from './目录.js'
 import { 创建Agent默认设置 } from './默认设置.js'
 import { 读子代理开关 } from './开关.js'
-import { 用Magpie模型, Magpie测试键 } from './Magpie.js'
+import { 查Magpie, 用Magpie模型, Magpie测试键 } from './Magpie.js'
 
 /** dsh 的会话存储根（sessionPersistence.root）→ 测试记录文件；没有 → null。studio 写、宿主读，同一份。 */
 export const 测试记录文件 = 会话存储根 => typeof 会话存储根 === 'string' && 会话存储根 ? join(dirname(会话存储根), 'storages', 'blueprint_agents', '测试.json') : null
@@ -19,7 +19,7 @@ export const 测试记录文件 = 会话存储根 => typeof 会话存储根 === 
 export const 外置类型Of = Object.freeze(Object.fromEntries(外部Agent们.map(项 => [项.key, 项.类型])))
 
 let 缓 = { 文件: null, 时: '', 记录: {} }
-/** 三盏灯全绿的外部节点类型：['codex', 'claude-code'] 的子集。文件没变不重读（看修改时间、大小、文件号；studio 换文件是先写再改名，文件号会变）。读不到 → []。 */
+/** 文件没变不重读（studio 换文件是先写再改名，文件号会变）。 */
 function 测试记录(文件) {
   if (!文件) return {}
   let 时
@@ -46,16 +46,47 @@ export function 可派外置们(文件, 模型 = {}) {
 /** 节点类型 → 测试记录、开关里的键。 */
 export const 外置键Of = Object.freeze(Object.fromEntries(外部Agent们.map(项 => [项.类型, 项.key])))
 
-/**
- * 本机开了这家、本机测试记录还通过，项目才能把它列入分工方案。
- */
-export function 能派外置们(根, 记录文件) {
-  if (!根) return []
-  let 设置
-  try { 设置 = 创建Agent默认设置().readSync() } catch { return [] }
-  const 模型 = 读子代理开关(根).模型
-  return 可派外置们(记录文件, 模型).filter(型 => {
+// 工具说明和参数是同步读取的，复用本机网关最近的检测结果，不在列工具时请求网关。
+let 网关目录 = null
+export function 记分工网关(网关) {
+  网关目录 = new Set(网关.已连接 ? 网关.模型们.map(行 => 行.id) : [])
+}
+
+/** 自动分工只选 Agent。DeepSeek Harness 对应普通节点，外置还要通过检测。 */
+function 分工候选(根, 记录文件) {
+  const 网关模型 = new Map()
+  if (!根) return { 类型们: ['普通'], 网关模型 }
+  let 设置, 模型
+  try {
+    设置 = 创建Agent默认设置().readSync()
+    模型 = 读子代理开关(根).模型
+  } catch { return { 类型们: [], 网关模型 } }
+  const 外置 = 可派外置们(记录文件, 模型).filter(型 => {
     const key = 外置键Of[型]
-    return 设置.开关[key] === true && (设置.Magpie启用 || !用Magpie模型(key, 模型[key]?.model))
+    if (!设置.开关[key]) return false
+    const model = 模型[key]?.model
+    if (!用Magpie模型(key, model)) return true
+    if (!设置.Magpie启用) return false
+    网关模型.set(型, model)
+    return true
   })
+  return { 类型们: 设置.开关.dsh ? ['普通', ...外置] : 外置, 网关模型 }
+}
+
+function 按网关过滤({ 类型们, 网关模型 }) {
+  if (!网关目录) return 类型们
+  return 类型们.filter(型 => !网关模型.has(型) || 网关目录.has(网关模型.get(型)))
+}
+
+export const 可派节点类型 = (根, 记录文件) => 按网关过滤(分工候选(根, 记录文件))
+
+/** 只有方案会用到 Magpie 时才即时查一次，覆盖仅剩一个 Agent 省略 type 的情况。 */
+export async function 提交可派节点类型(根, 记录文件, nodes, 读网关 = 查Magpie) {
+  const 候选 = 分工候选(根, 记录文件)
+  if (!候选.网关模型.size || !Array.isArray(nodes) || !nodes.some(项 => {
+    const 改 = String(项?.node ?? '').trim(), 型 = String(项?.type ?? '').trim()
+    return !(改 && 项.delete === true) && (型 ? 候选.网关模型.has(型) : !改)
+  })) return 按网关过滤(候选)
+  记分工网关(await 读网关())
+  return 可派节点类型(根, 记录文件)
 }

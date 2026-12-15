@@ -1,4 +1,3 @@
-// 11-22：顶栏的蓝图名点开是蓝图单子——搜、每张蓝图一行（小点、「…」）、底下「从零开始」「继承项目」。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,7 +20,7 @@ function ui({ current = 塔防, shown = true, status = new Map() } = {}) {
         h: (type, props, ...children) => ({ type, props: props || {}, children }) };
     vm.createContext(sandbox); vm.runInContext(source, sandbox);
     const props = { current, shown, projects: [塔防, 系统, 空, 普通], preferences: {}, status,
-        onOpen: target => calls.push(['open', target.key]), onFromScratch: () => calls.push(['scratch']), onFromFolder: async () => { calls.push(['folder']); },
+        onOpen: target => calls.push(['open', target.key]), onOpenEnvironment: shown ? undefined : () => calls.push(['folder']),
         onRefresh: async () => calls.push(['refresh']), rename: async (target, name) => calls.push(['rename', target.key, name]) };
     const render = () => { index = refIndex = 0; return sandbox.BlueprintSwitcher(props); };
     const all = (item, predicate, out = []) => { if (!item || typeof item !== 'object') return out; if (predicate(item)) out.push(item); for (const child of item.children?.flat(Infinity) || []) all(child, predicate, out); return out; };
@@ -51,7 +50,7 @@ test('收着时顶栏这枚钮叫「项目列表」（11-23）；当前蓝图的
     assert.equal(home.text(home.find(home.render(), item => item.type === 'button')), '项目列表');
 });
 
-test('点开：搜索框、每张蓝图一行（普通 dsh 工作区不列，最近用过的在前），底下两枚钮', () => {
+test('项目列表显示搜索框与最近使用的蓝图，底部没有操作按钮', () => {
     const f = ui({ status: new Map([['c1', { pendingInteraction: true }], ['r2', { running: true }]]) });
     const panel = f.open();
     assert.ok(f.find(panel, item => item.props?.type === 'search'));
@@ -62,8 +61,8 @@ test('点开：搜索框、每张蓝图一行（普通 dsh 工作区不列，最
     const notes = rows.map(row => f.text(f.find(row, item => item.props?.className === 'bp-switcher-note')));
     assert.equal(notes[0], '1 个在做'); assert.equal(notes[1], '1 件等你'); assert.match(notes[2], /11\D+20/);
     assert.equal(rows[1].props['data-current'], '', '当前这张标出来');
-    const foot = f.find(panel, item => item.props?.className === 'bp-switcher-foot');
-    assert.deepEqual(foot.children.flat().map(f.text), ['＋从零开始', '＋继承项目']);
+    const dialog = f.find(panel, item => item.props?.role === 'dialog');
+    assert.deepEqual(dialog.children.filter(Boolean).map(item => item.type), ['label', 'ul']);
 });
 
 test('搜名字或文件夹；没对上的说一句', () => {
@@ -74,19 +73,25 @@ test('搜名字或文件夹；没对上的说一句', () => {
     assert.equal(f.text(f.find(f.render(), item => item.props?.className === 'bp-switcher-empty')), '没有对得上的蓝图');
 });
 
-test('点别的蓝图就换过去并收起；点当前这张只收起；底下两枚钮收起再做', async () => {
+test('点别的蓝图就换过去并收起；点当前这张只收起', () => {
     const f = ui();
     const pick = key => f.find(f.render(), item => item.props?.className === 'bp-switcher-row' && item.props.key === key).children.flat()[0].props.onClick();
     f.open(); pick('/b/塔防');
     assert.equal(f.slots[0], false); assert.deepEqual(f.calls, []);
     f.open(); pick('/b/sys');
     assert.equal(f.slots[0], false); assert.deepEqual(f.calls, [['open', '/b/sys']]);
-    for (const [label, call] of [['从零开始', 'scratch'], ['继承项目', 'folder']]) {
-        const panel = f.open();
-        f.find(panel, item => item.type === 'button' && f.text(item).endsWith(label)).props.onClick();
-        await new Promise(setImmediate);
-        assert.equal(f.slots[0], false); assert.deepEqual(f.calls.at(-1), [call]);
-    }
+});
+
+test('首页的打开环境是项目列表旁的文字按钮，启动文件夹选择时收起列表', () => {
+    const f = ui({ shown: false });
+    const [list, open] = f.open().children;
+    assert.equal(list.props.className, 'bp-switcher-wrap');
+    assert.equal(open.type, 'button');
+    assert.deepEqual(open.children, ['打开环境']);
+    open.props.onClick();
+    assert.equal(f.slots[0], false);
+    assert.deepEqual(f.calls, [['folder']]);
+    assert.equal(ui().render().children[1], null, '项目内仅显示项目列表');
 });
 
 test('重命名：回车存一次（之后的失焦不再存）；Esc 不存；名字没变不发', async () => {

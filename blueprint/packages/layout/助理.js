@@ -1,7 +1,5 @@
 // 帮助（紧挨着设置齿轮）：会话由 studio 开（`助理.打开`，一条 cordis 预设的普通 dsh 会话），这里只持有它，交给原生对话组件画。
 // 窗口是和全局面板同一套的磁块（tile「help」），关上只是藏起来，对话和草稿都留着。
-// 入口图标是 Blueprint 标志的白底黑线版（12-01 用户要的，原来是问号）；形状同 brand 包的 Mark，只是黑白反过来。
-const ASSISTANT_ICON = '<svg class="bp-help-logo" viewBox="-4 -3 16 16" aria-hidden="true" focusable="false"><rect x="-4" y="-3" width="16" height="16" fill="#fff"/><path d="M2.4 5H7.5V10H0V0H7V5" fill="none" stroke="#000" stroke-width="1.2" stroke-linecap="square" stroke-linejoin="miter"/></svg>';
 
 function createBlueprintAssistant(ctx, request) {
     return {
@@ -108,7 +106,9 @@ function BlueprintAssistantHistory({ readHistory, deleteHistory, current, onPick
 
 function BlueprintAssistantButton({ open, onClick }) {
     return h('button', { type: 'button', className: 'bp-help-entry', 'aria-label': 译('Blueprint 助理'), 'aria-expanded': !!open, 'data-on': open ? '' : undefined,
-        title: 译('Blueprint 助理'), onClick, dangerouslySetInnerHTML: { __html: ASSISTANT_ICON } });
+        title: 译('Blueprint 助理'), onClick },
+        h('svg', { className: 'bp-top-badge', viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true, focusable: false },
+            h('path', { d: 'M6.4 8H11.5V13H4V3H11V8', stroke: '#000', strokeWidth: 1.2, strokeLinecap: 'square', strokeLinejoin: 'miter' })));
 }
 
 // 还没说过话的那条（12-01 用户挑了丙）：中间偏上一句话说清能问什么，下面四个小按钮；点一个把一句开头放进输入框，不直接发。

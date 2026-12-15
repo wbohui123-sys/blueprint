@@ -50,6 +50,7 @@ store = replaceOnce(store, 'actions: {', `actions: {
           setBlueprintTab: (d, tab) => { d.blueprint.leftTab = tab; },
           setBlueprintOpen: (d, open) => { d.blueprint.leftOpen = open; },
           showBlueprintConversation: (d) => { d.blueprint.home = false; d.blueprint.seat = null; d.blueprint.leftOpen = true; d.blueprint.leftTab = "chat"; },
+          enterBlueprintProject: (d, node = null) => { Object.assign(d.blueprint, { home: false, seat: null, node, leftOpen: false, leftTab: "chat" }); },
           showBlueprintHome: (d) => { d.blueprint.home = true; d.blueprint.projectOpen = false; },
           setBlueprintProjectOpen: (d, open) => { d.blueprint.projectOpen = open; },
           // 选节点只更新节点与会话，保留页签和面板开合；明确打开对话或文档时再切页。
@@ -238,9 +239,27 @@ function conversationRegion(suffix) {
 }
 // 0.2.2 的 primitives 没有 useAnchoredPosition 了：换成 锚定位置.js 里留的那份。
 const anchoredPosition = await readFile(new URL('./锚定位置.js', import.meta.url), 'utf8')
-const contextMeter = '\n' + anchoredPosition + 'const NativeContextMeter = (() => {\n' + replaceOnce(['lib/types/client/context-occupancy.js',
-  'skeleton/ContextMeter.module.css.mjs', 'lib/types/client/skeleton/ContextMeter.js'].map(conversationRegion).join('\n'),
-  '(0, _deepseek_ai_dsh_client_ui_primitives.useAnchoredPosition)(', '锚定位置(') + '\nreturn ContextMeter; })();\n'
+let contextMeterSource = conversationRegion('lib/types/client/skeleton/ContextMeter.js')
+contextMeterSource = replaceOnce(contextMeterSource, '(0, _deepseek_ai_dsh_client_ui_primitives.useAnchoredPosition)(', '锚定位置(')
+// 暂无统计时也占用同一个位置。圆环保留空轨道，读数显示破折号。
+contextMeterSource = replaceOnce(contextMeterSource,
+  'if (context === null) return null;\n\t\t\tconst percent = context.percent;\n\t\t\tconst reading = `${percent}%`;',
+  `const percent = context?.percent ?? 0;
+            const reading = available ? percent + "%" : "—";
+            const label = available ? t("context.aria", { percent: reading }) : 译("暂无上下文用量");`)
+contextMeterSource = replaceOnce(contextMeterSource, 'label: t("context.aria", { percent: reading }),', 'label,')
+contextMeterSource = replaceOnce(contextMeterSource,
+  '"aria-label": t("context.aria", { percent: reading }),\n\t\t\t\t\t\t"aria-haspopup": "dialog",\n\t\t\t\t\t\t"aria-expanded": open,',
+  `"aria-label": label,
+                        "aria-haspopup": available ? "dialog" : void 0,
+                        "aria-expanded": available ? open : void 0,
+                        disabled: !available,`)
+contextMeterSource = replaceOnce(contextMeterSource, 'open && (0, react_dom.createPortal)', 'open && available && (0, react_dom.createPortal)')
+contextMeterSource = replaceOnce(contextMeterSource, 'transform: "rotate(-90 7 7)"',
+  'transform: "rotate(-90 7 7)", visibility: percent > 0 ? void 0 : "hidden"')
+const contextMeter = '\n' + anchoredPosition + 'const NativeContextMeter = (() => {\n' + [
+  conversationRegion('lib/types/client/context-occupancy.js'), conversationRegion('skeleton/ContextMeter.module.css.mjs'), contextMeterSource,
+].join('\n') + '\nreturn ContextMeter; })();\n'
 const streamSource = await readFile(new URL('../../../viewer/stream-render.js', import.meta.url), 'utf8')
 function legacyFunction(name) {
   const start = streamSource.indexOf(`  function ${name}(`), end = streamSource.indexOf('\n  }', start)
@@ -374,6 +393,7 @@ for (const [name, modes] of Object.entries(lightTokens)) {
 }
 const nightNativeRoles = {
   '--dsw-alias-link': '--skin-link',
+  '--dsw-alias-markdown-inline-code': '--skin-soft',
   '--dsw-alias-bg-document-selection': '--skin-selected',
   '--dsw-alias-label-deep-diving': '--skin-secondary',
   '--dsw-alias-label-deep-diving-shimmer': '--skin-muted',

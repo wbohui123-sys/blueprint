@@ -62,7 +62,6 @@ window.MirrorRender = function(opts){
   const stage = opts.stage, wires = opts.wires;
   const toolbar = opts.projectToolbar;
   const onSelect = opts.onSelect || (()=>{});
-  const onRestart = opts.onRestart || (()=>{});
   /* 新图纸的紧凑节点；保留选项名兼容宿主，不传时沿用旧 Studio 的尺寸与 part 格。 */
   const 顶栏右签 = opts.节点样式 === '顶栏右签';
   // 新图纸取消子树折叠；未传时保留旧 Studio 的交互。
@@ -128,14 +127,11 @@ window.MirrorRender = function(opts){
   const 节点图标 = {
     start: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.5 12 8 5 12.5Z" fill="currentColor"/></svg>',
     stop: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="4" y="4" width="8" height="8" fill="currentColor"/></svg>',
-    restart: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M12.5 6.5a4.7 4.7 0 1 0 .1 3M12.5 2.8v3.7H8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>',
     busy: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><g fill="currentColor"><circle cx="3" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="13" cy="8" r="1"/></g></svg>',
     /* 11-14 晚：卡顶右边的扳手（插槽）和删除；11-22 加 ➕（在后面接一个节点）。 */
     add: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></svg>',
     slots: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10.6 2.2a3.4 3.4 0 0 0-3.9 4.5L2.4 11a1.3 1.3 0 0 0 1.9 1.9l4.3-4.3a3.4 3.4 0 0 0 4.5-3.9l-2 2-1.9-.5-.5-1.9Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter"/></svg>',
     delete: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 4.5h10M6.5 4.5V2.8h3v1.7M4.5 4.5l.6 8.7h5.8l.6-8.7M7 7v4M9 7v4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square"/></svg>',
-    /* 11-26：重置（逆时针回转，和 restart 那枚左右相反）——版本钮只有一版时画它。 */
-    reset: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 6.5a4.7 4.7 0 1 1-.1 3M3.5 2.8v3.7h3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>',
     /* 11-26：换类型（两道相反的箭头）。 */
     swap: '<svg class="node-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square" stroke-linejoin="miter"/></svg>',
     /* 11-27：标记（一面小旗）——卡上开始钮旁边那枚开关；按亮时旗子是实心的。 */
@@ -694,11 +690,13 @@ window.MirrorRender = function(opts){
       /* 外部 run 的角标骑在上边框右侧（2026-10-18 用户选 C）：墨底反白写 CODEX／CLAUDE，不加色相；小签只留 run。
          run 用 subagent 开的会话同一个位置写 SUB（2026-10-18 用户：「右上角加一个 sub 的角标」）。 */
       const 外 = 外部带?.外部;
-      const 名字 = 项目名 ?? (是项目根 ? 'Chief of Staff' : n.名字);
+      const 名字 = 项目名 ?? (是项目根 ? 'Chief of Staff' : (n.名字显示 ?? n.名字));
       const 根说明 = 是项目根 ? [译('总节点'), ['Blueprint', 'Superagent', 'Producer', 'Chief of Staff', 项目名].includes(n.名字) ? '' : n.名字].filter(Boolean).join(' · ') : '';
+      const 标志 = 是树卡(n) && !n.空位 && opts.节点标志?.(n);
+      const 标志样式 = 标志 ? ` style="--node-agent-logo:url(${esc(标志)})"` : '';
       const 名牌 = 是项目根 && opts.onOpenProfile
         ? `<button type="button" class="bname node-profile" title="${esc(座 ? 名字 + ' · ' + 译('档案') : 译('节点信息'))}">${esc(名字)}${座 ? '' : `<small>${esc(译('档案'))} ↗</small>`}</button>`
-        : `<span class="bname" title="${esc(名字)}">${esc(名字)}</span>`;
+        : `<span class="bname${标志 ? ' has-agent-logo' : ''}"${标志样式} title="${esc(名字)}">${esc(名字)}</span>`;
       const 根对话钮 = 小头(n) && 宿主?.框们 && opts.onOpenRootChat
         ? `<button type="button" class="node-root-chat">${esc(译('对话'))} ↗</button>` : '';
       /* 树上的卡顶上一层：种类字和编号。（11-17 起 Worker 就排在请它的那一块右边，不再另写"发回哪块"。）
@@ -707,11 +705,10 @@ window.MirrorRender = function(opts){
       const 管这块 = 是树卡(n) && !外部带 && !n.sub;
       /* 灰的是待定分工方案里的节点（段二）：还没建出来，只能 ➕ 往方案里接、删掉，没有插槽、开始。 */
       const 插槽钮 = 管这块 && !n.灰 && opts.onOpenPlugins ? `<button type="button" class="node-slots" title="${esc(译('插槽'))}" aria-label="${esc(译('{n} 的插槽', { n: n.号 }))}">${节点图标.slots}</button>` : '';
-      /* 版本（段三，11-24 用户挑了乙「原地上下翻」）：卡顶右边一枚写着现在第几版（v3）的钮，点开这张卡原地变成一摞，上下翻历代版本，最底下是重置。 */
-      // 还没开过对话的（一版都没有）不画：没有可翻的、也没有可重置的。
-      // 没重置过的第一版显示重置图标；重置后的新版本即使还没开会话，也显示当前的 v2、v3。
-      const 只一版 = !n.已重置 && Math.max(Number(n.版本数) || 0, Number(n.当前版) || 0) <= 1;
-      const 版本钮 = 管这块 && !n.灰 && !n.队员 && opts.onOpenVersions && Number(n.版本数) > 0 ? `<button type="button" class="node-versions${只一版 ? ' is-reset' : ''}" title="${esc(只一版 ? 译('重置') : 译('版本'))}" aria-label="${esc(只一版 ? 译('重置 {n}', { n: n.号 }) : 译('{n} 的版本', { n: n.号 }))}">${只一版 ? 节点图标.reset : 'v' + esc(String(n.当前版 || Math.max(1, Number(n.版本数) || 0)))}</button>` : '';
+      // 只有能切换到其他已保存会话时才显示版本入口。
+      const 版本数 = Number(n.版本数) || 0, 当前版 = Number(n.当前版) || 版本数;
+      const 有版本入口 = 版本数 > 1 || (版本数 > 0 && 当前版 > 版本数);
+      const 版本钮 = 管这块 && !n.灰 && !n.队员 && opts.onOpenVersions && 有版本入口 ? `<button type="button" class="node-versions" title="${esc(译('版本'))}" aria-label="${esc(译('{n} 的版本', { n: n.号 }))}">v${esc(String(当前版))}</button>` : '';
       /* 换类型（11-26 用户：「我希望没启动的节点，用户可以点击节点上的按钮，来切换节点类型」；又指着扳手：「把这个按键换成切换节点模式的按键把，这个不怎么用」）：
          放在扳手原来的位置，每张卡都有；还没开工的点得开（宿主 `能换类型(n)` 定），开工过的灰着、停上去说为什么（aria-disabled，好让提示照样出来）。 */
       const 能换 = !!opts.能换类型?.(n);
@@ -734,12 +731,11 @@ window.MirrorRender = function(opts){
       // Codex 自己开的队员（11-28 用户：「codex 的 team 去掉暂停开始按钮」）：Codex 不让外面直接给它的队员送话，开始会被拒；队员归带队的管，停带队的就连队员一起停。
       // 只认「由」，不看卡头字；Claude Code 的队员照旧有。
       const 启停钮 = 有操作 && 顶栏右签 && !(n.队员 && n.由 === 'codex') ? `<button class="node-toggle" type="button" data-session="${esc(会话 || '')}" data-number="${esc(n.号)}" data-action="${操作态.running ? 'stop' : 'start'}" title="${esc(操作态.busy ? 译('正在处理节点操作') : typeof 操作态.running !== 'boolean' ? 译('正在读取运行状态') : 操作态.running ? 译('停止节点 {n}', {n: n.号}) : 译('启动节点 {n}', {n: n.号}))}" aria-label="${esc(操作态.running ? 译('停止节点 {n}', {n: n.号}) : 译('启动节点 {n}', {n: n.号}))}"${(!会话 && !是树卡(n)) || 操作态.busy || typeof 操作态.running !== 'boolean' ? ' disabled' : ''}>${操作内容}</button>` : '';
-      const 重启钮 = 有操作 && !是树卡(n) ? `<button class="node-restart" type="button" data-session="${esc(会话 || '')}" data-number="${esc(n.号)}" title="${esc(会话 ? 译('重启节点 {n}', {n: n.号}) : 译('节点尚未启动'))}" aria-label="${esc(译('重启节点 {n}', {n: n.号}))}"${!会话 || 操作态?.busy ? ' disabled' : ''}>${顶栏右签 ? 节点图标.restart : '↻'}</button>` : '';
       /* 标记：无→黄→红→无；边框和小旗使用同色，独立于节点运行状态。 */
       // 队员（11-27，节点自己开的子 agent）：卡上只有开始／暂停和删除（用户：「只能删除或者开始暂停」；Codex 的队员 11-28 起只有删除）——没有标记、版本、换类型，下面也没有 ➕。
       const 标记动作 = !n.标记 ? 译('标为黄色') : n.标记色 === 'red' ? 译('取消标记') : 译('标为红色');
       const 标记钮 = 有操作 && 顶栏右签 && 是树卡(n) && !n.队员 && opts.onMark ? `<button class="node-mark${n.标记 ? ' is-on' : ''}" type="button" data-number="${esc(n.号)}" aria-pressed="${n.标记 ? 'true' : 'false'}" title="${esc(标记动作)}" aria-label="${esc(译('标记 {n}', {n: n.号}) + ' · ' + 标记动作)}">${n.标记 ? 节点图标.marked : 节点图标.mark}</button>` : '';
-      const 操作钮 = !有操作 ? '' : (顶栏右签 ? '<span class="node-actions" role="group" aria-label="' + esc(译('节点操作')) + '">' + 标记钮 + 版本钮 + 启停钮 : '') + 重启钮 + (顶栏右签 ? '</span>' : '');
+      const 操作钮 = 有操作 && 顶栏右签 ? '<span class="node-actions" role="group" aria-label="' + esc(译('节点操作')) + '">' + 标记钮 + 版本钮 + 启停钮 + '</span>' : '';
       let inner = (外 ? `<span class="xtag" title="${esc([译('交给 {who} 做', {who: 外.执行者 || n.执行者全名 || n.执行者}), 外.model, 外.effort].filter(Boolean).join(' · '))}">${esc(String(外.短名 || n.执行者 || '').toUpperCase())}</span>`
           : n.sub ? '<span class="xtag" title="' + esc(译('run 用 subagent 交出去的一块，不在名册上')) + '">SUB</span>' : '')
         + (座 ? `<span class="node-root-spine s-${态}" aria-hidden="true"><span class="rail">${态 === 'run' ? RUNMARK : `<i>${GLYPH[态] || ''}</i>`}</span><span class="seat-spine-name">CHIEF</span></span>`
@@ -1058,13 +1054,6 @@ window.MirrorRender = function(opts){
         select(id); onSelect(id, 砖);
       });
     }
-    新砖.flatMap(砖 => [...砖.querySelectorAll('.node-restart')]).forEach(button => {
-      button.addEventListener('mousedown', e => e.stopPropagation());
-      button.addEventListener('click', e => {
-        e.stopPropagation();
-        onRestart(button.dataset.session, button.dataset.number, button);
-      });
-    });
     新砖.flatMap(砖 => [...砖.querySelectorAll('.node-mark')]).forEach(button => {
       button.addEventListener('mousedown', e => e.stopPropagation());
       button.addEventListener('click', e => {

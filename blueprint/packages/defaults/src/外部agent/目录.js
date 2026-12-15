@@ -32,4 +32,4 @@ export const 外部Agent们 = Agent目录.filter(项 => 项.类型)
 export const Agent按键 = Object.freeze(Object.fromEntries(Agent目录.map(项 => [项.key, 项])))
 export const Agent按类型 = Object.freeze(Object.fromEntries(外部Agent们.map(项 => [项.类型, 项])))
 
-export const Agent管理目录 = Agent目录.map(({ key, 名, 驱动, 安装页, 安装目标, 登录提示 }) => ({ key, 名, 驱动, 安装页, 安装目标, 登录提示 }))
+export const Agent管理目录 = Agent目录.map(({ key, 名, 驱动, 类型, 安装页, 安装目标, 登录提示 }) => ({ key, 名, 驱动, 类型, 安装页, 安装目标, 登录提示 }))

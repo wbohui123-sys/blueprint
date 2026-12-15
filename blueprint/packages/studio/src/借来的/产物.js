@@ -1,7 +1,7 @@
 // 从旧系统 node/src/产物.js 拷来（2026-11-09 搬回 Blueprint 前端时，旧包不复活，只拷这些纯小工具）。
 /** 展示协议：只检查入口，事实保存在工具回执，不另建登记账。 */
 import { realpath, stat } from 'node:fs/promises'
-import { resolve, relative, sep, extname, basename } from 'node:path'
+import { resolve, posix, win32, extname, basename } from 'node:path'
 const 工具临时目录名 = '.blueprint-tmp'
 
 export const 文本产物扩展名 = 'md markdown txt js mjs cjs ts tsx jsx css scss json jsonl yaml yml toml xml ini cfg gd gdshader glsl vert frag py sh bash c h cpp hpp rs go lua sql tscn tres godot log'.split(' ')
@@ -46,13 +46,23 @@ export function 允许产物路径(path, options = {}) {
     && !path.split('/').some(part => ['node_modules','系统文档','旧','坟场'].includes(part))
 }
 
+// 盘符只有在 Windows 项目里才是本地绝对路径。跨盘、跨共享时 relative 仍会返回绝对路径。
+export function 项目内产物路径(root, value, cwd = root) {
+  const api = /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(root) ? win32 : posix
+  if (/[\0\r\n]/.test(value) || (/^[a-z][a-z\d+.-]*:/i.test(value) && !(api === win32 && /^[a-z]:[\\/]/i.test(value)))) return null
+  const rel = api.relative(api.resolve(root), api.resolve(root, cwd, value))
+  if (api.isAbsolute(rel) || rel === '..' || rel.startsWith('..' + api.sep) || (api === win32 && rel.includes(':'))) return null
+  return rel.split(api.sep).join('/')
+}
+
 async function 本地入口(root, value, options) {
-  if (typeof value !== 'string' || !value.trim() || /[\0\r\n]/.test(value) || /^[a-z][a-z\d+.-]*:/i.test(value)) throw new Error('请提供项目内文件或目录')
+  if (typeof value !== 'string' || !value.trim()) throw new Error('请提供项目内文件或目录')
   const base = await realpath(root), cwd = await realpath(resolve(base, options.cwd || '.'))
-  if (cwd !== base && !cwd.startsWith(base + sep)) throw new Error('当前目录须位于本项目内')
+  if (项目内产物路径(base, cwd) === null) throw new Error('当前目录须位于本项目内')
+  if (!项目内产物路径(base, value.trim(), cwd)) throw new Error('请提供项目内文件或目录')
   const file = await realpath(resolve(cwd, value.trim()))
-  const path = relative(base, file).split(sep).join('/')
-  if (!允许产物路径(path, options)) throw new Error('入口须位于项目产物目录内')
+  const path = 项目内产物路径(base, file)
+  if (!path || !允许产物路径(path, options)) throw new Error('入口须位于项目产物目录内')
   const st = await stat(file)
   if (!st.isFile() && !st.isDirectory()) throw new Error('入口不是普通文件或目录')
   return {path, directory:st.isDirectory()}

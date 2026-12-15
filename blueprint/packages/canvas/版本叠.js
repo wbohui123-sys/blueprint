@@ -1,27 +1,19 @@
-// 节点的版本（段三 2.4；11-24 用户挑了样稿乙「原地上下翻」，又说「把动画做好」；样稿 https://claude.ai/artifact/AcRLZCYQeaeYEUvvpKSggT）。
-// 点卡顶的「v3」：这张卡原地变成一摞——现在这一版在原位，前几版叠在上面、一张露一条边，最底下垫一张灰的「重置」。
-// 滚轮或 ↑↓ 一张一张翻，翻到哪张它就挪到原位、展开；停在一版上一会儿就切到那一版（图上这个位置换成它，点卡进的就是它的对话）。
-// 最底下那张灰的「重置」：点一下这个位置就直接换成一个干净的新版本（不开工，等你开始或开口），旧的都留在版本里、还能翻回去
-// （11-25 用户：「不要这个界面，点击直接变成新的节点」——原来那张改描述、改写给它的话的小表撤了）。
-// 打开时一摞从卡后面散开，关时收回卡里（Esc、点外面、点卡上的 v 钮）。这一层放在图纸的 scene 里，跟着拖动、缩放走。
-// 用户原话：「他的版本选择应该类似点一下那个按钮，然后跳出一个框，上下可以切换很多版本的节点上下翻动」「我重置就是为了拒绝哪些旧的东西……他要继承的只是这个位置」。
+// 版本叠随图纸移动。翻到历史版本后，停留片刻即可切换会话。
 import { 译 } from '../../../viewer/界面语言.js';
 
 /** 几何：上下各最多露 3 张；露出来的一条高 54、相邻两条叠 8（叠住的那 8 下面没有字）；离原位越远越小越淡。 */
 export const 版本叠尺寸 = Object.freeze({ 露: 3, 条高: 54, 叠: 8, 间: 8, 缩: 0.035, 淡: 0.2, 切等: 650 });
 
-/**
- * 一摞里每一张：版本们照第几版从小到大，最后一张是重置。没有哪一版是当前（刚重置、还没开始）就补一张「v(N+1) 新的，还没开始」当当前。
- * 有了「新的」就不垫重置。回 { 张们: [{ 键, 种: '版'|'新'|'重置', 版? }], 起: 一开始停在哪张 }。
- */
 export function 版本张们(版们 = []) {
   const 排 = [...版们].sort((a, b) => a.第几版 - b.第几版);
   const 张们 = 排.map(版 => ({ 键: 'v' + 版.第几版, 种: '版', 版 }));
-  let 起 = 排.findIndex(版 => 版.当前);
-  // 刚重置、还没开始的那一版本来就是干净的：补一张「新的」当当前，不再垫重置（再点也是同一个干净的版本）。
-  if (起 < 0) { 张们.push({ 键: '新', 种: '新', 版: { 第几版: 排.length + 1, 当前: true } }); return { 张们, 起: 张们.length - 1 }; }
-  张们.push({ 键: '重置', 种: '重置' });
-  return { 张们, 起 };
+  const 起 = 排.findIndex(版 => 版.当前);
+  // 已保存的历史版本可能存在，但当前会话尚未建立。
+  if (起 < 0 && 排.length) {
+    张们.push({ 键: '新', 种: '新', 版: { 第几版: 排.length + 1, 当前: true } });
+    return { 张们, 起: 张们.length - 1 };
+  }
+  return { 张们, 起: Math.max(起, 0) };
 }
 
 /**
@@ -56,13 +48,13 @@ export function 多久前(时, 现在 = Date.now()) {
 }
 
 /**
- * `卡`：那张卡在图纸上的 { x, y, w, h }；`号`、`名字`、`描述`：这个位置；
- * `读版本()` → 版本们；`切(第几版, 那一版的会话, 这个位置所有版本的会话们)`、`重置(会话们)` 回 Promise（会话们给画布认左边是不是正开着这个位置）；`关()`；`提示(字)`：图上轻轻提一句。
+ * `卡`：那张卡在图纸上的 { x, y, w, h }；`号`、`名字`：这个位置；
+ * `读版本()` → 版本们；`切(第几版, 那一版的会话, 这个位置所有版本的会话们)` 回 Promise（会话们给画布认左边是不是正开着这个位置）；`关()`；`提示(字)`：图上轻轻提一句。
  */
-function 版本叠({ 卡, 号, 名字 = '', 读版本, 切, 重置, 关, 提示, 收起Ref }) {
+function 版本叠({ 卡, 号, 名字 = '', 读版本, 切, 关, 提示, 收起Ref }) {
   const 尺 = 版本叠尺寸, H = Math.max(84, 卡.h);
   const [版们, set版们] = React.useState(null), [焦, set焦] = React.useState(0), [展, set展] = React.useState(false), [收, set收] = React.useState(false);
-  const [忙, set忙] = React.useState(false), [话, set话] = React.useState('');
+  const [话, set话] = React.useState('');
   const 根 = React.useRef(null), 滚 = React.useRef({ 积: 0, 时: 0 }), 等切 = React.useRef(null), 关着 = React.useRef(false);
   const 切链 = React.useRef(Promise.resolve());
   const 已用 = React.useRef(null);
@@ -87,11 +79,11 @@ function 版本叠({ 卡, 号, 名字 = '', 读版本, 切, 重置, 关, 提示,
   }, []);
   React.useEffect(() => { if (!版们) return; set焦(起); const 帧 = requestAnimationFrame(() => requestAnimationFrame(() => set展(true))); return () => cancelAnimationFrame(帧); }, [版们 === null]);
   React.useEffect(() => { 根.current?.focus({ preventScroll: true }); }, [版们 === null]);
-  const 收起 = async (保留选择 = true) => {
+  const 收起 = async () => {
     if (关着.current) return;
     关着.current = true; clearTimeout(等切.current);
     try {
-      if (保留选择 && 这张?.种 === '版') await 应用版本(这张.版);
+      if (这张?.种 === '版') await 应用版本(这张.版);
       else await 切链.current.catch(() => {});
     } catch (error) { 关着.current = false; set话(error?.message || String(error)); return; }
     set收(true); set展(false);
@@ -135,19 +127,7 @@ function 版本叠({ 卡, 号, 名字 = '', 读版本, 切, 重置, 关, 提示,
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); 收起(); return; }
     if (e.key === 'ArrowUp') { e.preventDefault(); 翻(-1); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); 翻(1); }
-    else if (e.key === 'Enter' && 这张?.种 === '重置') { e.preventDefault(); void 交重置(); }
   };
-  const 交重置 = async () => {
-    if (忙) return;
-    set忙(true); set话(''); clearTimeout(等切.current);
-    try {
-      await 切链.current.catch(() => {});
-      await 重置((版们 || []).map(v => v.会话).filter(Boolean));
-      提示?.(译('{name} 重置好了：第 {n} 版从干净的开始，点开始或对它说话', { name: 名字 || 号, n: 下一版 }));
-      void 收起(false);
-    } catch (error) { set话(error?.message || String(error)); set忙(false); }
-  };
-  const 总 = (版们 || []).length, 下一版 = 总 + 1;
   const 读中 = 版们 === null;
   const 张 = (张, i) => {
     const 位 = 展 ? 版本张位(i, 焦, H, 尺) : { top: 0, height: H, scale: 1, opacity: i === 焦 ? 1 : 0, z: i === 焦 ? 20 : 10, 露: i === 焦 ? 'mid' : 'up' };
@@ -155,15 +135,8 @@ function 版本叠({ 卡, 号, 名字 = '', 读版本, 切, 重置, 关, 提示,
     const style = { top: 位.top + 'px', height: 位.height + 'px', transform: `scale(${位.scale})`, opacity: 位.opacity, zIndex: 位.z,
       transitionDelay: 展 && !收 ? '0s' : `${Math.min(远, 3) * 0.03}s`, pointerEvents: 位.opacity ? 'auto' : 'none' };
     const 点 = () => { if (!是焦) set焦(i); };
-    if (张.种 === '重置') {
-      // 点一下（不管翻没翻到它）就直接重置成下一版；翻到它时多一行说清会怎样。
-      return h('div', { key: 张.键, className: 'bpc-vs-card is-reset', 'data-at': 位.露, 'data-busy': 忙 ? '' : undefined, style, role: 'button', tabIndex: -1,
-          'aria-label': 译('重置成 v{n}', { n: 下一版 }), onClick: () => void 交重置() },
-        h('div', { className: 'bpc-vs-head' }, h('i', null, '↺'), h('b', null, 忙 ? 译('正在重置…') : 译('重置成 v{n}', { n: 下一版 }))),
-        是焦 ? h('p', { className: 'bpc-vs-meta' }, 译('点一下就换成干净的一版，只继承这个位置；旧的 {n} 版留在上面', { n: 总 })) : null);
-    }
     const 新 = 张.种 === '新';
-    const 时 = 新 ? 译('刚重置，还没开始') : 版本时间(版.时间);
+    const 时 = 新 ? 译('当前会话尚未开始') : 版本时间(版.时间);
     const 动 = 新 ? '' : 版.最后动 ? 译('最后动 {t}', { t: 多久前(版.最后动) }) : '';
     return h('div', { key: 张.键, className: 'bpc-vs-card' + (版.当前 ? ' is-current' : '') + (新 ? ' is-fresh' : ''), 'data-at': 位.露, style, onClick: 点,
         role: 'button', 'aria-label': 译('第 {n} 版', { n: 版.第几版 }), 'aria-current': 版.当前 ? 'true' : undefined },
@@ -179,12 +152,12 @@ function 版本叠({ 卡, 号, 名字 = '', 读版本, 切, 重置, 关, 提示,
     h('div', { ref: 根, className: 'bpc-vs-stack', tabIndex: -1, role: 'dialog', 'aria-label': 译('{name} 的版本', { name: 名字 || 号 }),
         style: { left: 卡.x + 'px', top: 卡.y + 'px', width: 卡.w + 'px', height: H + 'px' },
         onKeyDown: 键, onPointerDown: e => e.stopPropagation(), onClick: e => e.stopPropagation() },
-      读中 ? h('div', { className: 'bpc-vs-card is-current', style: { top: 0, height: H + 'px' } }, h('div', { className: 'bpc-vs-head' }, h('span', null, 译('正在读版本…')))) : 张们.map(张),
-      读中 ? null : h('div', { className: 'bpc-vs-rail', style: { left: 卡.w + 12 + 'px' } },
+      读中 || !张们.length ? h('div', { className: 'bpc-vs-card is-current', style: { top: 0, height: H + 'px' } }, h('div', { className: 'bpc-vs-head' }, h('span', null, (读中 ? 译('正在读版本…') : 译('暂无版本'))))) : 张们.map(张),
+      !张们.length ? null : h('div', { className: 'bpc-vs-rail', style: { left: 卡.w + 12 + 'px' } },
         h('button', { type: 'button', disabled: 焦 <= 0, 'aria-label': 译('上一张'), onClick: () => 翻(-1) }, '↑'),
-        h('b', null, 这张?.种 === '重置' ? '↺' : `${焦 + 1} / ${张们.filter(x => x.种 !== '重置').length}`),
+        h('b', null, `${焦 + 1} / ${张们.length}`),
         h('button', { type: 'button', disabled: 焦 >= 张们.length - 1, 'aria-label': 译('下一张'), onClick: () => 翻(1) }, '↓'),
-        h('span', { className: 'bpc-vs-dots', 'aria-hidden': true }, 张们.map((x, i) => h('i', { key: x.键, 'data-on': i === 焦 ? '' : undefined, 'data-reset': x.种 === '重置' ? '' : undefined, onClick: () => set焦(i) }))),
+        h('span', { className: 'bpc-vs-dots', 'aria-hidden': true }, 张们.map((x, i) => h('i', { key: x.键, 'data-on': i === 焦 ? '' : undefined, onClick: () => set焦(i) }))),
         h('small', null, h('span', null, 译('滚轮或 ↑↓ 翻')), h('span', null, 译('Esc 收起')))),
       话 ? h('p', { className: 'bpc-vs-msg', role: 'alert', style: { top: H + 8 + 'px' } }, 话) : null));
 }

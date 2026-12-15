@@ -23,6 +23,12 @@ async function 读取外部会话列表(项目, 来源, 页, 搜索, signal) {
     if (搜索.trim()) query.set('搜索', 搜索.trim());
     return 读取导入数据(query, signal);
 }
+function 读取导入会话设置(项目, 来源, id, signal) {
+    return 读取导入数据(new URLSearchParams({ 项目, 外部会话: 来源, 预览导入会话: id }), signal);
+}
+function 读取分支来源(项目, 编号, signal) {
+    return 读取导入数据(new URLSearchParams({ 项目, 分支来源: 编号 }), signal);
+}
 function 外部会话选择(h, { 来源, 来源们 = [], 搜索 = '', 会话们 = [], id, 忙, 错, 读着, 更多 }, { 选来源, 改搜索, 选会话, 加载更多, 重试 }) {
     const 范围 = 来源们.find(项 => 项.key === 来源)?.范围;
     if (!来源们.length) return [

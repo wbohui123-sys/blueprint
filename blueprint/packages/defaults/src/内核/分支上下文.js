@@ -33,11 +33,6 @@ export function 撤回分支版本(库, 编号, 会话) {
   if (会话 && 存档?.会话 === 会话) 记项目信息(库, 键Of(编号), JSON.stringify({ ...存档, 会话: null }))
 }
 
-/** 重置还没产生会话的分支时，待继承的快照和这次草稿一起清掉。 */
-export function 清待用分支上下文(库, 编号) {
-  if (读存档(库, 编号)?.会话 === null) 删分支上下文(库, 编号)
-}
-
 export function 删分支上下文(库, 编号) {
   库.prepare('DELETE FROM "项目信息" WHERE "键" = ?').run(键Of(编号))
 }

@@ -4,7 +4,13 @@
 /* macOS 桌面窗口（标记由 App 外壳设置）：红绿灯画在顶栏左上，顶栏让出这一块；空白处拖动窗口，可操作的元素照常点击。 */
 html[data-blueprint-desktop=darwin] .bp-top{padding-left:76px;-webkit-app-region:drag}
 html[data-blueprint-desktop=darwin] .bp-top :is(button,a,input,select,textarea,summary,details,[role=button],[tabindex]){-webkit-app-region:no-drag}
-.bp-top .bp-entry-settings{border:0;width:44px;height:39px;margin:0 8px 0 0;align-items:center;justify-content:center}.bp-top .bp-entry-settings>div,.bp-top .bp-entry-settings button[aria-haspopup]{width:40px;height:36px;min-height:36px;display:flex;align-items:center;justify-content:center;padding:0;margin:0;background:transparent;color:#C0C7D0;border:0;border-radius:0;gap:0}.bp-top .bp-entry-settings button[aria-haspopup]:hover{color:#F5F7FA;background:#252B33}.bp-top .bp-entry-settings svg{width:20px;height:20px}
+.bp-top .bp-entry-settings{border:0;width:44px;height:39px;margin:0 8px 0 0;align-items:center;justify-content:center}
+/* dsh 的收起模式会隐藏设置按钮上方的账号通知。顶栏只排按钮所在的那一行。 */
+.bp-top .bp-entry-settings>[hidden]{display:none}
+.bp-top .bp-entry-settings>[class*="_triggerRow"],
+.bp-top .bp-entry-settings button[aria-haspopup]{width:40px;height:36px;min-height:36px;display:flex;align-items:center;justify-content:center;padding:0;margin:0;background:transparent;color:#C0C7D0;border:0;border-radius:0;gap:0}
+.bp-top .bp-entry-settings button[aria-haspopup]:hover{color:#F5F7FA;background:#252B33}
+.bp-top .bp-entry-settings svg{width:20px;height:20px}
 .bp-workspace-left{display:contents}
 /* 还没连模型（段二）：顶栏一个小按钮，左边一个金色小方块提醒，不挡画布。 */
 .bp-frame .bp-connect-model{gap:7px;min-width:108px;margin-right:16px;padding:0 20px}.bp-connect-model>span{width:6px;height:6px;background:#E8C98C;flex:none}

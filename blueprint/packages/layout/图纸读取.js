@@ -1,6 +1,6 @@
 import { 译 } from '../../../viewer/界面语言.js';
 /** 认项目用什么（自由蓝图 11-22）：项目就是一个文件夹，没有节点也是项目，所以拿文件夹的绝对路径认（`项目=`）；旧的会话号照旧走 `session=`。 */
-export const 图纸读取对象 = key => /^(\/|[A-Za-z]:[\\/])/.test(String(key || '')) ? { 项目: String(key) } : { session: String(key || '') };
+export const 图纸读取对象 = key => /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(String(key || '')) ? { 项目: String(key) } : { session: String(key || '') };
 /** 只合并同时发生的只读请求，不缓存完成结果；每个调用方独立取消。 */
 export function 创建图纸读取(fetcher) {
     const pending = new Map();

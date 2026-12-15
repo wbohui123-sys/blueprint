@@ -27,7 +27,7 @@ import { 创建会话快照读取 } from './会话快照读取.js'
 import { 接项目分组 } from './项目分组.js'
 import { 项目名称HTTP } from './项目名称入口.js'
 import { 平台HTTP, 大师HTTP, 外部工具可用 } from './平台入口.js'
-import { DSH对话消息 } from './本机会话来源.js'
+import { DSH对话消息, DSH对话设置 } from './本机会话来源.js'
 import { 记忆HTTP } from './记忆入口.js'
 import { 读项目名称, 项目显示名 } from './借来的/项目名称.js'
 import { 项目删除中 } from './借来的/项目删除状态.js'
@@ -42,14 +42,15 @@ import {
 } from './名册视图.js'
 /* 建项目、打开已有文件夹、删除项目：新系统版在 `新项目.js`（读 信息.db）；旧功能的桩在 `旧功能桩.js`；旧包里的纯小工具拷在 `借来的/`。 */
 import { 建项目, 打开文件夹, 空名字, 删除项目 } from './新项目.js'
-import { 准备节点续工, 重启节点, 停下等回条, 拼公共前缀, 节点提示身份, 自动批准, 外部run清单, 听外部run变化, 停外部run, 停项目外部run, 外部在跑 } from './旧功能桩.js'
+import { 准备节点续工, 停下等回条, 拼公共前缀, 节点提示身份, 自动批准, 外部run清单, 听外部run变化, 停外部run, 停项目外部run, 外部在跑 } from './旧功能桩.js'
 import { 数据根, 项目存储, 项目位置们, 项目父目录, 项目路径 as 项目夹, 文字路径 } from './借来的/路径.js'
 import { 用户技能夹 } from '../../host/src/专家.js'
 import { 选单会话模型 } from '../../host/src/模型.js'
 import { 技能根们, 扫技能, 接插件技能, 改开关 } from '../../host/src/技能总表.js'
 import { 设分工接口 } from '../../defaults/src/外部agent/分工MCP.js'
+import { 开分工服务 } from './分工服务.js'
 import { 模板草稿夹, 模板Of, 用模板 as 照模板开 } from '../../host/src/模板.js'
-import { 信息库路径, 开信息库 as 开内核库, 节点们 as 内核节点们, 会话的节点 as 内核会话的节点, 会话的队员, 记队员, 记队员结束, 是队员号, 队员Of as 内核队员Of } from '../../defaults/src/index.js'
+import { 信息库路径, 开信息库 as 开内核库, 节点们 as 内核节点们, 会话的节点 as 内核会话的节点, 会话的队员, 记队员, 记队员结束, 是队员号, 队员Of as 内核队员Of, 节点模型, 设节点模型 } from '../../defaults/src/index.js'
 import { Codex队员在跑, Codex队员停, Codex队员说 } from '../../defaults/src/外部agent/Codex会话.js'
 import { Claude队员在跑, Claude队员停, Claude队员说 } from '../../defaults/src/外部agent/Claude会话.js'
 import { 项目存储HTTP } from './项目存储入口.js'
@@ -57,11 +58,11 @@ import { 项目请求上限 } from './借来的/项目附件.js'
 import { 纸条等待事件, 条件等待事件, 是用户续工输入, 是回话停下, 是用户回话, 是开工调用, 调的工具, 子run提供方们, 节点本体技能名, 退役技能名 } from './借来的/杂项.js'
 import { 扫问答, 写问答, 验人工回答 } from './借来的/问答.js'
 import { 接问答链, 创建恢复送答, 标记提醒已读 } from './问答链.js'
-import { dirname, resolve, join, basename, isAbsolute } from 'node:path'
+import { dirname, resolve, join, basename, isAbsolute, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomUUID, createHash } from 'node:crypto'
 import { 产物路径, 续产物引用, 定位产物引用, 产物范围, 汇集产物, 安全产物文件, 允许打开, 打开本地产物 } from './产物.js'
-import { 检查产物 } from './借来的/产物.js'
+import { 检查产物, 项目内产物路径 } from './借来的/产物.js'
 import { 创建材料目录, 材料分页 } from './材料.js'
 import { 创建任务廊预览 } from './任务廊预览.js'
 import { 列目录 } from './文件夹.js'
@@ -2537,7 +2538,11 @@ export function 读取附件(session, payload) {
  * `selectModel` 本身还会把这次选择存成全局默认，所以不走它。模型不认这一档就不记，照默认。
  */
 export async function 设会话思考(ctx, sessionId, 思考) {
-  const controller = ctx.get('sessionController'), 默认 = ctx.get('agentDefaultModel')?.currentSelection()
+  const 根 = ctx.sessions?.get(sessionId)?.header?.cwd || ctx.agents?.get(sessionId)?.session?.header?.cwd
+  const 库 = 根 && 开内核库(根), 节点 = 库 && 内核会话的节点(库, sessionId)
+  const 节点的模型 = 节点 && (节点模型(库, 节点.编号) || ctx.agents?.get(sessionId)?.options)
+  const controller = ctx.get('sessionController')
+  const 默认 = 节点的模型?.provider && 节点的模型.model ? 节点的模型 : ctx.get('agentDefaultModel')?.currentSelection()
   if (!默认?.provider || !默认?.model) throw new Error('还没有默认模型')
   let 定
   try { 定 = await ctx.get('llm').resolveCallConfig({ provider: 默认.provider, model: 默认.model, reasoningEffort: 思考 }) }
@@ -2545,6 +2550,7 @@ export async function 设会话思考(ctx, sessionId, 思考) {
   const selection = { provider: 定.provider, model: 定.model, ...(定.reasoningEffort === undefined ? {} : { reasoningEffort: String(定.reasoningEffort) }) }
   const { error } = await 选单会话模型(controller, sessionId, selection)
   if (error) throw error
+  if (节点) 设节点模型(库, 节点.编号, selection)
   return selection
 }
 
@@ -4160,15 +4166,6 @@ export function apply(ctx, config) {
     },
     // 新结构（11-05）：没有分身、工作了，删的只能是一件工作那一套撤了。
     'node.remove': async () => { throw new Error('新结构里没有分身和工作了：要去掉一个台，由开它的节点用 divide 的 remove') },
-    'node.restart': async (h, p, signal) => {
-      const items = (await h.session.list({}, signal)).items || []
-      检查项目操作(items, 'node.restart', p)
-      const root = items.find(r => String(r.sessionId) === String(p.projectSessionId))?.cwd
-      const value = await 重启节点(ctx, root, p.nodeId, p)
-      const retired = new Set(value.retiredSessions)
-      for (const record of [...持久问题.values()]) if (retired.has(record.frame.session)) 关闭问题(record, 'cancelled')
-      return value
-    },
     '输入.信息': (h, p, signal) => 输入信息(ctx, p, signal),
     '附件.读取': (h, p) => 读取附件(h.session, p),
     '权限.改': (h, p, signal) => 修改权限(ctx, h.session, p, signal),
@@ -4596,14 +4593,14 @@ export function apply(ctx, config) {
   async function 落到(根名, want, 位置) {
     const 位 = String(位置 ?? '').trim()
     if (!位) return { 错: '没说哪个文件' }
-    if (位.startsWith('/') || 位.split('/').includes('..')) {
+    if (isAbsolute(位) || 位.replaceAll(sep, '/').split('/').includes('..')) {
       return { 错: `「${位}」不是这个文件夹里的一格` }
     }
     const g = await 认根(根名, want)
     if (g.错) return g
-    const 全 = resolve(join(g.dir, 位))
-    /* 拼完再比一次 —— 符号链接、多余的 ./ 都在这一步现形 */
-    if (!全.startsWith(g.dir + '/')) return { 错: `「${位}」指到这个文件夹外面去了` }
+    const 相对 = 项目内产物路径(g.dir, 位)
+    if (!相对) return { 错: `「${位}」指到这个文件夹外面去了` }
+    const 全 = resolve(g.dir, 相对)
     if (g.卡.只收 && !g.卡.只收.test(位)) return { 错: `「${位}」不是这个根收的那种文件` }
     return { 位, 全, 根: g.dir, 卡: g.卡 }
   }
@@ -4764,7 +4761,7 @@ export function apply(ctx, config) {
     if (!L.卡.可写) return json(res, 200, { ok: false, message: `「${L.卡.名}」这个根不许在界面上改` })
 
     let st
-    try { st = await stat(L.全) } catch {
+    try { st = await stat(await 安全产物文件(L.根, L.位)) } catch {
       return json(res, 200, { ok: false, message: `没有 ${L.位} —— 这儿只改现有的那几份,不新建` })
     }
     if (!st.isFile()) return json(res, 200, { ok: false, message: `${L.位} 不是文件` })
@@ -5194,14 +5191,14 @@ export function apply(ctx, config) {
   ctx.effect(() => 项目存储.subscribe(恢复自动停止))
   const manageConnections = connectionHandler(connections, json)
   const manageTerminal = 终端HTTP(ctx, json)
-  const manageSubagents = 子代理HTTP(json, { 管理端口: () => ctx.get('webServer')?.port, 默认设置: Agent默认设置,
+  // Agent 管理和外置节点的分工工具共用本机检测记录，按请求读取当前存储位置。
+  const 测试记录路径 = () => 测试记录文件(ctx.get('sessionPersistence')?.root)
+  const manageSubagents = 子代理HTTP(json, { 管理端口: () => ctx.get('webServer')?.port, 默认设置: Agent默认设置, 测试记录路径,
     装: key => 装提供方(ctx.get('pluginManager'), key),
     全局模型Of: (session, root) => 全局模型(ctx, isAbsolute(session) ? null : session, root),
     认项目,
     项目根Of: async session => { const found = await 项目文件夹(session); if (found.错) throw new Error(found.错); return found.dir },
-    保存全局模型: (session, model, root) => 改模型(ctx, session, model, root),
-    // 测试结果本机共用，跟画树摘要一样放在账本旁边的 dsh 存储里（`<DSH_HOME>/storages/blueprint_agents/`）。
-    测试记录路径: () => 测试记录文件(ctx.get('sessionPersistence')?.root) })
+    保存全局模型: (session, model, root) => 改模型(ctx, session, model, root) })
   void manageSubagents.刷新已有测试().catch(error => ctx.logger.warn(`刷新外部节点状态：${error.message}`))
   // 软件页和节点的 install_software 共用一个安装队列（11-06）。
   const 软件安装 = 软件安装器()
@@ -5225,13 +5222,8 @@ export function apply(ctx, config) {
   /* 用户的一句话送进一个节点的会话（段五 对总管说）：和输入框发话同一条路（RPC 'session.prompt'），没在跑就开一轮、在跑就插进这一轮。 */
   const 说 = (会话, 话) => ctx.get('sessionController').prompt({ requestId: randomUUID(), sessionId: String(会话), mode: 'steer',
     content: [{ type: 'text', text: String(话) }] }, new AbortController().signal)
-  // Codex、Claude Code 节点的 MCP 服务（11-26）要找到这里：告诉它 platform 接口开在哪个端口（defaults 外部agent/分工MCP.js）。
   const 共享能力Of = () => Agent默认设置.readSync().共享能力
-  设分工接口((根, 编号) => {
-    const 端口 = ctx.get('webServer')?.port
-    return 端口 && 外部工具可用(共享能力Of(), 根, 编号) ? `http://127.0.0.1:${端口}/studio/api/platform` : ''
-  })
-  const managePlatform = 平台HTTP(json, { projectRootOf: 认项目, onChange: 根 => 图纸流?.update(根), ctx, 外部状态: manageSubagents.外部状态, 会话简况, 说, 共享能力Of,
+  const managePlatform = 平台HTTP(json, { projectRootOf: 认项目, onChange: 根 => 图纸流?.update(根), ctx, 外部状态: manageSubagents.外部状态, 会话简况, 说, 共享能力Of, 测试记录路径,
     项目根们: async () => (await 项目们()).map(行 => 行.项目),
     列出DSH: async () => (await listSessions()).filter(行 => 行.origin !== 'subagent').map(行 => {
       const 库 = 行.项目 && 行.节点 ? 开内核库(行.项目) : null
@@ -5246,7 +5238,7 @@ export function apply(ctx, config) {
       const 消息们 = DSH对话消息(source.events)
       const 标题 = source.projections?.values?.title
       return { id, cwd: 头.cwd || '', at: 消息们.at(-1)?.at || 头.createdAt || 0,
-        title: typeof 标题 === 'string' ? 标题 : '', 消息们 }
+        title: typeof 标题 === 'string' ? 标题 : '', 消息们, 设置: DSH对话设置(source.events, 消息们) }
     }, { projectionMode: 'all' }),
     // 队员（11-27，内核 队员.js）：卡上的开始、暂停、在它的对话里说话，走 dsh 给子会话的那条路（dsh 自己的界面也是这条：停是 interruptByUser，说话是 prompt，
     // 没载着的 dsh 会在它的树根下面接回来）。照 dsh 原本的规矩，这里不另加规则。
@@ -5263,6 +5255,8 @@ export function apply(ctx, config) {
     },
     // 换类型只给还没开工的（11-26）：和图纸卡上的状态同一张表（会话跑没跑过照真的会话记录）。
     没开始: (根, 节) => 状态表(开内核库(根), 节点在跑(根), 会话跑过, 会话断了)(节) === '没开始' })
+  const 分工服务 = 开分工服务(managePlatform, error => ctx.logger.warn(`外部节点分工服务：${error.message}`))
+  设分工接口((根, 编号) => 外部工具可用(共享能力Of(), 根, 编号) ? 分工服务.连接(根, 编号) : null)
   // 左窗「大师」页签（11-21）：大师卡所有项目共用，不用会话。
   const manageMasters = 大师HTTP(json)
   // 左窗「记忆」页签（段四）：所有蓝图共用的记忆，能看、改、删（记忆入口.js）。
@@ -5327,6 +5321,7 @@ export function apply(ctx, config) {
   })
 
   ctx.on('dispose', () => {
+    分工服务.关闭()
     自动停止.dispose()
     不听外部run()
     clearTimeout(残留复查)

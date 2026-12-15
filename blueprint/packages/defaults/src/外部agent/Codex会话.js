@@ -25,7 +25,6 @@ import { 节点Of, 改外部, 记看到结构 } from '../内核/节点.js'
 import { 待你的, 放收件, 改收件类 } from '../内核/收件.js'
 import { 隔离命令 } from '../隔离.js'
 import { 喊 } from '../会话事件.js'
-import { 读子代理开关, 安全Agent模型名, 安全名 } from './开关.js'
 import { 程序位置, 干净环境, 外部范围 } from './程序.js'
 import { JSON行连接 } from './ACP连接.js'
 import { Codex的分工MCP参数 } from './分工MCP.js'
@@ -33,10 +32,12 @@ import { 记更新 as 记额度更新, 记读到的 as 记读到的额度 } from
 import { 记原话, 记一轮 } from '../记忆/流水.js'
 import { 记快照 } from '../快照.js'
 import { 结构变了话 } from '../看得到.js'
+import { 外置节点选项, 完成节点选项, 记外置节点选项 } from './节点模型.js'
 import { 记队员, 记队员结束 } from '../内核/队员.js'
 import { 回纸条们 } from '../内核/纸条.js'
 import { 找队员, 读队员记录, 队员文件, 读头 } from './Codex队员文件.js'
-import { Magpie连接信息, Magpie不经代理, Magpie模型ID, 确认Magpie启用 } from './Magpie.js'
+import { Magpie连接信息, Magpie不经代理, Magpie模型ID, 确认Magpie启用, Magpie运行模型, Magpie模型档 } from './Magpie.js'
+import { 建原生运行进度, 接正文分片, 原生运行现场 } from './原生运行进度.js'
 
 /** 时限（测试改小）。 */
 export const Codex会话设置 = { 请求等: 120_000, 盯队员: 2_000 }
@@ -52,10 +53,14 @@ const 模型供应商 = model => Magpie模型ID(model) ? Magpie供应商 : ''
 const 请求模型 = model => Magpie模型ID(model) || model
 const 显示模型 = (会, model) => model && 会.provider && !Magpie模型ID(model) ? 'magpie:' + model : model
 
-/** 临时配置只交给这一条 app-server 或检测进程，不写用户的 Codex 配置。 */
-export async function CodexMagpie参数(model, env) {
+/** 节点和试跑共用这份连接参数。 */
+export async function Codex连接参数(model, env) {
   const id = Magpie模型ID(model)
-  if (!id) return { 参数: [], env, model, provider: '' }
+  if (!id) {
+    // macOS 上让 Responses WebSocket 和 HTTPS 都按系统代理规则接入。
+    const 参数 = process.platform === 'darwin' ? ['--enable', 'respect_system_proxy'] : []
+    return { 参数, env, model, provider: '' }
+  }
   const { baseURL, apiKey } = await Magpie连接信息()
   const 配置 = {
     model: id, model_provider: Magpie供应商,
@@ -72,23 +77,21 @@ const 听众 = new Set()
 function 变了() { for (const fn of 听众) { try { fn() } catch { /* 听的人自己的错 */ } } }
 export function 听Codex变化(fn) { 听众.add(fn); return () => 听众.delete(fn) }
 
-/** 节点自己选的模型（外部.模型），没有就照项目「Agent 选择」页的 Codex 那一格。 */
-function 模型Of(根, 节) {
-  const 取 = 值 => typeof 值 === 'string' && 安全名.test(值.trim()) ? 值.trim() : ''
-  const 取模型 = 值 => typeof 值 === 'string' && 安全Agent模型名('codex', 值.trim()) ? 值.trim() : ''
-  const 自己 = 节?.外部?.模型 || {}
-  let 项目 = {}
-  try { 项目 = 读子代理开关(根).模型?.codex || {} } catch { /* 读不到照 Codex 自己的默认 */ }
-  const 项目模型 = 取模型(项目.model)
-  const model = 取模型(自己.model) || 项目模型
-  const 可继承思考档 = model === 项目模型 || (!Magpie模型ID(model) && !Magpie模型ID(项目模型))
-  return { model, effort: 取(自己.effort) || (可继承思考档 ? 取(项目.effort) : '') }
+async function 确认模型(会, 节, 选) {
+  if (选.effort) return 记外置节点选项(会.根, 节, 选)
+  if (Magpie模型ID(选.model)) {
+    const 行 = await Magpie运行模型(选.model)
+    return 记外置节点选项(会.根, 节, 完成节点选项(选, { 模型们: [{ ...行, 档们: Magpie模型档('codex', 行) }] }))
+  }
+  const 回 = await 会.请('model/list', { limit: 100 })
+  const 行 = 回?.result?.data?.find(项 => 项.model === 选.model || 项.id === 选.model)
+  const 目录 = 行 && { 模型们: [{ id: 选.model, 默认档: 行.defaultReasoningEffort, 档们: 行.supportedReasoningEfforts }] }
+  return 记外置节点选项(会.根, 节, 完成节点选项(选, 目录))
 }
 
 /** 对话记录追加一行。用户说的话（谁＝你、类＝话）另记进原话流水，带上它在这之前对你说的最后一段话（11-27，要求账记 25）。 */
 async function 记(根, 编号, 行) {
-  const 路 = join(根, 对话记录相对(编号))
-  await mkdir(join(根, 文档夹, '外部run', String(编号)), { recursive: true })
+  const 路 = await 准备对话文件(根, 编号)
   if (行?.谁 === '你' && 行.类 === '话') {
     try {
       const 它说 = (await 读Codex对话(根, 编号)).filter(r => r.类 === '话' && !['你', '系统', '带队'].includes(r.谁)).at(-1)?.文 || ''
@@ -96,7 +99,18 @@ async function 记(根, 编号, 行) {
       记原话(根, 编号, { 你说: 行.文, 它说, 节点名: (库 && 节点Of(库, String(编号))?.名字) || '' })
     } catch (error) { 喊(`${编号} 没记下原话`, error) }
   }
-  await appendFile(路, JSON.stringify({ at: new Date().toISOString(), ...行 }) + '\n')
+  await appendFile(路, 对话行(行))
+}
+
+const 对话行 = 行 => JSON.stringify({ at: new Date().toISOString(), ...行 }) + '\n'
+async function 准备对话文件(根, 编号) {
+  const 路 = join(根, 对话记录相对(编号))
+  await mkdir(dirname(路), { recursive: true })
+  return 路
+}
+export async function 记对话多条(根, 编号, 条们) {
+  if (!条们.length) return
+  await appendFile(await 准备对话文件(根, 编号), 条们.map(对话行).join(''))
 }
 
 /** 外部节点的对话记录（Codex、Claude Code 同一个格式）：追加一行、读出来。 */
@@ -117,9 +131,9 @@ async function Codex命令(根, 编号, model) {
   范围.写 = [...范围.写, join(process.env.CODEX_HOME || join(homedir(), '.codex'))]
   // 挂上 Blueprint 的 MCP 服务（只有 propose_nodes），它就能和普通节点一样摆分工方案（11-26）。
   // Codex 自带的记忆照用户自己的设置（11-30，要求账记 42：「Codex 记忆开不开是用户自己的事，我们不管」；11-27 起关过）。
-  const 网关 = await CodexMagpie参数(model, 干净环境())
-  return { ...隔离命令({ argv: [...where.命令, 'app-server', ...Codex的分工MCP参数(根, 编号), ...网关.参数],
-    cwd: 范围.根, env: 网关.env }, 范围), provider: 网关.provider }
+  const 连接 = await Codex连接参数(model, 干净环境())
+  return { ...隔离命令({ argv: [...where.命令, 'app-server', ...Codex的分工MCP参数(根, 编号), ...连接.参数],
+    cwd: 范围.根, env: 连接.env }, 范围), provider: 连接.provider }
 }
 
 const Codex客户 = { clientInfo: { name: 'blueprint', version: '1' } }
@@ -127,11 +141,11 @@ const Codex请求 = (method, params) => ({ jsonrpc: '2.0', method, ...(params ? 
 
 /** 读当前有效的 Codex 配置；只有未配置模型或思考档时才查原生模型目录。 */
 export async function Codex当前模型(根, 设置 = {}) {
-  if (Magpie模型ID(设置.model)) return { model: 设置.model, effort: 设置.effort || '' }
+  if (设置.model && 设置.effort) return { model: 设置.model, effort: 设置.effort }
   const 临时 = 根 ? null : await mkdtemp(join(tmpdir(), 'Blueprint-Codex模型-'))
   let 线
   try {
-    const spec = await Codex命令(根 || 临时, null)
+    const spec = await Codex命令(根 || 临时, null, 设置.model)
     线 = JSON行连接(spec, 'Codex', (m, 回) => {
       if (m.id != null && !m.method) 回(m.id, m.error ? new Error(m.error.message) : null, m.result)
     })
@@ -142,7 +156,8 @@ export async function Codex当前模型(根, 设置 = {}) {
     const model = 设置.model || config?.model || '', effort = 设置.effort || config?.model_reasoning_effort || ''
     if (model && effort) return { model, effort }
     const { data = [] } = await 请('model/list', { limit: 100 })
-    const 项 = data.find(行 => model ? 行.model === model || 行.id === model : 行.isDefault)
+    const 模型ID = 请求模型(model)
+    const 项 = data.find(行 => 模型ID ? 行.model === 模型ID || 行.id === 模型ID : 行.isDefault)
     return 项 || model ? { model: model || 项.model, effort: effort || 项?.defaultReasoningEffort || '' } : null
   } finally {
     线?.关()
@@ -229,8 +244,9 @@ function 发话完(会) {
   if (!会.发话中 && 会.等收工 && !会.收尾 && !有人在做(会)) void 收工(会)
 }
 
-const 线程参数 = (会, model) => ({ cwd: 会.空间, approvalPolicy: 'never', sandbox: 'danger-full-access',
-  ...(model ? { model: 请求模型(model) } : {}), ...(会.provider ? { modelProvider: 会.provider } : {}) })
+const 线程参数 = (会, { model, effort }) => ({ cwd: 会.空间, approvalPolicy: 'never', sandbox: 'danger-full-access',
+  ...(model ? { model: 请求模型(model) } : {}), ...(会.provider ? { modelProvider: 会.provider } : {}),
+  ...(effort ? { config: { model_reasoning_effort: effort } } : {}) })
 
 function 切来源记录(会, 旧, 新, 锚点) {
   const 库 = 库Of(会.根)
@@ -285,7 +301,7 @@ async function 切模型来源(会, 旧, 共) {
 /** 记过会话号就接着同一条会话，provider 改变时接上带历史的新分支。 */
 async function 接线程(会, 节, 模型) {
   if (会.线程) return false
-  const 共 = 线程参数(会, 模型.model)
+  const 共 = 线程参数(会, 模型)
   const 旧 = 节.外部?.线程
   const 接 = result => {
     会.线程 = result.thread.id
@@ -351,8 +367,8 @@ async function 拷进项目(根, 源) {
 }
 
 /** 一项做完了，记进这一块（节点或队员）的对话记录。回一句"刚才在做什么"（没有 → ''）。话另放进 `说了`。 */
-async function 记一项(根, 编号, 项, 说了 = () => {}) {
-  if (项.type === 'agentMessage' && String(项.text || '').trim()) { 说了(项.text); await 记(根, 编号, { 谁: 'codex', 类: '话', 文: 项.text }); return 项.text }
+async function 记一项(根, 编号, 项, 说了, 步骤ID) {
+  if (项.type === 'agentMessage' && String(项.text || '').trim()) { 说了(项.text); await 记(根, 编号, { 谁: 'codex', 类: '话', 文: 项.text, ...(步骤ID ? { 步骤ID } : {}) }); return 项.text }
   if (项.type === 'commandExecution') { await 记(根, 编号, { 谁: 'codex', 类: '命令', 文: String(项.command || ''), 码: 项.exitCode ?? null }); return `跑 ${项.command}` }
   if (项.type === 'fileChange') { const 们 = (项.changes || []).map(c => ({ 路径: c.path, 改法: c.kind?.type || '' })); await 记(根, 编号, { 谁: 'codex', 类: '改文件', 文件们: 们 }); return `改 ${们.map(x => x.路径).join('、')}` }
   if (项.type === 'imageGeneration' && 项.savedPath) { const 文件 = await 拷进项目(根, 项.savedPath); await 记(根, 编号, { 谁: 'codex', 类: '图', 文件, ...(文件 !== 项.savedPath ? { 原: 项.savedPath } : {}) }); return `出图 ${文件}` }
@@ -361,6 +377,14 @@ async function 记一项(根, 编号, 项, 说了 = () => {}) {
 }
 
 const 有人在做 = 会 => !!会.回合 || [...会.子们.values()].some(子 => 子.回合)
+const Codex工具名 = new Map([['commandExecution', 'Bash'], ['fileChange', 'apply_patch'], ['webSearch', 'web_search'],
+  ['imageGeneration', 'imagegen'], ['collabAgentToolCall', 'Agent']])
+
+export function Codex现场(根, 编号) {
+  const 会 = 会话们.get(键(根, 编号))
+  if (会?.进度 && (会.回合 || 会.发话中)) return 原生运行现场(会.进度)
+  return 起中.has(键(根, 编号)) ? { 条们: [], 运行进度: { 阶段: '连接' } } : null
+}
 
 /**
  * 认队员只看 Codex 自己存的记录文件（11-27 用户：「改成看文件吧」；Codex队员文件.js）：不问 Codex、不接它的会话，碰不到队员之间的对话和配合。
@@ -425,13 +449,40 @@ async function 通知(会, 名, 参) {
     改(会.根, 会.编号, e => ({ ...e, ...会.实际 })); 变了(); return
   }
   if (名 === 'turn/started') { if (!会.完了.has(参.turn?.id)) 会.回合 = 参.turn?.id || 会.回合; 盯队员(会); 变了(); return }
+  const 旧轮事件 = 参.turnId && 会.完了.has(参.turnId)
+  if (旧轮事件 && 名.startsWith('item/') && 名 !== 'item/completed') return
+  if (名 === 'item/started' && 会.进度) {
+    const 项 = 参.item || {}
+    if (项.type === 'reasoning') 会.进度.阶段 = '思考'
+    if (项.type === 'agentMessage') 会.进度.阶段 = '输出'
+    const 工具 = Codex工具名.get(项.type) || (['mcpToolCall', 'dynamicToolCall'].includes(项.type) ? 项.tool : '')
+    if (typeof 工具 === 'string' && 工具 && 项.id) {
+      会.进度.工具.set(项.id, 工具)
+      会.进度.阶段 = '等待'
+    }
+    return
+  }
+  if (名 === 'item/agentMessage/delta' && 会.进度) {
+    接正文分片(会.进度, 'codex', 参.itemId, 参.delta)
+    return
+  }
+  if (会.进度 && 名.startsWith('item/reasoning/')) { 会.进度.阶段 = '思考'; return }
   if (名 === 'item/completed') {
     const 项 = 参.item || {}
-    const 句 = await 记一项(会.根, 会.编号, 项, 话 => { 会.最后说 = 话 })
+    const 进度 = 旧轮事件 ? null : 会.进度
+    const 流 = 进度?.正文.get(项.id)
+    const 句 = await 记一项(会.根, 会.编号, 项, 话 => { 会.最后说 = 话 }, 流?.步骤ID)
+    if (进度) {
+      进度.正文.delete(项.id)
+      if (进度.工具.delete(项.id) || ['reasoning', 'agentMessage'].includes(项.type)) 进度.阶段 = '等待'
+    }
     if (句) { 刚才(会, 句); if (项.type === 'agentMessage' || 项.type === 'imageGeneration') 变了() }
     return
   }
-  if (名 === 'error') { await 记(会.根, 会.编号, { 谁: '系统', 类: '错', 文: String(参.error?.message || 参.error || ''), 再试: !!参.willRetry }); return }
+  if (名 === 'error') {
+    if (会.进度 && 参.willRetry) 会.进度.阶段 = '重试'
+    await 记(会.根, 会.编号, { 谁: '系统', 类: '错', 文: String(参.error?.message || 参.error || ''), 再试: !!参.willRetry }); return
+  }
   // 额度（11-27）：账户的，按机器存一份，对话页输入框左边画剩多少。
   if (名 === 'account/rateLimits/updated') { if (!会.provider) 记额度更新(参); return }
   if (名 === 'thread/tokenUsage/updated') { 改(会.根, 会.编号, e => ({ ...e, usage: 参.tokenUsage || 参.usage || e.usage })); return }
@@ -445,6 +496,7 @@ async function 记本轮结束(会, 轮) {
   const 状 = 轮?.status || 'completed'
   if (轮?.id) 会.完了.add(轮.id)
   会.回合 = null
+  会.进度 = null
   const 原因 = 状 === 'failed' ? String(轮?.error?.message || 'Codex 这一轮没做成') : ''
   await 记(会.根, 会.编号, { 谁: '系统', 类: '结束', 状态: 状, ...(轮?.id ? { 分叉锚: 轮.id } : {}), ...(状 === 'completed' ? 会.实际 : {}), ...(原因 ? { 文: 原因 } : {}) })
   改(会.根, 会.编号, e => ({ ...e, state: 状 === 'completed' ? 'done' : 状 === 'interrupted' ? 'stopped' : 'blocked', endedAt: new Date().toISOString(),
@@ -513,17 +565,20 @@ export async function Codex说(根, 编号, 话, { 开场 = '', 谁 = '你', 记
   if (!文) throw new Error('要写说什么')
   const 库 = 库Of(根), 节 = 库 && 节点Of(库, 编号)
   if (!节 || 节.类型 !== 'codex') throw new Error(`${编号} 不是 Codex 节点`)
-  const 模型 = 模型Of(根, 节)
+  const 选 = 外置节点选项(节)
+  if (!选.model) throw new Error('请选择此节点的模型，再开始工作')
   let 会
-  try { 会 = await 拿会话(根, 编号, 模型.model, true) } catch (error) {
+  try { 会 = await 拿会话(根, 编号, 选.model, true) } catch (error) {
     if (!会话们.has(键(根, 编号))) {
       改(根, 编号, e => ({ ...e, state: 'blocked', reason: `Codex 的程序没起来：${error.message || error}` })); 变了()
     }
     throw error
   }
   try {
-    let 新开 = false
+    let 新开 = false, 模型
     try {
+      // 插话沿用正在执行的这一轮，新的节点设置在下一轮生效。
+      模型 = 会.回合 && !会.收尾 ? (会.实际 || 选) : await 确认模型(会, 节, 选)
       if (会.接中) await 会.接中
       else if (!会.线程) {
         会.接中 = 接线程(会, 节, 模型).finally(() => { 会.接中 = null })
@@ -548,6 +603,7 @@ export async function Codex说(根, 编号, 话, { 开场 = '', 谁 = '你', 记
     if (会.回合 && !会.收尾) {
       const r = await 会.请('turn/steer', { threadId: 会.线程, expectedTurnId: 会.回合, input })
       if (!r?.error) return 'steer'
+      模型 = await 确认模型(会, 节, 选)
     }
     // 上轮完成事件先写入状态和模型，再开始新一轮。
     if (会.收尾) await 会.收尾.catch(() => {})
@@ -556,6 +612,8 @@ export async function Codex说(根, 编号, 话, { 开场 = '', 谁 = '你', 记
     记快照(根, 编号, '开始前')
     // 先记成在做再发：它很快做完的话，完成的通知可能比这里的回执先到，不能让"在做"盖掉"做完"。
     会.起于 = Date.now()
+    会.进度 = 建原生运行进度()
+    会.进度.阶段 = '等待'
     会.实际 = { model: 模型.model || 会.线程模型?.model || '', effort: 模型.effort || 会.线程模型?.effort || '' }
     改(根, 编号, e => ({ ...e, executor: 'codex', state: 'running', startedAt: new Date().toISOString(), ...会.实际, reason: undefined }))
     变了()
@@ -615,7 +673,7 @@ export async function Codex队员说(根, 员, 话) {
   if (!文) throw new Error('要写说什么')
   const 库 = 库Of(根), 节 = 库 && 节点Of(库, 带队的(员))
   if (!节 || 节.类型 !== 'codex') throw new Error(`${员.编号} 不是 Codex 节点带的队员`)
-  const 线 = String(员.会话), 文件 = 队员文件(线), 模型 = 模型Of(根, 节)
+  const 线 = String(员.会话), 文件 = 队员文件(线), 模型 = 外置节点选项(节)
   const 记录来源 = 读头(文件 || '')?.model_provider
   if (记录来源 === Magpie供应商 && !Magpie模型ID(模型.model)) {
     if (!Magpie模型ID(节.外部?.model)) throw new Error('请为带队节点选一个 Magpie 模型再恢复这名队员')
@@ -638,7 +696,7 @@ export async function Codex队员说(根, 员, 话) {
     for (let 头 = 读头(文件 || ''); 头?.parent_thread_id && 链.length < 10; 头 = 读头(队员文件(String(头.parent_thread_id)) || '')) 链.unshift(String(头.parent_thread_id))
     for (const id of 链) {
       let r
-      try { r = await 会.请('thread/resume', { threadId: id, ...线程参数(会, 模型.model) }) }
+      try { r = await 会.请('thread/resume', { threadId: id, ...线程参数(会, 模型) }) }
       catch (error) { r = { error: { message: error.message || String(error) } } }
       if (r?.error) { 关了吧(); throw new Error(`接不上 ${员.编号} 的 Codex 会话：${r.error.message || '没回'}`) }
     }

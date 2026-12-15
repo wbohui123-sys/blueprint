@@ -286,6 +286,11 @@
 /* 队员卡（11-27）写「… team」（CLAUDE CODE TEAM 最长）：它卡顶只有开始／暂停、删除两枚钮，让种类字多占一些，team 不被截掉。 */
 .bpc .bpc-stage>.ncompact.ntree.is-teammate .node-role-kind{max-width:150px}
 .bpc .bpc-stage>.ncompact.ntree>.bhead>.bname{text-overflow:ellipsis}
+.bpc .bpc-stage>.ncompact.ntree>.bhead>.bname.has-agent-logo{position:relative;padding-inline-start:18px;margin-inline-end:4px}
+.bpc :is(.bname,.bpc-add-kind-name).has-agent-logo::before{
+  content:"";position:absolute;inset-inline-start:var(--node-agent-logo-inset,0);inset-block-start:50%;transform:translateY(-50%);
+  width:14px;height:14px;background:var(--node-agent-logo) center / contain no-repeat;pointer-events:none
+}
 .bpc .bpc-stage .ncompact .node-status-mark{
   width:16px;height:16px;flex:0 0 16px;border:0;font-size:11px;animation:none
 }
@@ -359,6 +364,8 @@
 .bpc-empty-add[aria-expanded=true]>span{background:var(--ink,#171717);color:var(--surface,#fff)}
 .bpc-empty-add:focus-visible{outline:none}.bpc-empty-add:focus-visible>span{outline:1px solid var(--ink,#171717);outline-offset:2px}
 /* 拖动（拖节点.js，自由蓝图 11-22）：拿起来的那张和它后面的跟着手走、离纸；落到一张卡上，那张描一圈墨线；落到一排两张卡之间，缝里亮一道竖条。 */
+.bpc-team-drag-note{position:absolute;z-index:2;left:0;bottom:calc(100% + 6px);width:max-content;padding:4px 8px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:12px/16px var(--font-ui);pointer-events:none}
+.bpc-team-drag-note[data-below]{top:calc(100% + 6px);bottom:auto}
 .bpc .bpc-stage>.bpc-lift,.bpc .bpc-stage>.bpc-shift{z-index:6;transition:none !important;will-change:transform}
 .bpc .bpc-stage>.nbrick.bpc-lift{cursor:grabbing;outline:1px solid var(--ink,#171717);box-shadow:0 2px 6px rgba(24,32,44,.08),0 14px 36px rgba(24,32,44,.16)}
 .bpc .bpc-stage>.nbrick.bpc-shift{opacity:.85}
@@ -422,10 +429,13 @@
 .bpc-inbox-head b{font-weight:600}
 .bpc-inbox-head span{overflow:hidden;text-overflow:ellipsis}
 .bpc-inbox-head i{font-style:normal}
-.bpc-inbox-pick{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:7px 10px;border:0;background:transparent;color:var(--ink,#171717);text-align:left;cursor:pointer}
-.bpc-inbox-pick+.bpc-inbox-pick{border-top:1px solid var(--hairline,#eeeeee)}
-.bpc-inbox-pick:hover{background:var(--chip,#f5f5f5)}
-.bpc-inbox-pick:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:-2px}
+.bpc-inbox-row{display:flex}
+.bpc-inbox-row+.bpc-inbox-row{border-top:1px solid var(--hairline,#eeeeee)}
+.bpc-inbox-pick{display:flex;align-items:center;gap:8px;flex:1;min-width:0;margin:0;padding:7px 8px 7px 10px;border:0;background:transparent;color:var(--ink,#171717);text-align:left;cursor:pointer}
+.bpc-inbox-dismiss{display:grid;place-items:center;flex:0 0 30px;margin:0;padding:0;border:0;border-left:1px solid var(--hairline,#eeeeee);background:transparent;color:var(--ink-2,#626262);font:16px/1 var(--font-ui,system-ui);cursor:pointer}
+.bpc-inbox-pick:hover,.bpc-inbox-dismiss:not(:disabled):hover{background:var(--chip,#f5f5f5);color:var(--ink,#171717)}
+.bpc-inbox-pick:focus-visible,.bpc-inbox-dismiss:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:-2px}
+.bpc-inbox-dismiss:disabled{opacity:.45;cursor:default}
 .bpc-inbox-mark{flex:none;width:8px;height:8px;box-sizing:border-box;background:var(--st-ask-rail,#F2601C)}
 .bpc-inbox-pick[data-wait=确认] .bpc-inbox-mark{background:var(--st-wait-paper,#FFF7E2);border:1px solid var(--st-wait-line,#EFC24E)}
 .bpc-inbox-pick code{flex:none;min-width:30px;color:var(--ink-2,#626262);font:11px/1 var(--font-mono,ui-monospace,monospace)}
@@ -441,13 +451,13 @@
    整片不接手，只有加号能点；第一个节点建好就没了。（11-22 最近项目挪进顶栏下拉。） */
 .bpc-home{position:absolute;inset:0;z-index:4;pointer-events:none;animation:bpc-home-in .5s ease-out both}
 @keyframes bpc-home-in{from{opacity:0}}
-/* 11-23 主页是一张特殊的蓝图：只有节点卡、按钮、字和分割线（神经网络不挂了）。正中一块：＋ 的方块正好在图纸正中，标题贴在它上面，两个按钮在它下面；
+/* 11-23 主页是一张特殊的蓝图：只有节点卡、按钮、字和分割线（神经网络不挂了）。正中一块：加号在图纸正中，标题在上面；
    左边一列节点卡（星标、最近、模板），离左边两格、上下居中，装不下的组点「还有 N 个」就地展开、列自己滚；鼠标停在卡上，灰树从卡的右边长出来。
    尺寸和 首页.js 的 首页尺寸 一致：卡 216×44、卡间 8、组头 16＋8、组间 24、「还有」20＋8。 */
 .bpc-home-body{position:absolute;top:0;bottom:0}
 .bpc-home-center{--home-w:max(400px,min(560px,calc(100% - 96px)));position:absolute;inset:0;pointer-events:none;transition:opacity .22s ease}
 /* 11-23 用户挑了布局甲（样稿 https://claude.ai/artifact/PQ484BL1ig3orMbZWj2qUh）：卡收成贴左边的一条（264 宽，右边一根竖线，像蓝图左边的图例栏），
-   正中一栏（标题、输入框）放在右边那块的正中，不再被左列挤偏；灰树从卡往右长进右边那块。 */
+   正中一栏（标题、加号）放在右边那块的正中，不再被左列挤偏；灰树从卡往右长进右边那块。 */
 .bpc-home-body:has(> .bpc-home-list) .bpc-home-center{left:264px}
 .bpc-home-body[data-ghost] .bpc-home-center{opacity:.12}
 .bpc-home-heading{position:absolute;left:50%;bottom:calc(50% + 112px);transform:translateX(-50%);width:var(--home-w);text-align:center}
@@ -458,53 +468,6 @@
 .bpc-home-heading h1>span{display:block}
 .bpc-home-chinese{margin:14px 0 0;font:400 16px/1.6 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:2px;color:var(--ink-3,#707070)}
 .bpc .bpc-home .bpc-empty-add{position:absolute;left:50%;top:50%;transform:translate(-50%,-24px);pointer-events:auto}
-/* 正中的输入框（11-23 用户：「样子照旧版搬」）：照 1.1.1 首页 layout 项目入口.css 的 .bp-home-form——白框、细边、浅阴影、直角，聚焦时墨色边；
-   16px/1.8 的大字框（102～220 高），框里底下一行：回形针方钮、模型、思考程度（只在模型给了档位时有）、「开始构建 →」墨色钮。正好压在图纸正中。 */
-.bpc-home-ask{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:var(--home-w);display:flex;flex-direction:column;margin:0;border:1px solid var(--line-strong,#c9d0d8);background:#fff;box-shadow:0 8px 30px rgba(29,35,42,.035);pointer-events:auto}
-.bpc-home-ask:focus-within,.bpc-home-ask[data-drag]{border-color:var(--ink,#1d232a)}
-.bpc .bpc-home .bpc-home-ask textarea:is(:focus,:focus-visible){outline:none!important;box-shadow:none!important;border:0!important}
-.bpc-home-ask[data-busy]{opacity:.72}
-.bpc-home-ask textarea{display:block;box-sizing:border-box;width:100%;min-height:88px;max-height:200px;margin:0;padding:16px 18px 6px;border:0;outline:none;resize:none;background:transparent;color:var(--ink,#1d232a);font:16px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
-.bpc-home-ask textarea::placeholder{color:var(--ink-3,#8a929b);opacity:1}
-.bpc-home-ask-bar{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 12px 12px}
-.bpc-home-attach{flex:none;display:grid;place-items:center;width:30px;height:30px;margin:0;padding:0;border:1px solid var(--hairline,#dde2e7);border-radius:0;background:#fff;color:var(--ink,#1d232a);cursor:pointer}
-.bpc-home-attach:hover{background:var(--frame,#f1f3f5)}
-.bpc-home-attach:disabled{color:var(--ink-3,#9aa1a9);cursor:default}
-.bpc-home-attach[aria-pressed=true]{border-color:var(--ink,#1d232a)}
-.bpc-home-attach svg{display:block}
-.bpc-home-model{flex:0 1 auto;field-sizing:content;min-width:0;max-width:180px;height:30px;margin:0;padding:6px 20px 6px 4px;border:0;border-radius:4px;background:transparent;color:var(--ink-2,#59616b);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;text-overflow:ellipsis;cursor:pointer}
-.bpc-home-model:hover{background:var(--frame,#f1f3f5)}
-.bpc-home-effort{max-width:150px}
-.bpc-home-ask-bar{position:relative}
-.bpc-home-mode{flex:none;margin-left:auto}
-.bpc-home-mode-btn{display:flex;align-items:center;gap:6px;height:28px;margin:0;padding:0 8px 0 10px;border:1px solid var(--hairline,#dde2e7);border-radius:0;background:#fff;color:var(--ink,#1d232a);font:12px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;cursor:pointer}
-.bpc-home-mode-btn:hover,.bpc-home-mode-btn[aria-expanded=true]{border-color:var(--line-strong,#aeb6c0)}
-.bpc-home-mode-btn i{display:grid;color:var(--ink-3,#8a929c);transition:transform .15s}
-.bpc-home-mode-btn[aria-expanded=true] i{transform:rotate(180deg)}
-.bpc-home-modes{position:absolute;right:12px;top:calc(100% + 6px);z-index:6;box-sizing:border-box;width:320px;display:flex;flex-direction:column;padding:4px;background:#fff;border:1px solid var(--hairline,#dde2e7);box-shadow:0 6px 20px rgba(29,35,42,.08);animation:bpc-modes-in .14s ease-out}
-@keyframes bpc-modes-in{from{opacity:0;transform:translateY(-3px)}}
-.bpc-home-modes button{display:grid;grid-template-columns:1fr 12px;gap:1px 10px;align-items:center;margin:0;padding:7px 10px;border:0;border-radius:0;background:transparent;color:var(--ink,#1d232a);text-align:left;cursor:pointer}
-.bpc-home-modes button:hover,.bpc-home-modes button:focus-visible{background:var(--frame,#f4f6f8);outline:none}
-.bpc-home-modes b{display:flex;align-items:baseline;gap:6px;font:500 12.5px/18px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
-.bpc-home-modes small{font:10px/14px var(--bp-font-mono,ui-monospace,Menlo,"Cascadia Mono",Consolas,monospace);color:var(--ink-3,#9aa1aa);font-weight:400}
-.bpc-home-modes span{grid-column:1;font:11.5px/16px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:var(--ink-3,#7d858f)}
-.bpc-home-modes p{grid-column:1;margin:3px 0 0;font:11px/16px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:var(--ink-3,#8a929c)}
-.bpc-home-modes i{grid-column:2;grid-row:1/4;font-style:normal;font-size:11px;color:var(--ink,#1d232a);text-align:center}
-.bpc-home-mode+.bpc-home-go{margin-left:0}
-.bpc-home-go{flex:none;display:grid;place-items:center;width:36px;height:36px;margin:0 0 0 auto;padding:0;border:1px solid var(--ink,#1d232a);border-radius:0;background:var(--ink,#1d232a);color:#fff;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;cursor:pointer}
-.bpc-home-go:disabled{opacity:.6;cursor:default}
-.bpc-home-go:hover:not(:disabled){background:#000}
-.bpc-home-go svg{display:block}
-.bpc-home-files{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 4px}
-.bpc-home-file{display:flex;align-items:center;gap:8px;max-width:220px;height:40px;padding:0 6px 0 8px;border:1px solid var(--hairline,#dde2e7);background:var(--frame,#f6f7f8)}
-.bpc-home-file[data-bad]{border-color:var(--st-stop-ink,#a33)}
-.bpc-home-file img{width:28px;height:28px;object-fit:cover}
-.bpc-home-file>span{min-width:0;display:flex;flex-direction:column;line-height:1.25}
-.bpc-home-file b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 12px var(--font-ui,system-ui)}
-.bpc-home-file small{color:var(--ink-3,#8a8a8a);font-size:10.5px}
-.bpc-home-file button{flex:none;width:20px;height:20px;margin:0;padding:0;border:0;background:none;color:var(--ink-3,#8a8a8a);font-size:14px;cursor:pointer}
-.bpc-home-file button:hover{color:var(--ink,#171717)}
-.bpc-home-ask-msg{margin:0;padding:0 16px 12px;font-size:12px;line-height:1.5;color:var(--st-stop-ink,#a33)}
 .bpc-home-where{position:absolute;left:50%;top:calc(50% + 92px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto}
 .bpc-home-list{position:absolute;left:0;top:0;bottom:0;box-sizing:border-box;width:264px;display:flex;flex-direction:column;gap:24px;padding:24px;border-right:1px solid var(--line-strong,#d6d6d6);background:rgba(255,255,255,.55);overflow-x:hidden;overflow-y:auto;pointer-events:auto;scrollbar-width:thin}
 .bpc-home-list[data-open]{overflow-y:hidden}
@@ -524,9 +487,8 @@ button.bpc-home-label{cursor:pointer}
 button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-home-card{display:flex;flex:none;align-items:stretch;height:44px;box-sizing:border-box;border:1px solid var(--line-strong,#d6d6d6);background:var(--surface,#fff);color:var(--ink,#171717);cursor:pointer;transition:border-color .15s}
 .bpc-home-card:hover,.bpc-home-card:focus-visible{border-color:var(--ink,#171717);outline:none}
-.bpc .bpc-home .bpc-home-card:is(:focus,:focus-visible),.bpc .bpc-home :is(.bpc-home-attach,.bpc-home-go,.bpc-home-more,.bpc-home-label,.bpc-home-model):focus-visible{outline:none!important;box-shadow:none!important}
+.bpc .bpc-home .bpc-home-card:is(:focus,:focus-visible),.bpc .bpc-home :is(.bpc-home-more,.bpc-home-label):focus-visible{outline:none!important;box-shadow:none!important}
 .bpc .bpc-home .bpc-home-card:focus-visible{border-color:var(--ink,#171717)}
-.bpc .bpc-home :is(.bpc-home-attach,.bpc-home-go):focus-visible{border-color:var(--ink,#171717);box-shadow:0 0 0 1px var(--ink,#171717)!important}
 .bpc-home-card[data-busy]{opacity:.6;cursor:progress}
 .bpc-home-card>i{flex:none;width:12px;background:var(--st-idle-rail,#e3e5e8)}
 .bpc-home-card>i[data-state=run]{background:var(--st-run-rail,#3f9a6a)}
@@ -555,35 +517,51 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 /* 加节点面板（11-22 晚用户挑了样稿乙）：从点开它的那个加号长出来（画布按加号摆 left／top），约 640×440，不跟着图纸缩放。
    顶上一行：在做什么＋放在哪；左边一列四行，不画框，选中那行浅底、左边一条墨线；右边直接是要填的；底下一条横贯两栏。 */
 .bpc-add-float{--bpc-add-full-height:min(530px,calc(100vh - 150px));position:absolute;z-index:26;left:16px;top:16px;display:flex;align-items:center;gap:56px;pointer-events:none}
-.bpc-add-float[data-has-branch]{min-height:var(--bpc-add-full-height)}
+.bpc-add-float[data-has-conversation-actions]{min-height:var(--bpc-add-full-height)}
 .bpc-add-panel{position:relative;flex:none;width:var(--bpc-add-panel-width,440px);height:var(--bpc-add-full-height);pointer-events:auto;display:flex;flex-direction:column;box-sizing:border-box;border:1px solid var(--ink,#171717);background:var(--surface,#fff);color:var(--ink,#171717);box-shadow:0 18px 40px rgba(0,0,0,.12);font:12px/1.45 var(--font-ui,system-ui);overflow:hidden;container-type:inline-size}
-.bpc-add-float[data-has-branch]>.bpc-add-panel{align-self:flex-start;transition:height .18s ease-out}
-.bpc-add-panel[data-branch]{height:min(240px,var(--bpc-add-full-height))}
-@media (prefers-reduced-motion:reduce){.bpc-add-float[data-has-branch]>.bpc-add-panel{transition:none}}
+.bpc-add-float[data-has-conversation-actions]>.bpc-add-panel{align-self:flex-start;transition:height .18s ease-out}
+.bpc-add-panel[data-branch]{height:auto;max-height:min(530px,calc(100vh - var(--topbar-h,44px) - var(--tabs-h,32px)))}
+.bpc-add-panel[data-branch] .bpc-add-body{flex:0 1 auto}
+.bpc-add-panel[data-branch] .bpc-add-step{flex:none}
+@media (prefers-reduced-motion:reduce){.bpc-add-float[data-has-conversation-actions]>.bpc-add-panel{transition:none}}
 .bpc-add-panel>header{flex:none;display:flex;align-items:center;gap:10px;height:40px;padding:0 6px 0 16px;border-bottom:1px solid var(--hairline,#e9e9e9)}
 .bpc-add-panel>header strong{flex:none;font:600 13px/1 var(--font-ui,system-ui)}
 .bpc-add-panel>header span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;color:var(--ink-3,#9a9a9a)}
 .bpc-add-panel>header button{margin-left:auto;width:28px;height:28px;padding:0;border:0;border-radius:0;background:none;color:var(--ink-3,#9a9a9a);font:16px/1 var(--font-ui,system-ui);cursor:pointer}
 .bpc-add-panel>header button:hover{color:var(--ink,#171717)}
 .bpc-add-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;margin:0}
-.bpc-add-kinds{--bpc-add-card-width:200px;flex:none;display:flex;flex-direction:column;gap:14px;width:var(--bpc-add-card-width)}
-.bpc-add-kind-divider{margin-block:2px -8px;padding-block-start:8px;padding-inline-start:23px;border-block-start:1px solid color-mix(in srgb,var(--hairline,#e9e9e9) 65%,transparent);color:color-mix(in srgb,var(--ink,#171717) 65%,var(--ink-2,#626262));font:500 11px/16px var(--font-ui,system-ui)}
+.bpc-add-choices{flex:none;display:flex;flex-direction:column;align-items:center;gap:8px;width:var(--bpc-add-card-width,200px);max-height:var(--bpc-add-full-height)}
+.bpc-add-kinds{display:flex;flex-direction:column;gap:14px;width:100%;min-height:0}
+.bpc-add-kinds[data-scrollable]{overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;pointer-events:auto}
+.bpc-add-kinds[data-scrollable] .bpc-add-kind:focus-visible{outline-offset:-2px}
+.bpc-add-kind-divider{margin-block:2px -4px;border-block-start:1px solid color-mix(in srgb,var(--hairline,#e9e9e9) 65%,transparent)}
+.bpc-add-conversation-action{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border:1px solid var(--line-strong,#cfcfcf);border-radius:4px;background:var(--surface,#fff);color:var(--ink-2,#5f5f5f);font:500 11.5px/1.25 var(--font-ui,system-ui);white-space:nowrap;cursor:pointer;pointer-events:auto}
+.bpc-add-conversation-action[data-near-origin]{position:absolute;left:var(--bpc-side-x);top:var(--bpc-side-y)}
+.bpc-add-conversation-action:hover:not(:disabled),.bpc-add-conversation-action[aria-pressed=true]{border-color:var(--ink,#171717);color:var(--ink,#171717)}
+.bpc-add-conversation-action[aria-pressed=true]{background:var(--sys-head,#f0f0f0)}
+.bpc-add-conversation-action:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:2px}
+.bpc-add-conversation-action:disabled{opacity:.55;cursor:default}
+.bpc-add-conversation-summary{flex:none;display:flex;flex-wrap:wrap;gap:4px 8px;margin:0 0 12px;color:var(--ink-2,#5f5f5f);font-size:11px;overflow-wrap:anywhere}
+.bpc-add-conversation-summary time{white-space:nowrap}
+.bpc-add-import .bpc-add-conversation-summary{margin:8px 0 0}
+.bpc-add-conversation-summary dl{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0}
+.bpc-add-conversation-summary dl>div{display:flex;flex-wrap:wrap;gap:2px 5px;min-width:0;max-width:100%}
+.bpc-add-conversation-summary dd{margin:0;min-width:0;color:var(--ink,#171717)}
 /* 左边四种画成图纸上的节点卡（11-23 用户）：左脊、顶上一层类型字、名字、一行介绍；选中的那张墨框、脊变黑、轻轻浮起来。 */
 .bpc-add-kind{position:relative;flex:none;display:grid;grid-template-columns:14px minmax(0,1fr);grid-template-rows:20px 30px minmax(0,1fr);width:100%;height:88px;margin:0;padding:0;border:1px solid var(--line-strong,#cfcfcf);border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);text-align:left;font:12px/1.45 var(--font-ui,system-ui);cursor:pointer;pointer-events:auto;box-shadow:0 2px 4px rgba(8,10,14,.10),0 12px 28px rgba(8,10,14,.20);transition:box-shadow .2s ease,border-color .2s ease,outline-color .2s ease}
-.bpc-add-kind[data-near-origin]{position:absolute;left:var(--bpc-import-x);top:var(--bpc-import-y);width:var(--bpc-add-card-width)}
-.bpc-add-kinds:has([data-near-origin])>.bpc-add-kind-divider[data-import-only]{display:none}
 .bpc-add-kind-spine{grid-row:1/4;grid-column:1;background:#e3e5e8;transition:background .2s ease}
 .bpc-add-kind-head{grid-column:2;display:flex;align-items:center;gap:6px;min-width:0;padding:0 7px;white-space:nowrap;overflow:hidden;background:var(--sys-head,#f0f0f0);font:500 10px/1 var(--font-mono,ui-monospace,monospace);letter-spacing:.04em;color:var(--ink-2,#5f5f5f)}
 .bpc-add-kind-head b{font-weight:700;color:var(--ink,#171717)}
 .bpc-add-kind-head em{margin-left:auto;font-style:normal;font-size:9.5px;color:var(--ink-3,#9a9a9a)}
 .bpc-add-kind-name{grid-column:2;display:flex;align-items:center;padding:0 8px;border-bottom:1px solid var(--hairline,#e9e9e9);font:600 12.5px/1 var(--font-ui,system-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpc-add-kind-name.has-agent-logo{position:relative;padding-inline-start:26px;--node-agent-logo-inset:8px}
 .bpc-add-kind-say{grid-column:2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;padding:5px 8px 0;font-size:10.5px;line-height:1.4;color:var(--ink-2,#5f5f5f);overflow:hidden}
 .bpc-add-kind:hover:not(:disabled){border-color:var(--ink-3,#9a9a9a)}
 .bpc-add-kind[aria-pressed=true]{border-color:var(--ink,#171717);outline:1px solid var(--ink,#171717);box-shadow:0 2px 4px rgba(8,10,14,.12),0 16px 36px rgba(8,10,14,.28),0 40px 90px rgba(8,10,14,.22)}
 .bpc-add-kind[aria-pressed=true] .bpc-add-kind-spine{background:var(--ink,#171717)}
 .bpc-add-kind:disabled{cursor:default}.bpc-add-kind:disabled>*{opacity:.5}
 .bpc-add-kind:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:2px}
-.bpc-add-agent-settings{align-self:center;flex:none;pointer-events:auto}
+.bpc .bpc-add-kinds>.bpc-add-agent-settings{align-self:center;flex:none;display:inline-flex;align-items:center;gap:4px;width:auto;padding:0 6px;font:11px/1 var(--font-ui,system-ui);white-space:nowrap;pointer-events:auto}
 .bpc .bpc-add-kinds>.bpc-add-agent-settings:disabled{opacity:.5;cursor:default}
 .bpc-add-side{min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .bpc-add-step{flex:1;min-height:0;display:flex;flex-direction:column;padding:16px 18px 14px}
@@ -607,6 +585,10 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-import-session:disabled,.bpc-import-more:disabled{cursor:default}
 .bpc-add-lead{display:flex;align-items:baseline;gap:8px;margin:0 0 10px;font-size:11px;color:var(--ink-2,#5f5f5f)}
 .bpc-add-lead b{font:600 12.5px/1.3 var(--font-ui,system-ui);color:var(--ink,#171717)}
+.bpc-add-preset-heading{flex:none;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.bpc-add-new-preset{min-height:28px;padding:0 8px;border:1px solid var(--line-strong,#d6d6d6);background:var(--surface,#fff);color:var(--ink,#171717);font:inherit;cursor:pointer}
+.bpc-add-new-preset:hover{background:var(--workspace,#f7f7f7);border-color:var(--ink,#171717)}
+.bpc-add-new-preset:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:2px}
 .bpc-add-back{margin:0 0 0 auto;padding:0;border:0;background:none;color:var(--ink-2,#5f5f5f);font:inherit;cursor:pointer}
 .bpc-add-back:hover{color:var(--ink,#171717);text-decoration:underline}
 .bpc-add-panel label{display:block;margin:0 0 12px}
@@ -622,20 +604,21 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-add-panel .bpc-add-note{margin:0;font-size:11px;line-height:1.5;color:var(--ink-3,#9a9a9a)}
 .bpc-add-panel .bpc-add-error{margin:0;font-size:11px;line-height:1.4;color:var(--st-stop-ink,#a33)}
 .bpc-add-panel .bpc-add-masters{border:1px solid var(--line-strong,#d6d6d6)}
+.bpc-add-presets .bpc-add-masters{min-height:0;overflow:auto}
 .bpc-add-panel .bpc-add-master{display:flex;align-items:stretch;border-bottom:1px solid var(--hairline,#e9e9e9)}
-.bpc-add-panel .bpc-add-masters .bpc-add-master-pick,.bpc-add-panel .bpc-add-masters [data-new-master]{position:relative;display:block;flex:1;min-width:0;width:100%;margin:0;padding:8px 12px;border:0;border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);text-align:left;font:12px/1.35 var(--font-ui,system-ui);cursor:pointer}
-.bpc-add-panel .bpc-add-masters .bpc-add-master-pick:hover,.bpc-add-panel .bpc-add-masters [data-new-master]:hover{background:var(--workspace,#f7f7f7)}
-.bpc-add-panel .bpc-add-masters .bpc-add-master-pick:hover::before,.bpc-add-panel .bpc-add-masters [data-new-master]:hover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ink,#171717)}
+.bpc-add-panel .bpc-add-master:last-child{border-bottom:0}
+.bpc-add-panel .bpc-add-masters .bpc-add-master-pick{position:relative;display:block;flex:1;min-width:0;width:100%;margin:0;padding:8px 12px;border:0;border-radius:0;background:var(--surface,#fff);color:var(--ink,#171717);text-align:left;font:12px/1.35 var(--font-ui,system-ui);cursor:pointer}
+.bpc-add-panel .bpc-add-masters .bpc-add-master-pick:hover{background:var(--workspace,#f7f7f7)}
+.bpc-add-panel .bpc-add-masters .bpc-add-master-pick:hover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ink,#171717)}
 .bpc-add-panel .bpc-add-masters button:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:-2px}
 /* 星标：每行右边一格，空心＝没星、实心＝带星（带星的排最上面）；直角、黑白。 */
 .bpc-add-panel .bpc-add-star{flex:none;width:40px;margin:0;padding:0;border:0;border-left:1px solid var(--hairline,#e9e9e9);border-radius:0;background:var(--surface,#fff);color:var(--ink-3,#9a9a9a);font:15px/1 var(--font-ui,system-ui);cursor:pointer}
 .bpc-add-panel .bpc-add-star:hover{color:var(--ink,#171717);background:var(--workspace,#f7f7f7)}
 .bpc-add-panel .bpc-add-star[aria-pressed=true]{color:var(--ink,#171717)}
 .bpc-add-panel .bpc-add-masters b{display:flex;align-items:baseline;gap:6px;font-weight:600}
+.bpc-add-presets .bpc-add-master-pick b{flex-wrap:wrap;row-gap:3px;overflow-wrap:anywhere}
 .bpc-add-panel .bpc-add-masters .bpc-add-system{padding:0 4px;border:1px solid var(--line-strong,#d6d6d6);color:var(--ink-2,#5f5f5f);font:500 9.5px/14px var(--font-ui,system-ui)}
 .bpc-add-panel .bpc-add-masters span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;color:var(--ink-2,#5f5f5f)}
-.bpc-add-panel .bpc-add-masters [data-new-master]{color:var(--ink-2,#5f5f5f)}
-.bpc-add-panel .bpc-add-masters [data-new-master] span{display:inline;float:right;font:10px/1.6 var(--font-mono,ui-monospace,monospace)}
 .bpc-add-masters+.bpc-add-note{margin-top:10px}
 .bpc-add-foot{grid-column:1;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-height:52px;padding:0 16px;border-top:1px solid var(--hairline,#e9e9e9)}
 .bpc-add-foot>p{flex:1;min-width:0}
@@ -665,21 +648,23 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-add-model-fams button:focus-visible{outline:1px solid var(--ink,#171717);outline-offset:1px}
 .bpc-add-model .bpc-add-pick{margin-top:8px}
 .bpc-add-model .bpc-add-note{margin:6px 0 0}
-.bpc-add-branch-options{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start;gap:10px}
-.bpc-add-branch-options .bpc-add-pick{grid-template-columns:minmax(0,1fr);margin:0}
+.bpc-add-branch-options{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,4fr);align-items:start;gap:10px}
+.bpc-add-branch-options>.bpc-add-pick{grid-template-columns:minmax(0,1fr);margin:0}
+.bpc-add-branch-options :is(.bpc-add-model,.bpc-add-agent) .bpc-add-pick{grid-template-columns:minmax(0,1fr) 90px;margin:0}
 .bpc-add-branch-options :is(.bpc-add-model,.bpc-add-agent){min-width:0;margin:0}
 .bpc-add-branch-options .bpc-add-goto{margin:6px 0 0}
 /* 面板开着时首页那几行字淡下去（样稿乙），只留加号和面板。 */
-.bpc-home[data-adding] .bpc-home-heading,.bpc-home[data-adding] .bpc-home-where,.bpc-home[data-adding] .bpc-home-list,.bpc-home[data-adding] .bpc-home-ask{opacity:.18}
+.bpc-home[data-adding] .bpc-home-heading,.bpc-home[data-adding] .bpc-home-where,.bpc-home[data-adding] .bpc-home-list{opacity:.18}
 .bpc-home[data-adding] .bpc-empty-add>small{visibility:hidden}
 /* 点开加号那一下（11-22 晚用户：「点击这个 + 后有某种居中和页面调整」）：镜头滑过去、首页钉在图纸上一起走（画布.js 的 `摆`）；面板淡入、从加号那边轻轻推出来。 */
 /* 选项读齐后，节点卡整组淡入，连线同时开始绘制。 */
 .bpc-add-float:not([data-ready]){visibility:hidden}
 .bpc-add-float[data-ready]>.bpc-add-panel{animation:bpc-add-in .55s cubic-bezier(.16,1,.3,1) .16s both}
-.bpc-add-float:not([data-options-ready])>.bpc-add-kinds{visibility:hidden}
-.bpc-add-float[data-ready][data-options-ready]>.bpc-add-kinds{animation:bpc-kind-in .3s ease-out both}
+.bpc-add-float:not([data-options-ready])>.bpc-add-choices{visibility:hidden}
+.bpc-add-float[data-ready][data-options-ready]>.bpc-add-choices{animation:bpc-kind-in .3s ease-out both}
 @keyframes bpc-kind-in{from{opacity:0}to{opacity:1}}
-.bpc-add-wire:not([data-ready][data-options-ready]){visibility:hidden}
+/* 端点各自设置 visibility，加载时用整层透明度把线和端点一起隐藏。 */
+.bpc-add-wire:not([data-ready][data-options-ready]){opacity:0}
 .bpc-add-wire[data-ready][data-options-ready] path.is-on{stroke-dasharray:1;animation:bpc-wire-in .3s cubic-bezier(.16,1,.3,1) both}
 .bpc-add-wire[data-ready][data-options-ready] path.is-link{stroke-dasharray:1;animation:bpc-wire-in .25s cubic-bezier(.16,1,.3,1) .22s both}
 .bpc-add-wire[data-ready][data-options-ready] path.is-rest{animation:bpc-kind-in .3s ease-out both}
@@ -688,7 +673,7 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 @keyframes bpc-dot-in{from{opacity:0}}
 /* 从加号那条边水平往右展开：左边先出来，一路揭到右边；不上下动。 */
 @keyframes bpc-add-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
-@media (prefers-reduced-motion:reduce){.bpc-add-float[data-ready]>.bpc-add-panel,.bpc-add-float[data-ready][data-options-ready]>.bpc-add-kinds,.bpc-add-wire[data-ready][data-options-ready] path,.bpc-add-wire[data-ready][data-options-ready] circle{animation:none}}
+@media (prefers-reduced-motion:reduce){.bpc-add-float[data-ready]>.bpc-add-panel,.bpc-add-float[data-ready][data-options-ready]>.bpc-add-choices,.bpc-add-wire[data-ready][data-options-ready] path,.bpc-add-wire[data-ready][data-options-ready] circle{animation:none}}
 /* 加节点面板开着时（11-23 用户：「像是这个节点从地图上浮起来的感觉，类似主界面浮在 blueprint 上的感觉，然后背景暗了」）：
    图纸里一张均匀的暗幕盖住所有卡和线；起始节点、点开的加号抬到暗幕上面，带和浮窗同一种分层阴影、轻轻抬起；面板和连线在图纸上面一层。 */
 .bpc .bpc-stage>.bpc-add-veil{position:absolute;left:-60000px;top:-60000px;width:120000px;height:120000px;z-index:40;background:rgba(16,19,24,.36);pointer-events:none;animation:bpc-veil-in .3s ease-out both}
@@ -737,10 +722,8 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-home-card>button[data-confirm]:hover{color:var(--surface,#fff)}
 .bpc .bpc-home .bpc-home-card>button:focus-visible{outline:none!important;box-shadow:inset 0 0 0 1px var(--ink,#171717)!important}
 
-/* 节点的版本（段三 2.4；11-24 用户挑了样稿乙「原地上下翻」）：卡顶的 v 钮；点开这张卡原地变成一摞，上下翻，最底下是重置。直角、棱线、黑白。 */
-/* 11-26：版本钮挪到第二排开始钮左边，和它一样是 20px 的方框；只有一版时画重置图标（is-reset，样子和开始钮一样），两版起写 v2、v3（黑框）。 */
-.bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:not(.is-reset){border-color:var(--ink);color:var(--ink);font:600 9px/1 var(--font-mono,ui-monospace,monospace);letter-spacing:0}
-.bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:not(.is-reset):hover:not(:disabled){background:var(--ink);color:var(--surface)}
+.bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions{border-color:var(--ink);color:var(--ink);font:600 9px/1 var(--font-mono,ui-monospace,monospace);letter-spacing:0}
+.bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:hover:not(:disabled){background:var(--ink);color:var(--surface)}
 /* 换类型钮在开工过的卡上灰着（aria-disabled，停上去照样有提示说为什么）。 */
 .bpc .bpc-stage>.ncompact.ntree .node-tools button[aria-disabled=true]{opacity:.35;cursor:default}
 .bpc .bpc-stage>.ncompact.ntree .node-tools button[aria-disabled=true]:hover{border-color:var(--line-strong);color:var(--ink-2)}
@@ -767,15 +750,7 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-vs-card[data-at=down] .bpc-vs-title{padding-bottom:6px}
 .bpc-vs-meta{margin:0;padding:4px 8px 8px;font:10.5px/1.5 "PingFang SC",var(--font-ui,system-ui);color:var(--ink-2,#626262);animation:bpc-vs-fade .3s ease both .12s}
 .bpc-vs-card.is-fresh .bpc-vs-head>i{background:none;color:var(--ink,#171717);border:1px dashed var(--ink,#171717)}
-/* 重置那张：斜纹灰、虚线边；点一下直接重置 */
-.bpc-vs-card.is-reset{background:repeating-linear-gradient(135deg,#f1f2f3 0 6px,#e9ebed 6px 7px);border-style:dashed;border-color:#a9aeb4}
-.bpc-vs-card.is-reset .bpc-vs-head{background:transparent;border-bottom-style:dashed;color:var(--ink,#171717)}
-.bpc-vs-card.is-reset .bpc-vs-head>i{font-size:13px;font-weight:400}
-.bpc-vs-card.is-reset .bpc-vs-head>b{font:600 11.5px/1 "PingFang SC",var(--font-ui,system-ui)}
-.bpc-vs-card.is-reset[data-at=mid]{border-color:var(--ink,#171717);cursor:pointer}
-.bpc-vs-card.is-reset[data-at=mid]:hover{background:repeating-linear-gradient(135deg,#e9ebed 0 6px,#dfe2e5 6px 7px)}
-.bpc-vs-card.is-reset[data-busy]{cursor:progress;opacity:.7}
-/* 右边一列：↑ 第几张 ↓、小方块（灰虚线那格是重置）、一行提示 */
+/* 右边一列：↑ 第几张 ↓、版本圆点、一行提示 */
 .bpc-vs-rail{position:absolute;top:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;opacity:0;transform:translateX(-6px);transition:opacity .25s ease .1s,transform .3s cubic-bezier(.2,.85,.25,1) .1s,left .34s cubic-bezier(.2,.85,.25,1)}
 .bpc-vs[data-open] .bpc-vs-rail{opacity:1;transform:none}
 .bpc-vs[data-closing] .bpc-vs-rail{opacity:0;transition-delay:0s}
@@ -786,7 +761,6 @@ button.bpc-home-label:hover{color:var(--ink,#171717)}
 .bpc-vs-dots{display:flex;flex-direction:column;gap:4px;margin:4px 0 0 9px}
 .bpc-vs-dots>i{width:6px;height:6px;border:1px solid var(--ink-3,#9a9a9a);cursor:pointer;transition:background .2s ease,border-color .2s ease}
 .bpc-vs-dots>i[data-on]{background:var(--ink,#171717);border-color:var(--ink,#171717)}
-.bpc-vs-dots>i[data-reset]{border-style:dashed}
 .bpc-vs-rail>small{display:flex;flex-direction:column;margin-top:6px;white-space:nowrap;font:10px/1.4 var(--font-mono,ui-monospace,monospace);color:var(--ink-3,#8a8a8a)}
 .bpc-vs-msg{position:absolute;left:0;right:0;margin:0;padding:6px 8px;background:var(--surface,#fff);border:1px solid var(--st-stop-line,#d9a3a0);font:11px/1.45 "PingFang SC",var(--font-ui,system-ui);color:var(--st-stop-ink,#9b4037)}
 @keyframes bpc-vs-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { 开信息库, 关信息库, 记项目信息, 开节点, 节点Of, 提方案, 确认方案, 记事件, 改外部, 重置 } from './src/index.js'
+import { 开信息库, 关信息库, 记项目信息, 开节点, 节点Of, 提方案, 确认方案, 记事件, 改外部 } from './src/index.js'
 
 process.env.BLUEPRINT_MEMORY_DIR = join(mkdtempSync(join(tmpdir(), 'bp-记忆夹-')), '记忆')
 
@@ -28,7 +28,7 @@ test('方案：改自己的类型退回（摆方案的节点一定开工过）�
   assert.equal(节点Of(库, 我).类型, 'codex'); assert.equal(节点Of(库, 我).名字, '素材收集')
 })
 
-test('方案：没开工过的能换类型；点过开始、自己动过手的不能；重置以后又能换', t => {
+test('方案：没开工过的能换类型；点过开始、自己动过手的不能', t => {
   const 库 = 新项目(t)
   const 提 = 开节点(库, { 类型: '专家', 专家: 'plan', 名字: 'plan' })
   const 新 = 开节点(库, { 名字: '还没开', 上一层: 提 })
@@ -38,7 +38,4 @@ test('方案：没开工过的能换类型；点过开始、自己动过手的�
   确认方案(库, 号)
   assert.equal(节点Of(库, 新).类型, 'codex')
   assert.throws(() => 提方案(库, 提, [{ 键: 'b', 改: 开过, 类型: 'codex' }]), /开过」已经开工过/)
-  重置(库, 开过)
-  确认方案(库, 提方案(库, 提, [{ 键: 'b', 改: 开过, 类型: 'codex' }]))
-  assert.equal(节点Of(库, 开过).类型, 'codex')
 })

@@ -1,9 +1,11 @@
-// 外部节点（Codex、Claude Code）的对话页：认是哪家、对话里点到的项目文件、用时小字。
+// 外部节点的对话页：认是哪家、对话里点到的项目文件、用时小字。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { 生成表单 } from './表单生成.mjs'
 import { 时长文 } from './外部run页数据.js'
+import { 外部Agent们 } from '../defaults/src/外部agent/目录.js'
 const 界面语言 = readFileSync(new URL('../../../viewer/界面语言.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 
 function 页() {
@@ -19,12 +21,12 @@ test('认是哪家：Claude Code 节点照 claude 画、名字写 Claude Code；
   assert.equal(外部家Of({ 类型: 'codex' }).名, 'Codex')
 })
 
-test('对话里点到的项目文件：改的（删掉的不算）、出的图、Codex／Claude Code 话里链出来和反引号点名的；项目外的不算', () => {
+test('对话里点到的项目文件：改的（删掉的不算）、出的图、当前 Agent 话里链出来和反引号点名的；项目外的不算', () => {
   const { Codex条文件 } = 页(), 根 = '/p/项目'
-  assert.deepEqual([...Codex条文件({ 类: '改文件', 文件们: [{ 路径: '/p/项目/a.md', 改法: 'update' }, { 路径: '/p/项目/b.md', 改法: 'delete' }] }, 根)], ['a.md'])
-  assert.deepEqual([...Codex条文件({ 类: '图', 文件: '/p/项目/图/c.png' }, 根)], ['图/c.png'])
-  assert.deepEqual([...Codex条文件({ 类: '话', 谁: 'claude', 文: '写好了 [清单](./清单.md)，图在 `/p/项目/d.png`，参考 `/etc/hosts`' }, 根)], ['清单.md', 'd.png'])
-  assert.deepEqual([...Codex条文件({ 类: '话', 谁: '你', 文: '看看 `e.md`' }, 根)], [])
+  assert.deepEqual([...Codex条文件({ 类: '改文件', 文件们: [{ 路径: '/p/项目/a.md', 改法: 'update' }, { 路径: '/p/项目/b.md', 改法: 'delete' }] }, 根, 'claude')], ['a.md'])
+  assert.deepEqual([...Codex条文件({ 类: '图', 文件: '/p/项目/图/c.png' }, 根, 'claude')], ['图/c.png'])
+  assert.deepEqual([...Codex条文件({ 类: '话', 谁: 'claude', 文: '写好了 [清单](./清单.md)，图在 `/p/项目/d.png`，参考 `/etc/hosts`' }, 根, 'claude')], ['清单.md', 'd.png'])
+  assert.deepEqual([...Codex条文件({ 类: '话', 谁: '你', 文: '看看 `e.md`' }, 根, 'claude')], [])
 })
 
 test('用时', () => {
@@ -43,6 +45,73 @@ test('要查还在不在的：改过、新建过的和出的图（项目里的�
 
 const 字 = node => node == null ? '' : typeof node === 'string' ? node : (node.children || []).map(字).join('')
 
+test('每种外部 Agent 点名的现有草稿都在对应回复下显示文件卡', async t => {
+  const 草稿 = '文章/2027年，AI不会裁掉你，它只是不再招你.md'
+  const 文件 = { path: 草稿, available: true, kind: 'document' }
+  const 回复 = `初稿已经写好了，放在项目里：\n\n\`${草稿}\``
+  for (const { key, 类型, 名, 短名, 驱动 } of 外部Agent们) await t.test(名, () => {
+    const ctx = 页()
+    const 谁 = 类型 === 'claude-code' ? 'claude' : key
+    const 条们 = [{ 类: '话', 谁, 文: 回复 }, { 类: '话', 谁: '你', 文: `我先看 \`${草稿}\`` }]
+    let 首个状态 = true
+    ctx.react = {
+      useState(v) {
+        if (首个状态) { 首个状态 = false; return [条们, () => {}] }
+        return [typeof v === 'function' ? new Map([[草稿, 文件]]) : v, () => {}]
+      },
+      useRef: v => ({ current: v }), useEffect() {}, useLayoutEffect() {}, useMemo: f => f(),
+    }
+    Object.assign(ctx, { use界面语言() {}, 文件查询: () => null, use已删文件: () => new Set(), BlueprintNodeText: 'NodeText' })
+    vm.runInContext('this.Chat = BlueprintCodexChat; this.FileCard = BlueprintCodexFileCard;', ctx)
+    const 外部 = { 执行者: 名, 短名, ...(驱动 === 'ACP' ? { ACP: key } : {}) }
+    const 页面 = ctx.Chat({ node: { root: '/p', id: 'N0', 类型, 外部 } })
+    const 行们 = 页面.children[1].children[0].children.flat(Infinity).filter(Boolean)
+    const 卡们 = 行们.filter(行 => 行.props?.className === 'bp-chat-materials bpm-artifacts')
+    assert.equal(卡们.length, 1)
+    const 卡位 = 行们.indexOf(卡们[0])
+    assert.equal(行们[卡位 - 1].children[0].props.source, 回复)
+    assert.equal(卡们[0].children[0][0].type, ctx.FileCard)
+    assert.equal(卡们[0].children[0][0].props.item, 文件)
+  })
+})
+
+test('Windows 对话卡片、存在检查和点击打开使用同一个项目相对路径', () => {
+  const { Codex条文件, Codex改过的, Codex打开 } = 页(), 根 = 'D:\\工作 空间\\蓝图\\'
+  const 稿 = '文章/初稿.md', 写入 = { 类: '改文件', 文件们: [{ 路径: 根 + '文章\\初稿.md' }] }
+  const 回复 = 文 => [...Codex条文件({ 类: '话', 谁: 'pi', 文 }, 根, 'pi')]
+  assert.deepEqual(回复('[文章](<d:/工作 空间/蓝图/文章/初稿.md:12:3>)'), [稿])
+  assert.deepEqual(回复('[文章](D:/工作%20空间/蓝图/文章/初稿.md#L9)'), [稿])
+  assert.deepEqual(回复('[文章](.\\文章\\初稿.md)'), [稿])
+  assert.deepEqual([...Codex改过的([写入], 根)], [稿])
+  const 共享 = '\\\\资料库\\共享 目录\\蓝图'
+  assert.deepEqual([...Codex条文件({ 类: '图', 文件: 共享 + '\\预览\\封面.png' }, 共享, 'pi')], ['预览/封面.png'])
+  const 开过 = [], 开 = (路, options) => 开过.push([路, options?.line])
+  Codex打开(根, 根 + '文章\\初稿.md:12:3', 开)
+  for (const 路 of ['C:/工作 空间/蓝图/初稿.md', 'D:/工作 空间/蓝图旧/初稿.md', '..\\初稿.md', 'https://站点/初稿.md', 共享 + '\\初稿.md']) {
+    assert.deepEqual(回复('[文章](<' + 路 + '>)'), [])
+    Codex打开(根, 路, 开)
+  }
+  assert.deepEqual(开过, [[稿, 12]])
+})
+
+test('实际节点 Markdown 把 Windows 链接和反引号文件交给项目入口，保留跳转行号', async () => {
+  const 根 = 'D:\\工作 空间\\蓝图', 稿 = 根 + '\\文章\\初稿.md'
+  const { Codex打开 } = 页(), 开过 = [], 链接 = []
+  const document = {
+    createElement: tag => ({
+      tag, closest: () => null, appendChild: child => child,
+      addEventListener(type, handler) { if (type === 'click') 链接.push({ tag, handler }) },
+    }),
+    createTextNode: text => text,
+  }
+  const 渲染 = vm.runInNewContext((await 生成表单()).code + '\nrenderNodeMarkdown', { document, URL })
+  const 文 = `[初稿](<${稿}:12>) 和 \`${稿}\` [脚本](javascript:alert(1))`
+  渲染(document.createElement('div'), 文, 路 => Codex打开(根, 路, (path, opts) => 开过.push([path, opts?.line])))
+  assert.deepEqual(链接.map(x => x.tag), ['a', 'code'])
+  for (const { handler } of 链接) handler({ stopPropagation() {}, preventDefault() {} })
+  assert.deepEqual(开过, [['文章/初稿.md', 12], ['文章/初稿.md', undefined]])
+})
+
 test('带行号的链接：去掉 :21、:21:5、#L21-L30 再找文件，跳到那一行；项目里的绝对路径换成相对的，存在检查也按去掉行号的路径', async () => {
   const { Codex打开, Codex条文件 } = 页(), 根 = '/p/新项目 26', 开过 = []
   const 开 = (路, options) => { 开过.push([路, options?.line]) }
@@ -51,7 +120,7 @@ test('带行号的链接：去掉 :21、:21:5、#L21-L30 再找文件，跳到�
   await Codex打开(根, '地图/a.md:4:2', 开)
   await Codex打开(根, 'b.md', 开)
   assert.deepEqual(开过, [['设计/03-空间与六幕.md', 21], ['清单.md', 3], ['地图/a.md', 4], ['b.md', undefined]])
-  assert.deepEqual([...Codex条文件({ 类: '话', 谁: 'codex', 文: `看 [《空间与六幕》](<${根}/设计/03-空间与六幕.md:21>)` }, 根)], ['设计/03-空间与六幕.md'])
+  assert.deepEqual([...Codex条文件({ 类: '话', 谁: 'codex', 文: `看 [《空间与六幕》](<${根}/设计/03-空间与六幕.md:21>)` }, 根, 'codex')], ['设计/03-空间与六幕.md'])
 })
 
 test('Codex 的内嵌组件：visualize 画成一行「看图：名字」、点了打开项目里的文件，不露原文；认不出的只说显示不了；没吐完的不画', () => {
@@ -71,7 +140,7 @@ test('Codex 的内嵌组件：visualize 画成一行「看图：名字」、点�
   assert.equal(字(删), '看图：old-town-to-port-scale-study.html已删除')
   assert.equal(字(Codex内嵌行(段们[3], 3, { 根, 家名: 'Codex', 删了: new Set(), 看 })), '（Codex 的一个内嵌组件，这里显示不了）')
   assert.equal(Codex内嵌行(Codex拆指令('visualize{"pa')[0], 0, { 根, 家名: 'Codex', 删了: new Set(), 看 }), null)
-  assert.deepEqual([...Codex条文件({ 类: '话', 谁: 'codex', 文 }, 根)], ['地图/old-town-to-port-scale-study.html'])
+  assert.deepEqual([...Codex条文件({ 类: '话', 谁: 'codex', 文 }, 根, 'codex')], ['地图/old-town-to-port-scale-study.html'])
   assert.deepEqual([...Codex改过的([{ 类: '话', 谁: 'codex', 文 }], 根)], ['地图/old-town-to-port-scale-study.html'])
 })
 
@@ -180,16 +249,16 @@ test('Pi 对话从 Pi 目录选模型和思考强度，保存到当前节点', a
   画(); 生效[0](); await 等()
   assert.deepEqual(请求, ['/studio/api/subagents/models?agent=pi'])
   assert.ok(!找(画(), n => n.type?.name === 'BlueprintAgentQuota'))
-  assert.equal(找(画(), n => n.props['aria-haspopup'] === 'menu').props.title, '同名模型 · provider-a · Low')
+  assert.equal(找(画(), n => n.props['aria-haspopup'] === 'menu').props.title, '同名模型 · provider-a')
 
-  // Changing only thinking keeps the account's model selection.
+  // Explicit effort saves both model and effort on this node.
   按(n => n.props['aria-haspopup'] === 'menu')
   按(n => 字(n).includes('思考强度'))
-  assert.equal(找(画(), n => n.props.title === 'Low').props['aria-checked'], true)
+  assert.equal(找(画(), n => n.props.title === 'Low').props['aria-checked'], false)
   assert.doesNotMatch(字(画()), /跟随|默认/)
   按(n => n.props.title === 'High')
   await 等()
-  assert.deepEqual(保存.at(-1), { 动作: '设外部模型', 编号: 'N71', 外部模型: { model: '', effort: 'high' } })
+  assert.deepEqual(保存.at(-1), { 动作: '设外部模型', 编号: 'N71', 外部模型: { model: 'provider-a/same', effort: 'high' } })
 
   按(n => n.props['aria-haspopup'] === 'menu')
   按(n => 字(n).startsWith('模型'))
@@ -203,9 +272,47 @@ test('Pi 对话从 Pi 目录选模型和思考强度，保存到当前节点', a
   找(找(画(), n => n.props.role === 'group' && 字(n).startsWith('Magpie')), n => n.props.title === '同名模型 · provider-b').props.onClick()
   await 等()
   assert.deepEqual(保存.at(-1), { 动作: '设外部模型', 编号: 'N71', 外部模型: { model: 'magpie:provider-b/same', effort: '' } })
+  按(n => n.props['aria-haspopup'] === 'menu')
+  const 思考行 = 找(画(), n => n.props.role === 'menuitem' && 字(n).startsWith('思考强度'))
+  assert.match(字(思考行), /请选择思考强度/)
 })
 
-test('Antigravity 对话显示项目为下轮选的模型，以及当前运行的实际模型与档位', () => {
+test('Codex 对话读取所选模型的有效档位，点选已显示的 Low 也会保存', async () => {
+  const ctx = 页(), 状态 = [], 请求 = [], 保存 = [], 生效 = [];
+  const 模型 = 'codex-selected';
+  ctx.document = { styleSheets: [] };
+  let 下标 = 0;
+  ctx.react = {
+    useState: 初 => { const i = 下标++; if (!(i in 状态)) 状态[i] = 初; return [状态[i], x => { 状态[i] = x; }]; },
+    useEffect: f => 生效.push(f), useLayoutEffect() {}, useRef: v => ({ current: v }),
+  };
+  ctx.fetch = async url => {
+    请求.push(url);
+    return { json: async () => ({ ok: true, value: { codex: {
+      当前: { model: 模型, effort: 'low' },
+      模型们: [{ id: 模型, 档们: ['low', 'ultra'], 默认档: 'low' }],
+    } } }) };
+  };
+  vm.runInContext('this.Composer = BlueprintExternalComposer;', ctx);
+  const 参数 = { 家: { 谁: 'codex', 名: 'Codex' }, 头: { model: 模型, effort: 'ultra', 选模型: { model: 模型, effort: '' } },
+    编号: 'N1', 平台: async 要 => { 保存.push(JSON.parse(JSON.stringify(要))); return { 模型: 要.外部模型 }; } };
+  const 画 = () => { 下标 = 0; return ctx.Composer(参数); };
+  const 找 = (树, 判) => Array.isArray(树) ? 树.map(n => 找(n, 判)).find(Boolean) :
+    树 && typeof 树 === 'object' ? (判(树) ? 树 : 找(树.children, 判)) : null;
+  const 等 = () => new Promise(setImmediate);
+  画(); 生效[0](); await 等();
+  assert.deepEqual(请求, ['/studio/api/subagents/models?agent=codex&model=codex-selected']);
+  const 选模型 = () => 找(画(), n => n.props['aria-haspopup'] === 'menu');
+  assert.match(选模型().props.title, /Low/);
+  选模型().props.onClick();
+  找(画(), n => n.props.role === 'menuitem' && 字(n).startsWith('推理等级')).props.onClick();
+  const Low = 找(画(), n => n.props.title === 'Low');
+  assert.equal(Low.props['aria-checked'], true);
+  Low.props.onClick(); await 等();
+  assert.deepEqual(保存, [{ 动作: '设外部模型', 编号: 'N1', 外部模型: { model: 模型, effort: 'low' } }]);
+});
+
+test('Antigravity 对话区分节点的下轮设置与正在运行的档位', () => {
   const ctx = 页()
   ctx.document = { styleSheets: [] }
   ctx.react = {
@@ -214,7 +321,7 @@ test('Antigravity 对话显示项目为下轮选的模型，以及当前运行�
   }
   vm.runInContext('this.Composer = BlueprintExternalComposer;', ctx)
   const 参数 = { 家: { 谁: 'antigravity', 名: 'Google Antigravity', ACP: true },
-    头: { model: 'gemini-pro', effort: 'high', 项目模型: { model: 'gemini-flash', effort: 'low' } }, 只说话: true, 套: true, 编号: 'N71' }
+    头: { model: 'gemini-pro', effort: 'high', 选模型: { model: 'gemini-flash', effort: 'low' } }, 只说话: true, 套: true, 编号: 'N71' }
   const 下轮 = ctx.Composer(参数)
   assert.match(字(下轮), /gemini-flash.*Low/)
   assert.doesNotMatch(字(下轮), /跟随|默认/)
@@ -247,6 +354,76 @@ test('Codex、Claude Code 的队员（11-27）：只有 dsh 的队员接管 dsh 
   assert.match(组.props.className, /bp-chat-body/); assert.match(组全, /data-composer-seat/); assert.match(组全, /话会交给带队的 N5 转达/)
 })
 
+test('外置 Agent 共用一条实时重试状态，恢复后清除，最终失败只显示一次', () => {
+  const ctx = 页()
+  let 第几, 条们, 头
+  ctx.react = { useState: v => { const i = 第几++; return [i === 0 ? 条们 : i === 1 ? 头 : typeof v === 'function' ? v() : v, () => {}] },
+    useRef: v => ({ current: v }), useEffect() {}, useLayoutEffect() {}, useMemo: f => f() }
+  Object.assign(ctx, { use界面语言() {}, 文件查询: () => null, use已删文件: () => new Set(), BlueprintNodeText: 'NodeText' })
+  vm.runInContext('this.Chat = BlueprintCodexChat;', ctx)
+  const t = n => `2026-12-15T07:04:${String(n).padStart(2, '0')}Z`
+  const 重连 = [
+    { 谁: '系统', 类: '错', 文: 'Reconnecting... 2/5', 再试: true, at: t(21) },
+    { 谁: '系统', 类: '错', 文: 'Reconnecting... 5/5', 再试: true, at: t(40) },
+  ]
+  const 画 = (node, 记录, 在跑 = true, 开始 = t(0)) => {
+    条们 = 记录; 头 = { 在跑, startedAt: 开始 }; 第几 = 0
+    const 页面 = ctx.Chat({ node: { root: '/p', id: 'N0', ...node } })
+    const 行们 = (页面.children[1].children[0].children || []).flat(Infinity).filter(Boolean)
+    return {
+      状态: 行们.filter(n => n.props?.role === 'status').map(字),
+      错误: 行们.filter(n => n.props?.className === 'bpx-c-bad').map(字),
+    }
+  }
+  const Codex = { 类型: 'codex' }
+  const 插话 = { 谁: '你', 类: '话', 文: '继续查', at: t(41) }
+  assert.deepEqual(画(Codex, [...重连, 插话]), { 状态: ['正在重连… 5/5'], 错误: [] })
+  assert.deepEqual(画(Codex, 重连, true, t(45)), { 状态: ['进行中…'], 错误: [] }, '旧一轮的重连不带入新一轮')
+  assert.deepEqual(画(Codex, [...重连, { 谁: 'codex', 类: '查', 文: '数据来源', at: t(51) }]), { 状态: ['进行中…'], 错误: [] })
+  assert.deepEqual(画(Codex, [...重连, { 类: '停', 文: '停下', at: t(45) }], false), { 状态: [], 错误: [] })
+  const Claude = { 类型: 'claude-code' }
+  const ACP = { 外部: { 执行者: 'MiniMax Code', ACP: 'miniMaxCode' } }
+  for (const [node, 谁] of [[Claude, 'claude'], [ACP, 'miniMaxCode']]) {
+    const 重试 = { 类: '错', 文: 'Temporary upstream issue', 再试: true, at: t(21) }
+    assert.deepEqual(画(node, [重试]), { 状态: ['正在重试…'], 错误: [] })
+    assert.deepEqual(画(node, [重试, { 谁, 类: '话', 文: '继续执行', at: t(25) }]), { 状态: ['进行中…'], 错误: [] })
+    const 失败 = { 类: '错', 文: '连接中断', at: t(28) }
+    const 结束 = { 类: '结束', 状态: 'failed', at: t(29) }
+    assert.deepEqual(画(node, [重试, 失败, 结束], false), { 状态: [], 错误: ['出错了：连接中断'] })
+    assert.deepEqual(画(node, [重试, { ...结束, 文: '连接中断' }], false), { 状态: [], 错误: ['这一轮没做成：连接中断'] })
+  }
+})
+
+test('外置 Agent 实时显示思考、并行工具和正在输出的正文，工具过程可展开', () => {
+  const ctx = 页()
+  let 第几, 条们, 头
+  ctx.react = { useState: v => { const i = 第几++; return [i === 0 ? 条们 : i === 1 ? 头 : typeof v === 'function' ? v() : v, () => {}] },
+    useRef: v => ({ current: v }), useEffect() {}, useLayoutEffect() {}, useMemo: f => f() }
+  Object.assign(ctx, { use界面语言() {}, 文件查询: () => null, use已删文件: () => new Set(), BlueprintNodeText: 'NodeText' })
+  vm.runInContext('this.Chat = BlueprintCodexChat;', ctx)
+  const node = { root: '/p', id: 'N4', 类型: 'pi', 外部: { ACP: 'pi', 执行者: 'Pi' } }
+  const 画 = (阶段, 记录) => {
+    const 工具名们 = 记录.flatMap(条 => (条.工具们 || []).filter(项 => 项.状态 === '执行中').map(项 => 项.名))
+    第几 = 0; 条们 = 记录; 头 = { 在跑: true, 运行进度: { 阶段, 工具名们 } }
+    return ctx.Chat({ node }).children[1].children[0].children.flat(Infinity).filter(Boolean)
+  }
+  const 状态字 = 行们 => 字(行们.find(行 => 行.props?.role === 'status'))
+  assert.equal(状态字(画('等待', [])), '等待模型响应…')
+  assert.equal(状态字(画('思考', [])), '正在思考…')
+  const 工具 = { 类: '工具过程', 工具们: [{ 名: 'bash', 状态: '执行中' }, { 名: 'read', 状态: '执行中' }] }
+  assert.equal(状态字(画('工具', [工具])), '正在运行 2 个工具…')
+  工具.工具们[1].状态 = '失败'
+  const 行们 = 画('工具', [工具])
+  assert.equal(状态字(行们), '正在运行 bash…')
+  const 过程 = 行们.find(行 => 行.type === 'details')
+  assert.equal(过程.props['data-bad'], '')
+  assert.equal(字(过程.children[0]), '调用工具 2 次')
+  工具.工具们[0].状态 = '完成'
+  const 输出 = 画('输出', [工具, { 类: '话', 谁: 'pi', 文: '先给你看一段' }])
+  assert.equal(状态字(输出), '正在输出…')
+  assert.equal(输出.find(行 => 行.props?.className === 'bpx-c-it').children[0].props.source, '先给你看一段')
+})
+
 test('外部 ACP 对话从带原生锚点的完成轮次分叉，并打开新节点', async () => {
   const ctx = 页()
   let 第几 = 0
@@ -273,7 +450,7 @@ test('外部 ACP 对话从带原生锚点的完成轮次分叉，并打开新节
   assert.deepEqual(调用, [{ 动作: '外部对话分支', 上一层: 'N1', 截至: '第一轮', 项目: '/p' }])
 })
 
-test('外部节点卡上重置、切版本（11-28）：对话页听画布那一声，是这个节点就马上重读，别的节点不动', () => {
+test('外部节点切版本：对话页听画布那一声，是这个节点就马上重读，别的节点不动', () => {
   const ctx = 页()
   ctx.document = { styleSheets: [], hidden: false }
   const 听们 = [], 设们 = []
@@ -293,6 +470,48 @@ test('外部节点卡上重置、切版本（11-28）：对话页听画布那一
   assert.equal(设们.length, 前, '别的节点不动')
   听({ detail: { root: '/p', id: 'N4' } })
   assert.equal(设们.length, 前 + 1, '这个节点：重读一次')
+})
+
+test('外置节点读对话失败时仍刷新完成状态，恢复后显示结束记录', async () => {
+  const ctx = 页()
+  const 定时们 = [], 状态 = []
+  let 序 = 0, 时 = 0, 在跑 = true
+  const 旧条们 = [{ 谁: 'pi', 类: '话', 文: '还在做' }]
+  const 新条们 = [...旧条们, { 谁: 'pi', 类: '结束', 状态: 'completed' }]
+  let 对话响应 = { ok: true, value: { 条们: 旧条们, 运行进度: { 阶段: '工具' } } }
+  Object.assign(ctx, { document: { hidden: false }, window: { addEventListener() {}, removeEventListener() {} }, AbortController, URLSearchParams,
+    Date: class extends Date { static now() { return 时 } }, setTimeout: f => 定时们.push(f), clearTimeout() {},
+    use界面语言() {}, 文件查询: () => null, use已删文件: () => new Set() })
+  ctx.react = {
+    useState(初始) {
+      const i = 序++
+      状态[i] = typeof 初始 === 'function' ? 初始() : 初始
+      return [状态[i], 值 => { 状态[i] = typeof 值 === 'function' ? 值(状态[i]) : 值 }]
+    },
+    useRef: current => ({ current }), useEffect: f => { f() }, useLayoutEffect() {}, useMemo: f => f(),
+  }
+  ctx.fetch = async url => ({ json: async () => url.includes('external-run') ? { ok: true, value: { 在跑 } } :
+    url.includes('/materials?') ? { ok: true, items: [] } : 对话响应 })
+  vm.runInContext('this.Chat = BlueprintCodexChat;', ctx)
+  const 下一次 = async () => { 时 += 2100; 定时们.shift()(); await new Promise(setImmediate) }
+  ctx.Chat({ node: { root: '/p', id: 'N3', 外部: { 执行者: 'Pi', ACP: 'pi' } } })
+  await new Promise(setImmediate)
+  assert.equal(状态[1].在跑, true)
+  assert.equal(状态[0], 旧条们)
+  在跑 = false
+  对话响应 = { ok: false, message: "Cannot read properties of null (reading '条们')" }
+  await 下一次()
+  assert.equal(状态[1].在跑, false)
+  assert.equal(状态[1].运行进度, undefined)
+  assert.equal(状态[0], 旧条们)
+  assert.match(状态[2], /条们/)
+  对话响应 = { ok: true, value: null }
+  await 下一次()
+  assert.equal(状态[2], '暂时无法读取对话记录')
+  对话响应 = { ok: true, value: { 条们: 新条们 } }
+  await 下一次()
+  assert.equal(状态[0], 新条们)
+  assert.equal(状态[2], '')
 })
 
 test('顶栏额度只画本机已开启且就绪的账号，额度未返回时显示占位', () => {

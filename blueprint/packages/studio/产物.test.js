@@ -2,9 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, mkdir, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { 产物路径, 产物引用, 产物范围, 汇集产物, 安全产物文件 } from './src/产物.js'
-import { 外部话里点名 } from './src/外部run产物.js'
+import { 外部话里点名, 外部run文件页 } from './src/外部run产物.js'
+import { 开信息库, 关信息库, 开节点 } from '../defaults/src/index.js'
+import { 外部Agent们 } from '../defaults/src/外部agent/目录.js'
+import { 对话记录相对 } from '../defaults/src/外部agent/Codex会话.js'
 const call = (seq, id, name, args) => ({type:'tool/call', seq, time:seq*1000, data:{callId:id,name,arguments:JSON.stringify(args)}})
 const result = (seq, id, isError=false, text='ok') => ({type:'tool/result',seq,time:seq*1000,data:{message:{content:[{type:'tool-result',toolCallId:id,isError,content:[{type:'text',text}]}]}}})
 
@@ -68,6 +71,22 @@ test('路径只在项目内，剔除系统账、远程网址和不支持的程�
   for(const p of ['../x.md','/outside/x.png','https://x/a.png','系统文档/账.md','.hidden/a.md','node_modules/a.html','script.js','%2e%2e/x.png']) assert.equal(产物路径('/project',p),null,p)
   assert.equal(产物路径('/project','/project/有 空格/稿.md:12').path,'有 空格/稿.md')
 })
+test('Windows 的写入和正文引用都折为项目相对路径，拒绝跨盘、跨共享和网址', () => {
+  const root = 'D:\\工作 空间\\蓝图\\'
+  const 稿 = { path: '文章/初稿.md', kind: 'document' }
+  for (const 路 of ['d:\\工作 空间\\蓝图\\文章\\初稿.md', 'D:/工作%20空间/蓝图/文章/初稿.md#L9', '.\\文章\\初稿.md:12:3']) {
+    assert.deepEqual(产物路径(root, 路), 稿, 路)
+  }
+  assert.deepEqual(产物路径(root, '初稿.md', { cwd: '文章' }), 稿)
+  const 共享 = '\\\\资料库\\共享 目录\\蓝图'
+  assert.deepEqual(产物路径(共享, 共享 + '\\文章\\初稿.md'), 稿)
+  assert.equal(产物路径(共享, '\\\\资料库\\其他\\蓝图\\文章\\初稿.md'), null)
+  for (const 路 of ['D:初稿.md', 'C:/工作 空间/蓝图/初稿.md', 'D:/工作 空间/蓝图副本/初稿.md', '..\\初稿.md',
+    '%2e%2e%5c初稿.md', 'https://站点/初稿.md', 'file:///D:/工作 空间/蓝图/文章/初稿.md', '.blueprint\\记录.md', 共享 + '\\初稿.md']) {
+    assert.equal(产物路径(root, 路, { any: true }), null, 路)
+  }
+  assert.equal(产物路径('/project', 'D:/工作 空间/蓝图/初稿.md'), null)
+})
 test('同文件合并来源、原文节选、删除标记、子代理归属与符号链接边界', async () => {
   const root=await mkdtemp(join(tmpdir(),'gallery-')), outside=await mkdtemp(join(tmpdir(),'outside-'))
   try {
@@ -122,4 +141,27 @@ test('外部节点话里点名的文件：链接末尾的行号去掉，visualiz
     + `visualize{"path":"${根}/地图/old-town.html"} 还有 别的{"path":"${根}/不算.html"}`
   assert.deepEqual(外部话里点名(文), [`${根}/地图/old-town.html`, `${根}/设计/03-空间与六幕.md`, './清单.md', '地图/a.md'])
   assert.deepEqual(外部话里点名('visualize{坏的}'), [])
+})
+
+test('文件廊从每种外部 Agent 已有的回复里收录项目文件', async t => {
+  const 根 = await mkdtemp(join(tmpdir(), 'blueprint-external-gallery-'))
+  const 库 = 开信息库(根, { 新建: true })
+  t.after(async () => { 关信息库(根); await rm(根, { recursive: true, force: true }) })
+  await mkdir(join(根, '文章'))
+  const 草稿 = '文章/2027年，AI不会裁掉你，它只是不再招你.md'
+  const 绝对路径 = join(根, 草稿)
+  await Promise.all([草稿, '用户提到的文件.md'].map(路 => writeFile(join(根, 路), '# 正文')))
+  for (const { key, 类型, 名 } of 外部Agent们) await t.test(名, async () => {
+    const 谁 = 类型 === 'claude-code' ? 'claude' : key
+    const id = 开节点(库, { 类型, 名字: 名 })
+    const 日志 = join(根, 对话记录相对(id))
+    await mkdir(dirname(日志), { recursive: true })
+    const 记录 = [
+      { 谁: '你', 类: '话', 文: '参考 `用户提到的文件.md`' },
+      { 谁, 类: '话', 文: `初稿写好了，放在 [草稿](<${绝对路径}:1>)。也可以看 \`尚未写出的文件.md\`。` },
+    ]
+    await writeFile(日志, 记录.map(条 => JSON.stringify(条)).join('\n'))
+    const 页 = await 外部run文件页(根, { id, session: 根 })
+    assert.deepEqual(页.items.map(项 => [项.path, 项.available, 项.excerpt]), [[草稿, true, '# 正文']])
+  })
 })

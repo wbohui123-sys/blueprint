@@ -5,7 +5,8 @@
 
 /* 顶栏的蓝图名：一枚细边框的钮，点开时反白；名字长了截断。 */
 .bp-switcher-wrap{position:relative;flex:0 1 auto;min-width:0;display:flex;align-items:center;margin:0 8px;-webkit-app-region:no-drag}
-.bp-frame .bp-blueprint-name{flex:0 1 auto;min-width:0;max-width:360px;height:28px;gap:8px;padding:0 10px;border:1px solid #3A4048;font:500 13px/26px var(--bp-font-ui)}
+.bp-frame .bp-project-entry:is(.bp-blueprint-name,.bp-open-environment){font:500 13px/26px var(--bp-font-ui)}
+.bp-frame .bp-blueprint-name{flex:0 1 auto;min-width:0;max-width:360px;height:28px;gap:8px;padding:0 10px;border:1px solid #3A4048}
 .bp-frame .bp-blueprint-name[aria-expanded=true]{background:var(--bp-surface);color:var(--bp-ink);border-color:var(--bp-surface)}
 .bp-frame .bp-blueprint-name:disabled{cursor:default}
 .bp-blueprint-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -13,7 +14,7 @@
 .bp-blueprint-caret{flex:none;width:5px;height:5px;margin:0 1px 3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
 .bp-blueprint-name[aria-expanded=true] .bp-blueprint-caret{margin:3px 1px 0;transform:rotate(-135deg)}
 
-/* 点开的单子：白底、墨色 1px 边、直角行；搜、行、底下两枚一样宽的钮。 */
+/* 点开的单子：白底、墨色 1px 边、直角行。 */
 .bp-switcher{box-sizing:border-box;position:absolute;top:calc(100% + 9px);left:0;z-index:2;width:min(420px,calc(100vw - 32px));max-height:min(560px,calc(100vh - 72px));display:flex;flex-direction:column;background:var(--bp-surface);color:var(--bp-ink);border:1px solid var(--bp-ink);box-shadow:0 10px 30px rgba(0,0,0,.12);font:12.5px/1.4 var(--bp-font-ui);cursor:default;-webkit-app-region:no-drag}
 .bp-switcher *,.bp-switcher *::before,.bp-switcher *::after{box-sizing:border-box}
 .bp-switcher-search{flex:none;display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-bottom:1px solid var(--bp-line);color:var(--bp-muted)}
@@ -44,12 +45,6 @@ button.bp-switcher-open:hover:not(:disabled){background:var(--bp-hover)}
 .bp-switcher-menu button:hover{background:var(--bp-hover)}
 .bp-switcher-menu .bp-switcher-danger{color:var(--st-stop-ink,#9B4037)}
 .bp-switcher-empty{padding:18px 12px;color:var(--bp-muted);text-align:center}
-.bp-switcher-foot{flex:none;display:grid;grid-template-columns:1fr 1fr}
-.bp-switcher-foot button{display:flex;align-items:center;justify-content:center;gap:6px;height:38px;margin:0;padding:0 10px;border:0;background:transparent;color:var(--bp-ink);font:inherit;white-space:nowrap;cursor:pointer}
-.bp-switcher-foot button+button{border-left:1px solid var(--bp-line)}
-.bp-switcher-foot button:hover:not(:disabled){background:var(--bp-hover)}
-.bp-switcher-foot button:disabled{cursor:default;color:var(--bp-disabled)}
-.bp-switcher-foot b{font:400 14px/1 var(--bp-font-mono)}
 
 /* 删除确认框：说清是把整个文件夹移进系统回收站。 */
 .bpm-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:6px 10px;border:1px solid var(--bp-line);background:var(--bp-surface);color:var(--bp-ink);font:12px/1.5 var(--bp-font-ui);text-decoration:none;white-space:nowrap;cursor:pointer}

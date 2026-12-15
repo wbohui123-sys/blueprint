@@ -362,10 +362,20 @@ export function createConnectionManager(ctx, { projectRoot, fetch: fetcher = glo
   }
   async function setDefault(body) {
     return exclusive(async () => {
-      find(routeId(body.id))
-      const model = await service(ctx, 'llm').resolveCallConfig({ provider: routeId(body.id), model: String(body.model || '') })
-      await service(ctx, 'agentDefaultModel').saveSelection({ provider: model.provider, model: model.model, ...(model.reasoningEffort ? { reasoningEffort: model.reasoningEffort } : {}) })
-      return { provider: model.provider, model: model.model }
+      const 从目录选 = Object.hasOwn(body, 'provider')
+      const provider = 从目录选 ? body.provider : routeId(body.id), model = String(body.model || '')
+      if (从目录选) {
+        const { groups } = await modelCatalog()
+        if (!groups.some(group => group.id === provider && group.models?.some(row => row.id === model))) {
+          throw new Error('所选模型已不可用，请重新选择')
+        }
+      } else find(provider)
+      const 请求档 = 从目录选 && body.reasoningEffort ? String(body.reasoningEffort) : undefined
+      const resolved = await service(ctx, 'llm').resolveCallConfig({ provider, model, ...(请求档 ? { reasoningEffort: 请求档 } : {}) })
+      const reasoningEffort = 从目录选 ? 请求档 : resolved.reasoningEffort
+      const selection = { provider: resolved.provider, model: resolved.model, ...(reasoningEffort ? { reasoningEffort } : {}) }
+      await service(ctx, 'agentDefaultModel').saveSelection(selection)
+      return 从目录选 ? selection : { provider: selection.provider, model: selection.model }
     })
   }
   /**

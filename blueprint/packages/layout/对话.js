@@ -532,6 +532,14 @@ function 注册就绪对话呈现(ctx, projectManager) {
     // 发话走平台「对节点说」、停止走平台「暂停」。链上数小的先选：比 dsh 自己的「子会话只读」（-10）还靠前，图上有这个队员就归我们管。
     ctx.slots.inject("conversation.composer", () => ctx.slots.register({ name: "conversation.composer", id: "blueprint-teammate", priority: -20, locale: "conversation",
         select: owner => 队员会话Of(owner?.sessionId) }, BlueprintTeammateComposer));
+    // 固定模型入口的图标样式。菜单、键盘操作和会话模型仍由原生模型槽提供。
+    复用入口("conversation.input.model", undefined, NativeModel => function ComposerModel(props) {
+        return h("span", { style: {
+            display: "contents",
+            "--dsh-composer-model-text-display": "none",
+            "--dsh-composer-model-icon-display": "block",
+        } }, h(NativeModel, props));
+    });
     // 原生圆环与百分比直接放在模型选择器前，沿同一会话投影和原生详情弹窗。
     ctx.slots.inject("conversation.input.right", () => ctx.slots.register({ name: "conversation.input.right", id: "blueprint-context",
         order: 0, locale: "conversation" }, function ComposerContext(props) {

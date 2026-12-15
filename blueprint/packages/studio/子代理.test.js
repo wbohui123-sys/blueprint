@@ -25,10 +25,11 @@ test('Magpie 安装与网关分开检测，连接按钮才打开已安装的桌�
   const 应用 = join(根, 'magpie.app')
   const 查安装 = () => 查Magpie安装({ 应用目录们: [根], 平台: 'darwin', 环境: { HOME: 根, PATH: '' } })
   const 打开了 = []
-  let 在线 = false
+  const 模型 = { id: 'magpie:group/test', 名字: 'Test', 档们: [] }
+  let 在线 = false, 模型们 = [模型], 目录失败 = false
   const http = 测试接口((res, _status, body) => { res.body = body }, {
     默认设置: 创建Agent默认设置(根), 检测Magpie安装: 查安装,
-    读Magpie: async () => ({ 已连接: 在线, 模型们: [] }),
+    读Magpie: async () => ({ 已连接: 在线, 模型们: 在线 && !目录失败 ? 模型们 : [], ...(目录失败 ? { 目录失败 } : {}) }),
     打开Magpie: async path => { 打开了.push(path); 在线 = true },
   })
   const call = async (path, method = 'GET', origin = 'http://local', body) => {
@@ -44,18 +45,33 @@ test('Magpie 安装与网关分开检测，连接按钮才打开已安装的桌�
   assert.equal((await call('/api/subagents/magpie/connect', 'POST', 'http://elsewhere')).ok, false)
   assert.deepEqual(打开了, [])
   const 结果 = (await call('/api/subagents/magpie/connect', 'POST')).value
-  assert.deepEqual(结果, { 已启用: true, 已连接: true, 已安装: true, 模型们: [], 适配执行者 })
+  assert.deepEqual(结果, { 已启用: true, 已连接: true, 已安装: true, 模型们: [模型], 适配执行者 })
   assert.deepEqual(打开了, [应用])
   const 切换 = '/api/subagents/magpie/switch'
   assert.equal((await call(切换, 'POST', 'http://elsewhere', { on: false })).ok, false)
   assert.deepEqual((await call(切换, 'POST', 'http://local', { on: false })).value,
-    { 已启用: false, 已连接: false, 模型们: [], 适配执行者 })
+    { ...结果, 已启用: false })
   const 默认 = 创建Agent默认设置(根)
   await 默认.write({ 开关: { codex: true } })
   assert.equal((await 默认.read()).Magpie启用, false, '保存其他 Agent 的开关不改变 Magpie 开关')
   assert.equal((await call('/api/subagents/magpie/connect', 'POST')).value.已启用, false)
   assert.deepEqual(打开了, [应用])
-  assert.deepEqual((await call(切换, 'POST', 'http://local', { on: true })).value, 结果)
+  const 尝试启用 = () => call(切换, 'POST', 'http://local', { on: true })
+  在线 = false
+  const 离线 = await 尝试启用()
+  assert.equal(离线.ok, false)
+  assert.equal(离线.value.已连接, false)
+  assert.equal(离线.value.已启用, false)
+  assert.deepEqual((await call('/api/subagents/magpie/connect', 'POST')).value, { ...结果, 已启用: false })
+  assert.deepEqual(打开了, [应用, 应用])
+  目录失败 = true
+  assert.match((await 尝试启用()).message, /目录暂不可用/)
+  目录失败 = false
+  模型们 = []
+  assert.match((await 尝试启用()).message, /没有可用模型/)
+  assert.equal((await 默认.read()).Magpie启用, false)
+  模型们 = [模型]
+  assert.deepEqual((await 尝试启用()).value, 结果)
 })
 
 test('Claude Code 的 Magpie 模型可单独设定和检测，未登录原生账号也可派工', async t => {
@@ -69,7 +85,9 @@ test('Claude Code 的 Magpie 模型可单独设定和检测，未登录原生账
   const http = 测试接口((res, status, body) => Object.assign(res, { status, body }), {
     默认设置, 测试记录路径: 文件, 项目根Of: async () => 根,
     检查: async () => ({ 程序: { 在: true }, 登录: false }),
-    查Claude模型: async () => ({ 模型们: [{ id: 'sonnet', 名字: 'Sonnet' }] }),
+    查Claude模型: async ({ 设置 }) => 设置.model === 行.id
+      ? { 当前: { model: 行.id, effort: 'high' } }
+      : { 模型们: [{ id: 'sonnet', 名字: 'Sonnet' }] },
     读Magpie: async () => 网关,
     试跑: async (key, { 设置 }) => { 试过.push({ key, ...设置 }); return { 通过: true } },
   })
@@ -80,6 +98,9 @@ test('Claude Code 的 Magpie 模型可单独设定和检测，未登录原生账
   }
   const 模型 = { model: 行.id, effort: 'high' }
   assert.deepEqual((await call('/api/subagents/magpie')).value, { ...网关, 已启用: true, 已安装: true, 适配执行者 })
+  const 另查 = (await call('/api/subagents/models?agent=claudeCode&session=项目&model=' + encodeURIComponent(行.id))).value.claudeCode
+  assert.deepEqual(另查.当前, 模型)
+  assert.deepEqual(另查.模型们.map(row => row.id), ['sonnet', 行.id])
   assert.equal((await call('/api/subagents/save', { session: '项目', 改动: { 模型: { claudeCode: 模型 } } })).ok, true)
   assert.equal((await call('/api/subagents/switch', { session: '项目', key: 'claudeCode', on: true })).ok, false)
   assert.equal((await call('/api/subagents/try', { key: 'claudeCode', session: '项目', ...模型 })).value.就绪.claudeCode, true)
@@ -98,19 +119,23 @@ test('Claude Code 的 Magpie 模型可单独设定和检测，未登录原生账
 test('Codex 和 Pi 共享 Magpie 目录，各自检测网关模型并保留原生目录', async t => {
   const 根 = await mkdtemp(join(tmpdir(), 'blueprint-magpie-model-selection-'))
   t.after(() => rm(根, { recursive: true, force: true }))
-  const 行 = { id: 'magpie:group/shared', 名字: 'Shared', 档们: ['high'], 来源: 'magpie' }
+  const 默认 = 创建Agent默认设置(根)
+  const 行 = { id: 'magpie:group/shared', 名字: 'Shared', 档们: ['high', 'ultra'], 来源: 'magpie' }
   const 网关 = { 已连接: true, 模型们: [行] }
   const Codex模型 = { id: 'gpt-test', 名字: 'GPT Test', 档们: ['medium'] }
   const Pi模型 = { id: 'provider/shared', 名字: 'Shared', 档们: ['off'] }
   const Pi查询 = [], 试过 = []
   const http = 测试接口((res, status, body) => Object.assign(res, { status, body }), {
-    默认设置: 创建Agent默认设置(根), 项目根Of: async () => 根,
+    默认设置: 默认, 项目根Of: async () => 根,
     检查: async () => ({ 程序: { 在: true }, 登录: false }),
-    查模型: async () => [Codex模型], 查Codex当前: async () => ({ 当前: { model: Codex模型.id, effort: 'medium' } }),
+    查模型: async () => [Codex模型], 查Codex当前: async ({ 设置 }) => ({
+      当前: 设置.model === 行.id ? { model: 行.id, effort: 'ultra' } : { model: Codex模型.id, effort: 'medium' },
+    }),
     查ACP模型: async (agent, { model }) => {
       assert.equal(agent.key, 'pi')
       Pi查询.push(model)
-      return { 模型们: [Pi模型], 当前: { model: Pi模型.id, effort: 'off' } }
+      return model === 行.id ? { 模型们: [Pi模型, { ...行 }], 当前: { model, effort: 'off' } }
+        : { 模型们: [Pi模型], 当前: { model: Pi模型.id, effort: 'off' } }
     },
     读Magpie: async () => 网关,
     试跑: async (key, { 设置 }) => { 试过.push([key, 设置]); return { 通过: true } },
@@ -121,6 +146,15 @@ test('Codex 和 Pi 共享 Magpie 目录，各自检测网关模型并保留原�
     return res.body
   }
   const path = '/api/subagents'
+  const 项目原设置 = (await call(path + '/models?agent=codex&session=项目')).value.codex.设置
+  const 另查 = (await call(path + '/models?agent=codex&session=项目&model=' + encodeURIComponent(行.id))).value.codex
+  assert.deepEqual(另查.当前, { model: 行.id, effort: 'ultra' })
+  assert.deepEqual(另查.设置, 项目原设置, '单独查询不应改掉项目默认模型')
+  assert.equal((await call(path + '/save', { session: '项目', 改动: { 模型: { codex: { model: 行.id } } } })).ok, true)
+  assert.deepEqual((await call(path + '/models?agent=codex&session=项目')).value.codex.当前, { model: 行.id, effort: 'ultra' })
+  const Pi网关 = (await call(path + '/models?agent=pi&session=项目&model=' + encodeURIComponent(行.id))).value.pi
+  assert.deepEqual(Pi网关.当前, { model: 行.id, effort: 'off' })
+  assert.deepEqual(Pi网关.模型们, [Pi模型, { ...行, 档们: ['off', 'high'] }])
   const 模型 = { codex: { model: 行.id, effort: 'high' }, pi: { model: 行.id, effort: 'off' } }
   assert.equal((await call(path + '/save', { session: '项目', 改动: { 模型 } })).ok, true)
   const { codex } = (await call(path + '/models?agent=codex&session=项目')).value
@@ -129,13 +163,28 @@ test('Codex 和 Pi 共享 Magpie 目录，各自检测网关模型并保留原�
   const { pi } = (await call(path + '/models?agent=pi&session=项目&model=' + encodeURIComponent(行.id))).value
   assert.deepEqual(pi.模型们, [Pi模型, { ...行, 档们: ['off', 'high'] }])
   assert.deepEqual(pi.当前, 模型.pi)
-  assert.deepEqual(Pi查询, [''])
+  assert.deepEqual(Pi查询, [行.id])
   for (const key of Object.keys(模型)) {
     const body = { key, session: '项目', ...模型[key] }
     assert.equal((await call(path + '/try', body)).value.就绪[key], true)
   }
   assert.deepEqual(试过, Object.entries(模型))
   assert.equal((await call(path + '/model', { session: '项目', key: 'antigravity', ...模型.codex })).ok, false)
+  await 默认.write({ ...await 默认.read(), Magpie启用: false })
+  const 保存Codex开关 = on => call(path + '/save', { session: '项目', 改动: { 开关: { codex: on } } })
+  assert.equal((await 保存Codex开关(false)).value.开关.codex, false)
+  const 已开启 = (await 保存Codex开关(true)).value
+  assert.equal(已开启.开关.codex, true)
+  assert.equal(已开启.可启用.codex, true)
+  assert.equal(已开启.就绪.codex, false)
+  assert.equal(已开启.原生测试.codex, null)
+  assert.equal(已开启.测试.codex.通过, true)
+  assert.deepEqual(已开启.模型.codex, 模型.codex)
+  assert.equal((await 默认.read()).Magpie启用, false)
+  assert.deepEqual((await call(path + '/models?agent=codex&session=项目')).value.codex.模型们, [Codex模型])
+  await 默认.write({ ...await 默认.read(), Magpie启用: true })
+  assert.equal((await call(path + '?session=项目')).value.就绪.codex, true)
+  assert.deepEqual(试过, Object.entries(模型), '打开开关不重复跑模型检测')
   网关.已连接 = false
   网关.模型们 = []
   await call(path + '/magpie?refresh=1')
@@ -177,7 +226,7 @@ test('首页模型目录按 Agent 列出，仅读取已启用且通过检测的�
   assert.deepEqual(首次, 同时)
   assert.deepEqual(首次.外部们.map(项 => 项.key), 外部Agent们.map(项 => 项.key))
   const 项Of = (value, key) => value.外部们.find(项 => 项.key === key)
-  assert.deepEqual(项Of(首次, 'codex'), { key: 'codex', 可用: true, 模型们: Codex, 当前: { model: 'gpt-test', effort: 'medium' } })
+  assert.deepEqual(项Of(首次, 'codex'), { key: 'codex', 可用: true, 模型们: Codex, 当前: { model: 'gpt-test', effort: '' } })
   assert.deepEqual(项Of(首次, 'claudeCode'), { key: 'claudeCode', 可用: false, 模型们: [], 当前: null })
   assert.deepEqual(项Of(首次, 'antigravity'), { key: 'antigravity', 可用: true, 模型们: Antigravity, 当前: Anti当前 })
   assert.deepEqual(项Of(首次, 'pi'), { key: 'pi', 可用: true, 模型们: [], 当前: null })

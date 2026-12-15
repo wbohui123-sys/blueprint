@@ -8,26 +8,36 @@
 .bp-ms-page .bp-ms-star:hover:not(:disabled),.bp-ms-star[aria-pressed=true]{background:none;color:var(--bp-ink)}
 /* 系统自带／我建的：只是字，不带圆点（11-24 每张卡只有一张，没有原版和你那张之分）。 */
 .bp-ms-kind{font-size:10px;color:var(--bp-secondary);white-space:nowrap}
-/* 编辑那一屏：顶上「← 专家列表」、标题＋收藏删除、简单｜高级；下面滚动区是表单。 */
+.bp-ms-item .bp-sk-row{grid-template-columns:minmax(0,1fr) fit-content(10em) auto 8px}
+/* 编辑表单与单独打开的高级插槽。 */
 .bp-ms-page .bp-ms-back{justify-self:start;height:22px;margin:0 0 -4px;padding:0;border:0;background:none;color:var(--bp-secondary);font:500 11.5px/22px var(--bp-font-ui,inherit)}
 .bp-ms-page .bp-ms-back:hover:not(:disabled){background:none;color:var(--bp-ink)}
 .bp-ms-edit-acts button[aria-pressed=true]{border-color:var(--bp-ink);color:var(--bp-ink)}
 .bp-ms-edit-acts .bp-ms-danger{color:var(--st-stop-ink,#a33)}
-.bp-ms-edit{display:grid;align-content:start;gap:8px;padding:12px 14px 14px}
+.bp-ms-edit{container:ms-edit/inline-size;display:grid;align-content:start;gap:8px;padding:12px 14px 14px}
 .bp-ms-edit label,.bp-ms-field{display:grid;gap:4px}
 .bp-ms-edit label>span,.bp-ms-field>span{font-size:11px;color:var(--bp-secondary)}
 .bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select{box-sizing:border-box;width:100%;min-width:0;padding:5px 8px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:12px/1.5 inherit;resize:vertical}
 .bp-ms-edit input{height:30px}
 .bp-ms-edit :is(input,textarea,select):focus{outline:0;border-color:var(--bp-ink)}
 .bp-ms-note{margin:0;font-size:11px;color:var(--bp-secondary)}
-.bp-ms-foot{display:flex;justify-content:flex-end;gap:6px}
-/* 简单｜高级（11-23）：两格直角，选中墨底；高级里是整页插槽（platform 的插槽页，目标换成这位专家）。 */
-.bp-ms-level{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--bp-control,#cfcfcf)}
-.bp-ms-page .bp-ms-level button{height:28px;margin:0;padding:0 10px;border:0;border-radius:0;background:var(--bp-surface,#fff);color:var(--bp-ink);font:500 12px/28px var(--bp-font-ui,inherit);cursor:pointer}
-.bp-ms-page .bp-ms-level button+button{border-left:1px solid var(--bp-control,#cfcfcf)}
-.bp-ms-page .bp-ms-level button[aria-selected=true]{background:var(--bp-ink);color:var(--bp-surface,#fff)}
+.bp-ms-foot{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:8px 14px;border-top:1px solid var(--bp-line)}
+.bp-ms-foot .bp-ms-note{flex:1;min-width:0;overflow-wrap:anywhere}
+.bp-ms-runtime{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);align-items:start;gap:8px}
+.bp-ms-runtime>:is(.bp-ms-agent,.bp-ms-model-field){min-width:0}
+.bp-ms-runtime :is(select,.bp-ms-fixed-agent summary){box-sizing:border-box;height:32px;font:12.5px/1.4 var(--bp-font-ui,system-ui)}
+.bp-ms-fixed-agent summary{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 8px;border:1px solid var(--bp-control);background:var(--bp-surface);color:var(--bp-ink);cursor:pointer;list-style:none}
+.bp-ms-fixed-agent summary::-webkit-details-marker{display:none}
+.bp-ms-fixed-agent summary:is(:hover,:focus-visible),.bp-ms-fixed-agent[open] summary{border-color:var(--bp-ink)}
+.bp-ms-fixed-agent summary>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-ms-fixed-agent summary>span:last-child{flex:none;color:var(--bp-secondary)}
+.bp-ms-fixed-agent .bp-ms-note{margin-top:4px;overflow-wrap:anywhere}
+.bp-ms-page .bp-ms-slot-entry{display:inline-flex;align-items:center;gap:8px;min-height:30px;border-color:var(--bp-control);background:var(--bp-soft);white-space:nowrap}
+.bp-ms-page .bp-ms-slot-entry:hover:not(:disabled){border-color:var(--bp-ink)}
+.bp-ms-page .bp-ms-link{justify-self:start;height:auto;min-height:24px;margin:0;padding:0;border:0;background:none;color:var(--bp-secondary);font:500 11px/1.5 var(--bp-font-ui,inherit);cursor:pointer}
+.bp-ms-page .bp-ms-link:hover{background:none;color:var(--bp-ink);text-decoration:underline}
 .bp-ms-adv{margin:0 -14px}
-.bp-ms-adv-empty{display:grid;gap:10px;justify-items:start;padding:8px 0}
+@container ms-edit (max-width:390px){.bp-ms-runtime{grid-template-columns:minmax(0,1fr)}}
 /* 带的技能：一块一块摆，学插槽页的块（直角、细棱线）；「＋」是虚线块，点开下面列全部技能。 */
 .bp-ms-blocks{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .bp-ms-block{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 9px;border:1px solid var(--bp-ink);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:12px/24px var(--bp-font-mono)}
@@ -43,7 +53,11 @@
 .bp-ms-pick li span{color:var(--bp-secondary);font-weight:400;font-size:11.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* 这一类节点的模型（12-04）：列表行里一小段等宽字；编辑屏里那一块是图纸包的模型挑选（.bpc-add-model），这里只补字号和间距。 */
 .bp-ms-model{font:10px/1 var(--bp-font-mono,ui-monospace,monospace);color:var(--bp-secondary);white-space:nowrap;margin-right:8px}
-.bp-ms-model-field .bpc-add-model{margin:0}
+.bp-ms-model small{display:block;margin-top:4px;max-width:16ch;overflow:hidden;text-overflow:ellipsis;font:inherit}
+.bp-ms-model-field :is(.bpc-add-model,.bpc-add-agent){min-width:0;margin:0}
+.bp-ms-model-field .bpc-add-agent{display:flex;flex-direction:column}
+.bp-ms-model-field .bpc-add-agent>.bpc-add-pick{order:-1}
 .bp-ms-model-field .bpc-add-model-title{font-size:11px;color:var(--bp-secondary)}
 .bp-ms-model-field .bpc-add-note{margin:6px 0 0;font-size:11px;line-height:1.5;color:var(--bp-secondary)}
-.bp-ms-model-field .bpc-add-pick{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;margin-top:8px}
+.bp-ms-model-field .bpc-add-pick{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,30%);gap:8px;margin:0}
+.bp-ms-model-field .bpc-add-pick:has(>label:only-child){grid-template-columns:minmax(0,1fr)}

@@ -8,6 +8,7 @@ import { 外部执行者Of, 外部worker在跑, 外部worker收尾中, 外部记
 import { 过程步骤, 解析过程记录 } from '../../defaults/src/外部agent/过程.js'
 import { 外部run实时产物 } from './外部run产物.js'
 import { 读子代理开关 } from '../../defaults/src/外部agent/开关.js'
+import { 节点外部模型Of } from '../../host/src/大师.js'
 
 /** 页面认的三档：在跑 → 开工；做完了（state done）→ 完成；跑过、停着 → 开工（停着的原因另写）；没跑过 → 待做。 */
 const 三档 = (在跑, e) => 在跑 ? '开工' : e.state === 'done' ? '完成' : e.attempt ? '开工' : '待做'
@@ -52,9 +53,11 @@ export async function 外部run过程(根, id) {
   return {
     号: 节.编号, 名字: 节.名字, 执行者: 执行者.名字, 短名: 执行者.短名, model: e.model || '', effort: e.effort || '', 次: e.attempt || 0,
     // 对话页输入框的模型、强度（11-26）：节点自己选的（外部.模型，没有＝跟项目），和项目「Agent 选择」那一格。
-    选模型: e.模型 || null, 项目模型: (() => { try { return 读子代理开关(根).模型?.[执行者.开关] || null } catch { return null } })(),
+    选模型: 节点外部模型Of(节) || null, 项目模型: (() => {
+      try { const model = 读子代理开关(根).模型?.[执行者.开关]?.model; return model ? { model } : null } catch { return null }
+    })(),
     // 停着等处理（登录、额度、模型）的，节点状态是停了；页面照 blocked 画「停着：原因」，所以这里的三档算开工。
-    state: e.state || '', 在跑, 收尾: 外部worker收尾中(根, 节.编号), 状态: 三档(在跑, e), result: e.result || '', endedAt: e.endedAt || '',
+    state: e.state || '', 在跑, 收尾: 外部worker收尾中(根, 节.编号), 状态: 三档(在跑, e), result: e.result || '', startedAt: e.startedAt || '', endedAt: e.endedAt || '',
     任务: { 名字: 节.名字, 目标: 请求 }, 实时产物,
     用时: Number.isFinite(起) && Number.isFinite(止) ? Math.max(0, 止 - 起) : null,
     历次, 步骤: 历次.find(次 => 次.次 === e.attempt)?.步骤 || [],

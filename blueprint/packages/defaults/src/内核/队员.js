@@ -11,7 +11,7 @@
  * - 会话：它自己的会话号（dsh 子会话；Codex 是 thread、Claude Code 是 task）。一个会话只记一次，再报来只补名字、清掉"结束"。
  * - 由：dsh、codex、claude-code。
  * - 结束：最后一次收尾的原因（dsh 的 stopReason：completed、aborted、error……）；在跑的时候清空。
- * - 删了：用户在卡上删掉的，图上不再画，会话照旧留在 dsh 里。
+ * - 删了：0 在图上，1 在回收站，2 永久移出图纸。保留序号以便原生会话再次上报时仍识别为同一个队员。
  * - 版（11-28）：开它的节点当时用的是哪条会话。那个节点重置、切到别的版本以后，图上只画现在这一版开的队员，切回去又画出来（空＝以前记的，一直画）。
  * 改这张表不记事件（不是结构变化，节点看不到它）。
  */
@@ -24,6 +24,28 @@ export const 队员Of = (库, 编号) => 行成队员(库.prepare('SELECT * FROM
 export const 会话的队员 = (库, 会话) => 行成队员(库.prepare('SELECT * FROM "队员" WHERE "会话" = ?').get(String(会话 ?? '')))
 /** 编号像 N5.1 这种（节点编号后面接点和数字）。 */
 export const 是队员号 = 编号 => /^N\d+(\.\d+)+$/.test(String(编号 ?? ''))
+
+export const 回收队员们 = 库 => 库.prepare('SELECT * FROM "队员" WHERE "删了" = 1 ORDER BY "rowid" DESC').all().map(行成队员)
+
+export function 恢复队员(库, 编号) {
+  return 事务(库, () => {
+    const 员 = 行成队员(库.prepare('SELECT * FROM "队员" WHERE "编号" = ? AND "删了" = 1').get(String(编号)))
+    if (!员) throw new Error('回收站里没有这个队员')
+    const 父 = 节点Of(库, 员.父)
+    const 能恢复 = 是队员号(员.父) ? 队员们(库).some(别 => 别.编号 === 员.父)
+      : 父 && !父.隐藏 && (!员.版 || 员.版 === 现在的会话(父))
+    if (!能恢复) throw new Error('请先恢复队员所属的节点，并切到它原来的版本')
+    库.prepare('UPDATE "队员" SET "删了" = 0 WHERE "编号" = ?').run(员.编号)
+    return [员.编号]
+  })
+}
+
+export function 永久删除队员(库, 编号) {
+  const 号 = String(编号)
+  if (!库.prepare('UPDATE "队员" SET "删了" = 2 WHERE "编号" = ? AND "删了" = 1').run(号).changes)
+    throw new Error('回收站里没有这个队员')
+  return [号]
+}
 
 /** 图上该画的队员：没删的、父还在（父是节点就看节点在不在，父是队员就看那个队员该不该画）。按开出来的先后。`父` 给了只要这一个的。 */
 export function 队员们(库, 父 = null) {
@@ -77,7 +99,7 @@ export function 删队员(库, 编号) {
     if (!队员Of(库, 编号)) throw new Error(`没有队员 ${编号}`)
     const 们 = [], 走 = 号 => { 们.push(号); for (const 下 of 库.prepare('SELECT "编号" FROM "队员" WHERE "父" = ?').all(号)) 走(下.编号) }
     走(String(编号))
-    for (const 号 of 们) 库.prepare('UPDATE "队员" SET "删了" = 1 WHERE "编号" = ?').run(号)
+    for (const 号 of 们) 库.prepare('UPDATE "队员" SET "删了" = 1 WHERE "编号" = ? AND "删了" = 0').run(号)
     return 们
   })
 }

@@ -26,11 +26,12 @@ import { 开信息库, 文档夹 } from '../内核/库.js'
 import { 节点Of, 改外部 } from '../内核/节点.js'
 import { 隔离命令 } from '../隔离.js'
 import { 喊 } from '../会话事件.js'
-import { 执行者们, 读子代理开关, 启动参数Of, 安全名 } from './开关.js'
+import { 执行者们, 启动参数Of, 安全名 } from './开关.js'
 import { 程序位置, 干净环境, 外部范围, 外部环境 } from './程序.js'
 import { 过程步骤, 刚才 } from './过程.js'
 import { Codex在跑, Codex停, 关项目Codex, Codex清单, 听Codex变化 } from './Codex会话.js'
 import { 外部Agent们 } from './目录.js'
+import { 节点外部模型Of } from '../../../host/src/大师.js'
 import { ACP在跑, ACP停, ACP清单, 听ACP变化 } from './ACP会话.js'
 import { Claude在跑, Claude停, 关项目Claude, Claude清单, 听Claude变化 } from './Claude会话.js'
 
@@ -89,11 +90,11 @@ export function 开工外部worker(根, 编号, 话) {
 }
 
 /**
- * 节点自己选的模型（界面存在「外部」的 `模型`：`{ model, effort }`）：有 model 或 effort 就整份用它，没有回 null（照项目的 Agent 选择）。
+ * 节点自己选的模型（界面存在「外部」的 `模型`：`{ model, effort }`）。
  * 名字会接进启动参数，只认字母、数字和 . _ : -（同 `开关.js`），不合的那一格当没写。
  */
 export function 节点的模型(节) {
-  const 原 = 节?.外部?.模型
+  const 原 = 节点外部模型Of(节)
   const 取 = 值 => typeof 值 === 'string' && 安全名.test(值.trim()) ? 值.trim() : ''
   const 选 = { model: 取(原?.model), effort: 取(原?.effort) }
   return 选.model || 选.effort ? 选 : null
@@ -104,6 +105,8 @@ async function 开工(根, 编号, prompt) {
   if (在跑.has(key)) return false
   const 库 = 库Of(根), 节 = 库 && 节点Of(库, 编号), 执行者 = 外部执行者Of(节)
   if (!执行者 || !prompt.trim()) return false
+  const 模型 = 节点的模型(节)
+  if (!模型?.model || !模型.effort) throw new Error('请选择此节点的模型和思考强度，再开始工作')
   const ext = 节.外部 || {}
   const 次 = (ext.attempt || 0) + 1
   // 11-25 用户：「用户可以随便构建外置节点」——「Agent 选择」页的开关只管节点分工能不能派它，用户自己建的照常开工。
@@ -111,7 +114,6 @@ async function 开工(根, 编号, prompt) {
   const 夹 = join(根, 外部记录夹相对(编号))
   await mkdir(夹, { recursive: true })
   const 记录 = join(夹, `第${次}次.jsonl`), 开始 = new Date()
-  const 模型 = 节点的模型(节) || 读子代理开关(根).模型[执行者.开关] || {}
   改(根, 编号, 旧 => ({ ...丢(旧, ['pid', 'reason', 'stopReason', 'endedAt', 'last', 'result']), attempt: 次, state: 'running', executor: 类型的执行者[节.类型],
     model: 模型.model || '', effort: 模型.effort || '', startedAt: 开始.toISOString(), log: join(外部记录夹相对(编号), `第${次}次.jsonl`),
     // 自动再试只试一次；用户点开始的，重新算。

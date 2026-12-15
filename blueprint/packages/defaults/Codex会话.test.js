@@ -9,7 +9,7 @@ import { 开信息库, 关信息库, 节点Of, 开节点, 待你的 } from './sr
 import { 改外部 } from './src/内核/节点.js'
 import { 程序覆盖 } from './src/外部agent/程序.js'
 import { 写子代理模型 } from './src/外部agent/开关.js'
-import { Codex说, Codex停, Codex在跑, Codex分叉, Codex当前模型, 读Codex对话, 关项目Codex, Codex清单, 对话记录相对 } from './src/外部agent/Codex会话.js'
+import { Codex说, Codex停, Codex在跑, Codex现场, Codex分叉, Codex当前模型, Codex连接参数, 读Codex对话, 关项目Codex, Codex清单, 对话记录相对 } from './src/外部agent/Codex会话.js'
 
 const 在mac = process.platform === 'darwin'
 const 歇 = ms => new Promise(好 => setTimeout(好, ms))
@@ -60,7 +60,24 @@ process.stdin.on('data', d => { 缓 += d; let i; while ((i = 缓.indexOf('\\n'))
     回({ turn: { id: 回合, status: 'inProgress', items: [] } })
     告('turn/started', { turn: { id: 回合 } })
     if (幕.实际) 告('thread/settings/updated', { threadSettings: 幕.实际 })
-    if (!幕.hang) setTimeout(() => {
+    if (幕.流) {
+      告('item/started', { turnId: 回合, item: { type: 'reasoning', id: 'think' } })
+      const 等检查 = (文件, 做) => {
+        const 钟 = setInterval(() => { if (existsSync(文件)) { clearInterval(钟); 做() } }, 10)
+      }
+      等检查('Codex思考已读取', () => {
+        告('item/completed', { turnId: 回合, item: { type: 'reasoning', id: 'think' } })
+        告('item/started', { turnId: 回合, item: { type: 'commandExecution', id: 'cmd' } })
+        等检查('Codex工具已读取', () => {
+          告('item/completed', { turnId: 回合, item: { type: 'commandExecution', id: 'cmd', command: 'printf fixture', exitCode: 0 } })
+          告('item/agentMessage/delta', { turnId: 回合, itemId: 'answer', delta: '半段' })
+          等检查('Codex正文已读取', () => {
+            告('item/completed', { turnId: 回合, item: { type: 'agentMessage', id: 'answer', text: 幕.say } })
+            完()
+          })
+        })
+      })
+    } else if (!幕.hang) setTimeout(() => {
       告('item/completed', { turnId: 回合, item: { type: 'fileChange', changes: [{ path: 'a.txt', kind: { type: 'add' } }] } })
       if (幕.img) {
         const savedPath = ${JSON.stringify(家)} + '/' + 幕.img
@@ -82,8 +99,31 @@ process.stdin.on('data', d => { 缓 += d; let i; while ((i = 缓.indexOf('\\n'))
   t.after(async () => { 关项目Codex(根); await 歇(50); 程序覆盖.delete('codex'); if (原家 === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = 原家; 关信息库(根); for (const 夹们 of [外, 夹, 家]) rmSync(夹们, { recursive: true, force: true }) })
   const 库 = 开信息库(根, { 新建: true })
   const 号 = 开节点(库, { 类型: 'codex', 名字: '美术概念' })
+  改外部(库, 号, 外 => ({ ...外, 模型: { model: 'codex-fixture', effort: 'medium' } }))
   return { 根, 库, 号, 家, 调用们: () => { try { return readFileSync(记, 'utf8').trim().split('\n').map(l => JSON.parse(l)) } catch { return [] } } }
 }
+
+test('Codex 原生连接在 macOS 上启用系统代理，保留调用方的网络环境', async () => {
+  const env = { HTTPS_PROXY: 'http://127.0.0.1:7897', NO_PROXY: 'localhost' }
+  const 连接 = await Codex连接参数('gpt-6.2-astra', env)
+  assert.deepEqual(连接, { 参数: 在mac ? ['--enable', 'respect_system_proxy'] : [], env, model: 'gpt-6.2-astra', provider: '' })
+})
+
+test('Codex 活动工具和正文分片在本轮结束前可见，完整回复沿用同一行', { skip: !在mac }, async t => {
+  const { 根, 库, 号 } = 搭(t, [{ 流: true, say: '半段变成完整回复。' }])
+  await Codex说(根, 号, '检查运行进度')
+  await 等到(() => Codex现场(根, 号)?.运行进度.阶段 === '思考', '思考')
+  writeFileSync(join(根, 'Codex思考已读取'), '')
+  await 等到(() => Codex现场(根, 号)?.运行进度.工具名们.includes('Bash'), '运行命令')
+  writeFileSync(join(根, 'Codex工具已读取'), '')
+  await 等到(() => Codex现场(根, 号)?.条们.some(条 => 条.文 === '半段'), '正文分片')
+  const { 步骤ID } = Codex现场(根, 号).条们.find(条 => 条.文 === '半段')
+  assert.ok(!(await 读Codex对话(根, 号)).some(条 => 条.步骤ID === 步骤ID))
+  writeFileSync(join(根, 'Codex正文已读取'), '')
+  await 等到(() => 节点Of(库, 号).外部?.state === 'done', '完成')
+  assert.deepEqual((await 读Codex对话(根, 号)).filter(条 => 条.步骤ID === 步骤ID).map(条 => 条.文), ['半段变成完整回复。'])
+  assert.equal(Codex现场(根, 号), null)
+})
 
 test('Codex 用 Magpie 模型时继续历史，同源换模型沿用会话，网关离线后可切回原生', { skip: !在mac }, async t => {
   const { 根, 库, 号, 家, 调用们 } = 搭(t, [{ say: '原生。' }, { say: '网关。', 实际: { model: 'vendor/first' } }, { say: '另一模型。' }, { say: '切回。' }])
@@ -103,34 +143,39 @@ test('Codex 用 Magpie 模型时继续历史，同源换模型沿用会话，网
   const port = 网关.address().port
   mkdirSync(join(家, 'magpie'))
   writeFileSync(join(家, 'magpie', 'settings.json'), JSON.stringify({ port }))
+  assert.deepEqual(await Codex当前模型(根, { model: 'magpie:vendor/first' }),
+    { model: 'magpie:vendor/first', effort: 'ultra' })
+  assert.ok(调用们().find(调用 => 调用.method === 'config/read').argv.includes('model="vendor/first"'))
   const 说完 = async (话, 线程) => {
     await Codex说(根, 号, 话)
     await 等到(() => 节点Of(库, 号).外部?.state === 'done' && !Codex清单().some(会 => 会.根 === 根), 话)
     assert.equal(节点Of(库, 号).外部.线程, 线程)
   }
 
-  await 写子代理模型('codex', { model: 'codex-original' }, 根)
+  await 写子代理模型('codex', { model: 'cosmetic-project-default', effort: 'ultra' }, 根)
+  改外部(库, 号, e => ({ ...e, 模型: { model: 'codex-original', effort: 'low' } }))
   await 说完('原生提问', 'T1')
-  await 写子代理模型('codex', { model: 'magpie:vendor/first', effort: 'high' }, 根)
+  改外部(库, 号, e => ({ ...e, 模型: { model: 'magpie:vendor/first', effort: 'high' } }))
   await 说完('通过 Magpie 继续', 'T2')
   const 第一次网关 = 调用们().find(调用 => 调用.method === 'turn/start' && 调用.网关令牌)
   assert.equal(第一次网关.params.model, 'vendor/first')
   assert.equal(第一次网关.params.effort, 'high')
   assert.ok(第一次网关.argv.includes(`model_providers.blueprint_magpie.base_url="http://127.0.0.1:${port}/v1"`))
+  assert.ok(!第一次网关.argv.includes('respect_system_proxy'))
   assert.equal(节点Of(库, 号).外部.model, 'magpie:vendor/first')
   assert.ok(existsSync(join(根, 对话记录相对(号), '..', '对话-T1.jsonl')))
   assert.deepEqual((await 读Codex对话(根, 号)).filter(行 => 行.分叉锚).map(行 => 行.分叉锚), ['ForkU1', 'U2'])
 
-  改外部(库, 号, e => ({ ...e, 模型: { model: 'magpie:vendor/second' } }))
+  改外部(库, 号, e => ({ ...e, 模型: { model: 'magpie:vendor/second', effort: 'low' } }))
   await 说完('在 Magpie 内换模型', 'T2')
   assert.equal(调用们().find(调用 => 调用.method === 'thread/resume').params.threadId, 'T2')
-  assert.equal(调用们().filter(调用 => 调用.method === 'turn/start').at(-1).params.effort, undefined)
+  assert.equal(调用们().filter(调用 => 调用.method === 'turn/start').at(-1).params.effort, 'low')
   const 历史 = await 读Codex对话(根, 号)
   已连接 = false
   await assert.rejects(Codex说(根, 号, '网关离线'), /Magpie 未连接/)
   assert.equal(节点Of(库, 号).外部.线程, 'T2')
   assert.deepEqual(await 读Codex对话(根, 号), 历史)
-  改外部(库, 号, e => ({ ...e, 模型: { model: 'codex-native' } }))
+  改外部(库, 号, e => ({ ...e, 模型: { model: 'codex-native', effort: 'medium' } }))
   await 说完('回到原生', 'T3')
   assert.deepEqual(调用们().filter(调用 => 调用.method === 'thread/fork').map(调用 => 调用.params.modelProvider), ['blueprint_magpie', 'openai'])
   assert.deepEqual(调用们().filter(调用 => 调用.method === 'turn/start').map(调用 => [调用.params.model, 调用.网关令牌]),
@@ -160,7 +205,7 @@ test('Codex 会话：第一次开会话带开场、之后只送用户的话；�
   const 一 = 调用们().find(c => c.method === 'turn/start')
   assert.equal(一.params.input[0].text, '你是图上的「美术概念」。\n\n先出主角')
   assert.equal(调用们().find(c => c.method === 'thread/start').params.approvalPolicy, 'never')
-  assert.deepEqual(调用们()[0].argv, ['app-server'], 'Codex 自带的记忆照用户自己的设置，不替它关（11-30）')
+  assert.deepEqual(调用们()[0].argv, ['app-server', ...(在mac ? ['--enable', 'respect_system_proxy'] : [])], '启动参数允许系统代理并保留 Codex 自己的记忆偏好')
   assert.equal(节点Of(库, 号).外部.线程, 'T1', '会话号记下')
   assert.deepEqual(待你的(库).map(件 => 件.类), ['定'])
   assert.equal(await Codex说(根, 号, '再来一版', { 开场: '不该再带' }), 'start')
@@ -176,6 +221,23 @@ test('Codex 会话：第一次开会话带开场、之后只送用户的话；�
   assert.equal(条们[0].文, '先出主角', '记录里只有用户的话，不带开场')
   assert.deepEqual([条们[4].model, 条们[4].effort], ['codex-actual', 'high'])
   assert.deepEqual(await Codex当前模型(根, { model: 'codex-selected' }), { model: 'codex-selected', effort: 'ultra' })
+})
+
+test('Codex 选 Low 时，开线程和恢复线程后的每一轮都显式使用 Low', { skip: !在mac }, async t => {
+  const { 根, 库, 号, 调用们 } = 搭(t, [{ say: '第一轮。' }, { say: '第二轮。' }])
+  const model = 'codex-selected'
+  assert.equal((await Codex当前模型(根, { model })).effort, 'ultra')
+  改外部(库, 号, 外 => ({ ...外, 模型: { model, effort: 'low' } }))
+  for (const 话 of ['开始', '继续']) {
+    await Codex说(根, 号, 话)
+    await 等到(() => 节点Of(库, 号).外部.state === 'done' && !Codex清单().some(会 => 会.根 === 根), 话)
+  }
+  const 调用 = 调用们().filter(c => ['thread/start', 'thread/resume', 'turn/start'].includes(c.method))
+  assert.deepEqual(调用.map(({ method, params }) => [method, params.model, params.effort ?? params.config?.model_reasoning_effort]), [
+    ['thread/start', model, 'low'], ['turn/start', model, 'low'],
+    ['thread/resume', model, 'low'], ['turn/start', model, 'low'],
+  ])
+  assert.equal(节点Of(库, 号).外部.effort, 'low')
 })
 
 test('Codex 会话：在做的时候说话插进这一轮（steer）；暂停打断（interrupt），状态成停了；服务关了以后再说话接着原来的会话（resume）', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {

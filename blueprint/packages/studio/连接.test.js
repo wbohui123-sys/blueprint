@@ -185,6 +185,38 @@ test('新版模型目录优先使用独立服务，继续过滤已删除的路�
   assert.deepEqual((await f.manager.list()).routable, ['deepseek-account'])
 })
 
+test('系统设置可用模型目录里的网关和思考档保存 DSH 默认选择', async () => {
+  const f = fixture()
+  const provider = 'blueprint-magpie', model = 'deepseek/chat'
+  f.services.modelController = {
+    async catalog() {
+      return { default: f.services.agentDefaultModel.currentSelection(), routableProviders: [provider],
+        groups: [{ id: provider, models: [{ id: model }] }] }
+    },
+  }
+  f.services.llm.resolveCallConfig = async requested => {
+    assert.equal(requested.provider, provider)
+    assert.equal(requested.model, model)
+    if (requested.reasoningEffort && requested.reasoningEffort !== 'low') throw new Error('不支持此思考档')
+    return { ...requested, reasoningEffort: requested.reasoningEffort ?? 'high' }
+  }
+  const handle = connectionHandler(f.manager, (_, status, body) => ({ status, body }))
+  const 保存 = body => {
+    const req = Readable.from([JSON.stringify(body)])
+    req.method = 'POST'
+    req.headers = { 'content-type': 'application/json' }
+    return handle(req, {}, '/api/connections/default')
+  }
+  const 选择 = { provider, model, reasoningEffort: 'low' }
+  assert.deepEqual(await 保存(选择), { status: 200, body: { ok: true, value: 选择 } })
+  assert.deepEqual((await f.manager.modelCatalog()).default, 选择)
+  assert.equal((await 保存({ ...选择, reasoningEffort: 'unknown' })).status, 400)
+  assert.equal((await 保存({ ...选择, model: 'removed' })).status, 400)
+  assert.deepEqual(f.services.agentDefaultModel.currentSelection(), 选择)
+  assert.equal((await 保存({ provider, model })).status, 200)
+  assert.deepEqual(f.services.agentDefaultModel.currentSelection(), { provider, model })
+})
+
 test('内置连接可删除，重新创建管理器也不出现，删除后不会回退到环境凭据', async () => {
   const f = fixture({ keys: { DEEPSEEK_API_KEY: 'external-key' } })
   assert.equal((await f.manager.list()).providers.find(p => p.id === 'deepseek-official').deletable, true)

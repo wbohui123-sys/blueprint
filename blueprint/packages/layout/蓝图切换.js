@@ -1,6 +1,4 @@
-// 顶栏的蓝图名（11-22）：一张蓝图＝一个文件夹。点名字展开一张单子——顶上搜，每张蓝图一行（最近用过的在前，
-// 绿点在做、橙点等你，「…」里重命名、删除），底下两枚一样宽的钮：「从零开始」回一张空白蓝图，「继承项目」选一个已有的文件夹。
-// 换蓝图、新建、打开文件夹都在这一处；原来的「项目」窗和顶栏「新项目」「打开文件夹」两枚钮撤了（回收站/驾驶舱-2026-11-22/）。
+// 顶栏的项目列表按最近使用排序。绿点在做，橙点等你；可搜索和切换已有蓝图。
 // 11-23：「…」里多了加星标（主页左边那一列的「星标」组，记在本机偏好）和「存成模板…」（模板不在加节点面板里了：挑这张蓝图里的一棵树、起名，存进 ~/.blueprint/templates/，主页左边的模板组就有它）。
 /** 一张蓝图的母节点们 [{ 编号, 名字 }]：读它的树（`共用图纸读取` 认文件夹路径）。 */
 async function 母节点们Of(path) {
@@ -14,7 +12,7 @@ async function 存成模板请求(path, 要) {
     if (!data?.ok) throw new Error(data?.message || 译('没存成'));
     return data.value;
 }
-function BlueprintSwitcher({ current, shown, projects, preferences = {}, status, disabled = false, onOpen, onFromScratch, onFromFolder, onRefresh, rename, trash, onRemoved, onStar }) {
+function BlueprintSwitcher({ current, shown, projects, preferences = {}, status, disabled = false, onOpen, onOpenEnvironment, onRefresh, rename, trash, onRemoved, onStar }) {
     use界面语言(react);
     const [open, setOpen] = react.useState(false), [query, setQuery] = react.useState('');
     const [menu, setMenu] = react.useState(''), [editing, setEditing] = react.useState(null);
@@ -63,7 +61,6 @@ function BlueprintSwitcher({ current, shown, projects, preferences = {}, status,
         close();
         if (!(shown && current?.key === project.key)) void onOpen(project);
     };
-    const start = 做 => { if (disabled || working) return; close(); void 做(); };
     const save = async (project, name) => {
         if (naming.current?.key !== project.key) return;
         name = name.trim(); edit(null);
@@ -88,7 +85,7 @@ function BlueprintSwitcher({ current, shown, projects, preferences = {}, status,
         } catch (error) { setMessage(error.message || String(error)); }
         finally { deleting.current = false; setWorking(false); }
     };
-    // 上下键在搜索框、各行、底下两枚钮之间走；Esc 先收「…」和改名，再收整张单子。
+    // 上下键在搜索框与各行之间走；Esc 先收「…」和改名，再收整张单子。
     const onKeyDown = event => {
         if (event.defaultPrevented || event.isComposing) return;
         if (event.key === 'Escape') {
@@ -97,7 +94,7 @@ function BlueprintSwitcher({ current, shown, projects, preferences = {}, status,
             return;
         }
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-        const items = [...root.current.querySelectorAll('.bp-switcher-search input,.bp-switcher-open,.bp-switcher-foot button')].filter(item => !item.disabled);
+        const items = [...root.current.querySelectorAll('.bp-switcher-search input,.bp-switcher-open')].filter(item => !item.disabled);
         const at = items.indexOf(document.activeElement);
         if (at < 0) return;
         event.preventDefault();
@@ -141,10 +138,10 @@ function BlueprintSwitcher({ current, shown, projects, preferences = {}, status,
     };
     // 11-23 用户：「这个地方改成项目列表」——顶栏这枚钮不再写当前蓝图的名字，就叫「项目列表」；当前是哪张，停上去看（title）、点开看高亮的那行。
     const name = 译('项目列表');
-    return h('div', { ref: root, className: 'bp-switcher-wrap', onKeyDown,
+    const switcher = h('div', { ref: root, className: 'bp-switcher-wrap', onKeyDown,
         onPointerDown: event => { if (menu && !event.target?.closest?.('.bp-switcher-menu,.bp-switcher-more')) setMenu(''); } },
         h('button', { ref: trigger, type: 'button', className: 'bp-project-entry bp-blueprint-name', 'aria-haspopup': 'dialog', 'aria-expanded': open,
-            'aria-controls': open ? 'bp-switcher' : undefined, title: shown && current ? current.name + ' · ' + current.path : 译('换一张蓝图，或开一张新的'), onClick: () => open ? close() : setOpen(true) },
+            'aria-controls': open ? 'bp-switcher' : undefined, title: shown && current ? current.name + ' · ' + current.path : name, onClick: () => open ? close() : setOpen(true) },
             h('span', { className: 'bp-blueprint-label' }, name),
             h('span', { className: 'bp-blueprint-caret', 'aria-hidden': true })),
         open ? h('div', { id: 'bp-switcher', className: 'bp-switcher', role: 'dialog', 'aria-label': 译('蓝图') },
@@ -154,10 +151,10 @@ function BlueprintSwitcher({ current, shown, projects, preferences = {}, status,
                     onKeyDown: event => { if (event.key === 'Enter' && !event.isComposing && 名单[0]) { event.preventDefault(); choose(名单[0]); } } })),
             message ? h('p', { className: 'bp-switcher-error', role: 'alert' }, message) : null,
             h('ul', { className: 'bp-switcher-list', 'aria-label': 译('蓝图'), 'aria-busy': working || undefined },
-                名单.length ? 名单.map(row) : h('li', { className: 'bp-switcher-empty' }, query.trim() ? 译('没有对得上的蓝图') : 译('还没有别的蓝图'))),
-            h('div', { className: 'bp-switcher-foot' },
-                h('button', { type: 'button', disabled: disabled || working, title: 译('回到一张空白蓝图，建第一个节点时才建文件夹'), onClick: () => start(onFromScratch) }, h('b', { 'aria-hidden': true }, '＋'), 译('从零开始')),
-                h('button', { type: 'button', disabled: disabled || working, title: 译('选一个已有的文件夹，节点就在里面干活'), onClick: () => start(onFromFolder) }, h('b', { 'aria-hidden': true }, '＋'), 译('继承项目')))) : null);
+                名单.length ? 名单.map(row) : h('li', { className: 'bp-switcher-empty' }, query.trim() ? 译('没有对得上的蓝图') : 译('还没有别的蓝图')))) : null);
+    return h(react.Fragment, null, switcher,
+        onOpenEnvironment ? h('button', { type: 'button', className: 'bp-project-entry bp-open-environment', disabled: disabled || working,
+            onClick: () => { close(); void onOpenEnvironment(); } }, 译('打开环境')) : null);
 }
 
 /**

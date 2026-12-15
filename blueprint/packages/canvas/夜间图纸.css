@@ -6,31 +6,7 @@
   .bpc .bpc-home-list {
     background:var(--skin-nav);
   }
-  .bpc :is(.bpc-home-ask,.bpc-home-attach,.bpc-home-mode-btn) {
-    background:var(--surface);
-    border-color:var(--line-strong);
-  }
-  .bpc .bpc-home-ask:is(:focus-within,[data-drag]) {
-    border-color:var(--skin-focus);
-  }
-  .bpc :is(.bpc-home-attach,.bpc-home-mode-btn):hover:not(:disabled) {
-    background:var(--skin-hover);
-  }
-  .bpc .bpc-home-modes {
-    background:var(--skin-raised);
-    border-color:var(--line-strong);
-    box-shadow:0 6px 20px #0006;
-  }
-  .bpc .bpc-home-modes button:is(:hover,:focus-visible) {
-    background:var(--skin-hover);
-  }
-  .bpc .bpc-home-go {
-    color:var(--workspace);
-  }
-  .bpc .bpc-home-go:hover:not(:disabled) {
-    background:var(--skin-secondary);
-  }
-  .bpc .bpc-home :is(.bpc-home-model,.bpc-home-more,.bpc-home-label):focus-visible {
+  .bpc .bpc-home :is(.bpc-home-more,.bpc-home-label):focus-visible {
     outline:1px solid var(--skin-focus)!important;
     outline-offset:2px;
   }
@@ -70,14 +46,6 @@
 
   .bpc .bpc-inbox[data-level=回答] .bpc-inbox-head {
     color:var(--workspace);
-  }
-
-  .bpc .bpc-vs-card.is-reset {
-    background:repeating-linear-gradient(135deg,var(--surface) 0 6px,var(--skin-line) 6px 7px);
-    border-color:var(--line-strong);
-  }
-  .bpc .bpc-vs-card.is-reset[data-at=mid]:hover {
-    background:repeating-linear-gradient(135deg,var(--skin-hover) 0 6px,var(--line-strong) 6px 7px);
   }
 
   .bpc .bpc-add-panel {

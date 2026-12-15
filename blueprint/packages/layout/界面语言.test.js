@@ -135,7 +135,6 @@ test('每个 client.js 都带着界面语言机制，英文表只嵌在 layout',
     }
 });
 
-// 10-21：canvas 生成器截取 studio 的重启确认框时丢了 async，client.js 解析不了，整个画布加载失败。
 test('每个 client.js 都能解析', () => {
     for (const pkg of 界面包) {
         const 查 = spawnSync(process.execPath, ['--check', fileURLToPath(new URL(`blueprint/packages/${pkg}/client.js`, root))], { encoding: 'utf8' });

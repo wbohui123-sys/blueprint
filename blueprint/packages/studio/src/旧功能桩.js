@@ -1,7 +1,7 @@
 /**
  * 旧功能的桩（2026-11-09 搬回 Blueprint 前端）：新系统里没有这些功能，接口和界面留着（他「保留所有前端」），
  * 这里只回一个不让调用方崩的值。以后要哪个，再接新系统。
- * 出处：旧 node 的 回答、人工审核、条件等待、纸条等待、会话（续工）、重启、项目隔离；旧 context 的 公共前缀。
+ * 出处：旧 node 的 回答、人工审核、条件等待、纸条等待、会话（续工）、项目隔离；旧 context 的 公共前缀。
  * 协作方式（co-create／solo）11-22 撤了。
  */
 const 没有 = 功能 => { throw new Error(`新系统里没有${功能}`) }
@@ -11,10 +11,9 @@ export const 读人工审核 = async () => ({ enabled: true, mode: '', solo: fal
 export const 自动批准 = async () => null
 export const 复查项目等待 = async () => 0
 
-// 纸条、续工、重启
+// 纸条、续工
 export const 停下等回条 = async () => ({ stopped: false, waitingForNotes: [] })
 export const 准备节点续工 = async (_ctx, _root, id) => ({ id, resumable: true, completed: false, waitingForChildren: [] })
-export const 重启节点 = async () => 没有('节点重启：要重做，对 Producer 说')
 
 // 项目隔离：终端不再套项目沙箱
 export const 在项目终端执行域 = (_ctx, _agent, fn) => fn()

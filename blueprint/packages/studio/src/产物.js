@@ -1,8 +1,8 @@
 /** 产物是现有会话事实的只读投影。记录来源，不把文件修改次数冒充内容快照。 */
 import { open, realpath, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { resolve, relative, extname, basename, sep, isAbsolute } from 'node:path'
-import { 检查产物, 网页入口, 允许产物路径, 允许预览路径, 文本产物扩展名 } from './借来的/产物.js'
+import { resolve, extname, basename, sep, isAbsolute } from 'node:path'
+import { 检查产物, 网页入口, 允许产物路径, 允许预览路径, 文本产物扩展名, 项目内产物路径 } from './借来的/产物.js'
 import { nativeFileManager, openNativeAssociatedPath, revealNativePath } from '@deepseek-ai/dsh-native-command'
 import { 展开工具调用 } from './借来的/杂项.js'
 import { 是上下文消息, 工具调用Of, 工具结果Of, 工具结果失败 } from './借来的/消息协议.js'
@@ -23,13 +23,11 @@ const timeOf = x => typeof x === 'number' ? x : Date.parse(x) || 0
 export function 产物路径(root, input, { cwd = root, any = false, includeTemporary = false, includeEvidence = false } = {}) {
   if (typeof input !== 'string' || !input.trim() || /[\0\r\n]/.test(input)) return null
   let value = input.trim().replace(/^<|>$/g, '')
-  if (/^[a-z][a-z\d+.-]*:/i.test(value)) return null
   try { value = decodeURIComponent(value) } catch { return null }
   // Markdown 的行号与锚点不属于文件路径。
   value = value.replace(/#.*$/, '').replace(/:\d+(?::\d+)?$/, '')
-  const path = relative(resolve(root), resolve(root, cwd, value)).split(sep).join('/')
-  if (!path || path.startsWith('../') || path === '..' || path.startsWith('/')) return null
-  if (!允许产物路径(path, {includeTemporary, includeEvidence})) return null
+  const path = 项目内产物路径(root, value, cwd)
+  if (!path || !允许产物路径(path, {includeTemporary, includeEvidence})) return null
   const kind = 类型.get(extname(path).slice(1).toLowerCase())
   return kind || any ? { path, kind: kind || 产物类型(path) } : null
 }
@@ -245,9 +243,12 @@ export function 产物范围(sessions, chosen, roster, scope = 'branch') {
 
 /** realpath 再验边界，符号链接不能把项目外的文件送进预览。 */
 export async function 安全产物文件(root, path, { preview = false } = {}) {
-  const base = await realpath(root), file = await realpath(resolve(root, path))
-  if (!file.startsWith(base + sep)) throw new Error('文件位于项目外')
-  const paths = [relative(base, resolve(base, path)), relative(base, file)].map(value => value.split(sep).join('/'))
+  const entry = 项目内产物路径(root, path)
+  if (!entry) throw new Error('文件位于项目外')
+  const base = await realpath(root)
+  const file = await realpath(resolve(base, entry)), target = 项目内产物路径(base, file)
+  if (!target) throw new Error('文件位于项目外')
+  const paths = [entry, target]
   if (paths.some(value => value.split('/').some(part => /^\.git$/i.test(part)))) throw new Error('Git 管理文件不提供预览')
   if (preview || paths.some(value => value.split('/').includes('.agents'))) {
     if (paths.some(value => !允许预览路径(value, { includeTemporary: true, includeEvidence: true }))) throw new Error('隐藏配置不提供预览')

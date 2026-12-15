@@ -20,8 +20,9 @@ import { validateConnectionRequest } from './连接.js'
 import { ACP检查账号, ACP模型目录, ACP试跑, 查Kimi账号, 读Kimi额度 } from '../../defaults/src/外部agent/ACP会话.js'
 import { ACP模型标识 } from '../../defaults/src/外部agent/ACP模型.js'
 import { 查Claude模型 as 查Claude模型目录 } from '../../defaults/src/外部agent/Claude会话.js'
-import { Codex当前模型, CodexMagpie参数 } from '../../defaults/src/外部agent/Codex会话.js'
+import { Codex当前模型, Codex连接参数 } from '../../defaults/src/外部agent/Codex会话.js'
 import { 查Magpie, MagpieClaude环境, Magpie关闭提示, Magpie已适配, Magpie模型档, Magpie测试键, 用Magpie模型 } from '../../defaults/src/外部agent/Magpie.js'
+import { 记分工网关 } from '../../defaults/src/外部agent/可派.js'
 import { 找命令 } from './软件.js'
 
 const 名字 = Object.fromEntries(外部Agent们.map(项 => [项.key, 项.名]))
@@ -171,10 +172,10 @@ export async function 试跑子代理(key, { 管理端口, 设置 = {} } = {}) {
     } else if (key === 'codex') {
       try {
         const 回答 = join(根, '回答.txt')
-        const 网关 = await CodexMagpie参数(设置.model, 干净环境())
-        const 参数 = [...网关.参数, ...启动参数Of('codex', 网关.provider ? { effort: 设置.effort } : 设置)]
+        const 连接 = await Codex连接参数(设置.model, 干净环境())
+        const 参数 = [...连接.参数, ...启动参数Of('codex', 连接.provider ? { effort: 设置.effort } : 设置)]
         const run = await 跑在(套([...where.命令, 'exec', ...参数, '--skip-git-repo-check', '--ephemeral',
-          '--dangerously-bypass-approvals-and-sandbox', '-o', 回答, 试跑问题], 网关.env), 120000)
+          '--dangerously-bypass-approvals-and-sandbox', '-o', 回答, 试跑问题], 连接.env), 120000)
         结果 = 解析Codex试跑({ ...run, answer: await readFile(回答, 'utf8').catch(() => '') })
       } catch (error) { 结果 = { 通过: false, 说明: error.message } }
     } else {
@@ -238,9 +239,11 @@ async function 开终端登录(key, region) {
 /* ───────── 测试记录：哪家 → 最近一次测试的结果（带当时的模型和思考程度） ─────────
    换模型不用重新测（10-18 用户）；重新登录才作废。 */
 export const 测试结果Of = (记录, key) => typeof 记录?.[key]?.通过 === 'boolean' ? 记录[key] : null
+const 已通过Agent检测 = (记录, key) => 测试结果Of(记录, key)?.通过 === true
+  || (Magpie已适配(key) && 测试结果Of(记录, Magpie测试键(key))?.通过 === true)
 const 可测试 = (key, 检查) => 检查?.程序?.在 === true && (检查.登录 === true || (是ACP(key) && 检查.登录 == null))
 const 用Magpie = (key, 设置) => 用Magpie模型(key, 设置?.model)
-const 就绪Of = (检查, 测试) => Object.fromEntries(Object.keys(名字).map(key => [key,
+const 就绪Of = (检查, 测试, 范围) => Object.fromEntries(范围.map(key => [key,
   可测试(key, 检查?.[key]) && 测试结果Of(测试, key)?.通过 === true]))
 
 const 项目设置栏 = ['模型', '偏好']
@@ -264,6 +267,7 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
     if (Magpie待返回) return Magpie待返回
     if (!刷新 && Magpie目录 && Date.now() - Magpie查于 < 5000) return Magpie目录
     Magpie待返回 = Promise.resolve().then(读Magpie).catch(() => ({ 已连接: false, 模型们: [] })).then(结果 => {
+      记分工网关(结果)
       Magpie安装 = 结果.已连接 ? null : 检测Magpie安装()
       Magpie目录 = { ...结果, 已安装: 结果.已连接 || !!Magpie安装 }
       Magpie查于 = Date.now()
@@ -272,8 +276,9 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
     return Magpie待返回
   }
   const 已停用Magpie = { 已启用: false, 已连接: false, 模型们: [] }
-  const MagpieOf = async (刷新 = false) => (await 默认设置.read()).Magpie启用 === false ? 已停用Magpie
-    : { ...await 查Magpie状态(刷新), 已启用: true }
+  const Magpie已启用 = async () => (await 默认设置.read()).Magpie启用 !== false
+  const MagpieOf = async (刷新 = false) => await Magpie已启用() ? { ...await 查Magpie状态(刷新), 已启用: true } : 已停用Magpie
+  const Magpie面板状态 = async 状态 => ({ ...状态, 已启用: await Magpie已启用(), 适配执行者: Magpie适配执行者 })
   const 连接Magpie = () => {
     if (Magpie连接中) return Magpie连接中
     Magpie连接中 = (async () => {
@@ -366,13 +371,13 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
     if (旧 && (!刷新 || 旧.待) && 旧.到期 > Date.now()) return 旧.结果
     for (const [id, 项] of 原生模型缓存) if (项.到期 <= Date.now()) 原生模型缓存.delete(id)
     const 新 = { 到期: Date.now() + 60_000, 待: true }
-    新.结果 = Promise.resolve().then(() => 查当前({ 根: 根 || undefined, 设置 })).catch(() => null).finally(() => { 新.待 = false })
+    新.结果 = Promise.resolve().then(() => 查当前({ 根: 根 || undefined, 设置 }))
+      .catch(error => ({ 错: error?.message || String(error) })).finally(() => { 新.待 = false })
     原生模型缓存.set(键, 新)
     return 新.结果
   }
   const 目录Of = async (key, 根, 刷新, model = '', 本机) => {
     const 设置 = ((根 ? 读子代理开关(根) : 本机 ?? await 默认设置.read()).模型?.[key] ?? 默认子代理模型[key]) || {}
-    const Magpie = 用Magpie(key, 设置)
     const 网关目录 = Magpie已适配(key) ? MagpieOf().then(网关 => 网关.模型们.map(行 => ({
       ...行, 档们: Magpie模型档(key, 行),
     }))) : []
@@ -380,9 +385,15 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
       const Agent = Agent按键[key]
       const 查询模型 = model || 设置.model || ''
       const 查询Magpie = 用Magpie模型(key, 查询模型)
-      const [目录, 网关] = await Promise.all([读ACP模型(Agent, 根, 刷新, 查询Magpie ? '' : 查询模型), 网关目录])
-      if (查询Magpie) return { ...目录, 错: 网关.some(行 => 行.id === 查询模型) ? undefined : '此 Magpie 模型暂不可用',
-        设置, 模型们: [...目录.模型们, ...网关], 当前: { model: 查询模型, effort: 设置.model === 查询模型 ? 设置.effort : '' } }
+      const [目录, 网关] = await Promise.all([读ACP模型(Agent, 根, 刷新, 查询模型), 网关目录])
+      if (查询Magpie) {
+        const 原生 = 目录.错 ? (await 读ACP模型(Agent, 根, false)).模型们 : 目录.模型们
+        const 当前档 = 目录.当前?.model === 查询模型 ? 目录.当前.effort : ''
+        const 已选档 = 设置.model === 查询模型 ? 设置.effort : ''
+        return { ...目录, 错: 网关.some(行 => 行.id === 查询模型) ? 目录.错 : '此 Magpie 模型暂不可用',
+          设置, 模型们: [...原生.filter(行 => !用Magpie模型(key, 行.id)), ...网关],
+          当前: { model: 查询模型, effort: 已选档 || 当前档 || '' } }
+      }
       if (查询模型 && 目录.错) {
         const { 模型们 } = await 读ACP模型(Agent, 根, false)
         return { ...目录, 模型们: [...模型们, ...网关], 设置 }
@@ -393,15 +404,23 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
       const 生效档 = 设置.effort || (生效模型 === 目录.当前?.model ? 目录.当前.effort : '') || ''
       return { ...目录, 模型们, 设置, 当前: 生效模型 || 生效档 ? { model: 生效模型, effort: 生效档 } : null }
     }
-    const [目录, 读取, 网关] = await Promise.all([key === 'codex' ? Codex模型目录(刷新) : null,
-      读原生模型(key, 根, Magpie ? { model: '', effort: '' } : 设置, 刷新), 网关目录])
-    const 帐号 = 读取?.当前
+    const 继承Codex项目档 = key === 'codex' && !用Magpie模型(key, model) && !用Magpie模型(key, 设置.model)
+    const 查询设置 = model && model !== 设置.model ? { model, effort: 继承Codex项目档 ? 设置.effort || '' : '' } : 设置
+    const Magpie = 用Magpie(key, 查询设置)
+    const Claude网关 = Magpie && key === 'claudeCode'
+    const [目录, 读取, 网关, Claude实际] = await Promise.all([key === 'codex' ? Codex模型目录(刷新) : null,
+      读原生模型(key, 根, Claude网关 ? { model: '', effort: '' } : 查询设置, 刷新), 网关目录,
+      Claude网关 && !查询设置.effort ? 读原生模型(key, 根, 查询设置, 刷新) : null])
+    const 帐号 = Claude网关 ? Claude实际?.当前 : 读取?.当前
     const 模型们 = (目录?.模型们 || 读取?.模型们 || Claude模型们.map(项 => ({ ...项, 档们: Claude档们 }))).filter(项 => 项.id)
     模型们.push(...网关)
-    const 生效模型 = Magpie ? 设置.model : 帐号?.model || 设置.model || ''
+    const 生效模型 = Magpie ? 查询设置.model : 帐号?.model || 设置.model || ''
     const 档们 = key === 'claudeCode' ? 读取?.档们 ?? Claude档们 : undefined
-    const 生效档 = 帐号 && !Magpie ? 帐号.effort || '' : 设置.effort || 模型们.find(项 => 项.id === 生效模型)?.默认档 || ''
-    return { ...目录, ...读取, 模型们, 设置, 当前: 生效模型 || 生效档 ? { model: 生效模型, effort: 生效档 } : null, ...(档们 ? { 档们 } : {}) }
+    const 帐号档 = !Magpie || 帐号?.model === 生效模型 ? 帐号?.effort : ''
+    const 生效档 = 帐号档 || 查询设置.effort || (key === 'codex' ? '' : 模型们.find(项 => 项.id === 生效模型)?.默认档) || ''
+    const 错 = Claude网关 ? Claude实际?.错 : 目录?.错 || 读取?.错
+    return { ...目录, ...读取, 错, 模型们, 设置,
+      当前: 生效模型 || 生效档 ? { model: 生效模型, effort: 生效档 } : null, ...(档们 ? { 档们 } : {}) }
   }
   const 清模型 = key => {
     if (key === 'codex') codex模型 = null
@@ -411,11 +430,11 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
   // DSH 卡的模型就是项目的全局模型：一并带回，页面不另问。读的时候记下这个项目是哪个会话问的，保存以后再读还用它。
   const 会话们 = new Map()
   const 全局模型 = async 根 => { try { return 根 && 会话们.has(根) ? await 全局模型Of(会话们.get(根), 根) : null } catch { return null } }
-  const 就绪状态 = async (设置, 记录) => {
-    const 键们 = Object.keys(名字).filter(key => 用Magpie(key, 设置.模型?.[key]))
-    const 就绪 = 就绪Of(上次, 记录)
+  const 就绪状态 = async (设置, 记录, 范围 = Object.keys(名字), 刷新 = false) => {
+    const 键们 = 范围.filter(key => 用Magpie(key, 设置.模型?.[key]))
+    const 就绪 = 就绪Of(上次, 记录, 范围)
     if (!键们.length) return { 检查: 上次, 测试: 记录, 就绪 }
-    const 网关 = await MagpieOf()
+    const 网关 = await MagpieOf(刷新)
     const 测试 = { ...记录 }
     for (const key of 键们) {
       const 模型 = 设置.模型[key].model, 已测 = 记录[Magpie测试键(key)]
@@ -428,8 +447,10 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
     const 模型 = await 全局模型(根), 记录 = await 读测试()
     const 默认 = await 默认设置.read()
     const 设置 = 根 ? { ...读子代理开关(根), 开关: 默认.开关, 共享能力: 默认.共享能力 } : 默认
+    const 原生测试 = Object.fromEntries(Object.keys(名字).map(key => [key, 测试结果Of(记录, key)]))
+    const 可启用 = Object.fromEntries(Object.keys(名字).map(key => [key, 已通过Agent检测(记录, key)]))
     return { ...设置, 目录: Agent管理目录, ...(根 ? { 新建默认一致: JSON.stringify(验子代理设置(设置)) === JSON.stringify(验子代理设置(默认)) } : {}),
-      ...await 就绪状态(设置, 记录), 状态序, 项目: !!根, 全局模型: 模型 }
+      ...await 就绪状态(设置, 记录), 原生测试, 可启用, 状态序, 项目: !!根, 全局模型: 模型 }
   }
   // 模型和偏好本次改了哪几项，就把哪几项记为新项目的初始值。
   const 项目保存结果 = async (根, 改动) => {
@@ -508,11 +529,14 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
     查着.set(key, 这次)
     return 这次
   }
-  const 外部状态 = async (根, { 立即 = false } = {}) => {
+  const 外部状态 = async (根, { 立即 = false, 键们 } = {}) => {
     const 读开关 = async () => (await 默认设置.read()).开关
     const 开关 = await 读开关()
-    await Promise.all(Object.keys(名字).filter(key => 开关[key]).map(key => 查(key, !立即)))
-    const { 就绪 } = await 就绪状态(根 ? 读子代理开关(根) : await 默认设置.read(), await 读测试())
+    // 确认方案只重查实际选中的外部 Agent。仅用 DSH 时只需本机开关。
+    const 范围 = Object.keys(名字).filter(key => !键们 || 键们.includes(key))
+    if (!范围.length) return { 开关, 就绪: {} }
+    await Promise.all(范围.filter(key => 开关[key]).map(key => 查(key, !立即)))
+    const { 就绪 } = await 就绪状态(根 ? 读子代理开关(根) : await 默认设置.read(), await 读测试(), 范围, 立即)
     return { 开关: await 读开关(), 就绪 }
   }
   const 首页模型目录 = async 根 => {
@@ -527,19 +551,19 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
   }
   const 刷新已有测试 = async () => {
     const 记录 = await 读测试()
-    await Promise.all(Object.keys(名字).filter(key => 测试结果Of(记录, key)?.通过
-      || (Magpie已适配(key) && 测试结果Of(记录, Magpie测试键(key))?.通过)).map(key => 查(key, true)))
+    const 检测 = Object.keys(名字).filter(key => 已通过Agent检测(记录, key)).map(key => 查(key, true))
+    if (Magpie适配执行者.some(key => 记录[Magpie测试键(key)]?.通过)) 检测.push(MagpieOf())
+    await Promise.all(检测)
   }
   const 验开启 = async (key, 设置) => {
     if (!Object.hasOwn(名字, key)) throw new Error('没有这家 Agent')
     const now = (await 查(key))[key]
     if (!now.程序.在) throw new Error(`${名字[key]} 程序不在：${now.程序.说明}`)
-    if (用Magpie(key, 设置.模型?.[key])) {
-      if (!(await 就绪状态(设置, await 读测试())).就绪[key]) throw new Error('请先用选中的 Magpie 模型通过检测')
-      return
-    }
+    // 开关保留用户对 Agent 的选择。模型和网关的实时可用性由就绪状态判断。
+    if (已通过Agent检测(await 读测试(), key)) return
+    if (用Magpie(key, 设置.模型?.[key])) throw new Error('请先用选中的 Magpie 模型通过检测')
     if (!可测试(key, now)) throw new Error(`${名字[key]} 还没登录或登录状态查不清，先重新登录`)
-    if (!测试结果Of(await 读测试(), key)?.通过) throw new Error(`${名字[key]} 还没测试通过，先点「检测」`)
+    throw new Error(`${名字[key]} 还没测试通过，先点「检测」`)
   }
   const 验设置变化 = async (设置, 旧, 根 = null) => {
     for (const key of Object.keys(名字)) {
@@ -560,19 +584,25 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
       if (rel === '/api/subagents/status' && req.method === 'GET') return json(res, 200, { ok: true, value: await 外部状态() })
       if (rel === '/api/subagents/magpie' && req.method === 'GET') {
         const 刷新 = new URL(req.url, 'http://x').searchParams.get('refresh') === '1'
-        return json(res, 200, { ok: true, value: { ...await MagpieOf(刷新), 适配执行者: Magpie适配执行者 } })
+        return json(res, 200, { ok: true, value: await Magpie面板状态(await 查Magpie状态(刷新)) })
       }
       if (rel === '/api/subagents/magpie/connect' && req.method === 'POST') {
         validateConnectionRequest(req)
-        const 状态 = (await 默认设置.read()).Magpie启用 === false ? 已停用Magpie : { ...await 连接Magpie(), 已启用: true }
-        return json(res, 200, { ok: true, value: { ...状态, 适配执行者: Magpie适配执行者 } })
+        return json(res, 200, { ok: true, value: await Magpie面板状态(await 连接Magpie()) })
       }
       if (rel === '/api/subagents/magpie/switch' && req.method === 'POST') {
         validateConnectionRequest(req)
         const { on } = await 体(req)
         if (typeof on !== 'boolean') throw new Error('Magpie 开关值无效')
-        await 排队保存(async () => 默认设置.write({ ...await 默认设置.read(), Magpie启用: on }))
-        return json(res, 200, { ok: true, value: { ...await MagpieOf(true), 适配执行者: Magpie适配执行者 } })
+        return await 排队保存(async () => {
+          const 状态 = await 查Magpie状态(true)
+          if (on && (!状态.已连接 || 状态.目录失败 || !状态.模型们.length)) {
+            const message = !状态.已连接 ? '请先连接 Magpie' : 状态.目录失败 ? '模型目录暂不可用' : '还没有可用模型'
+            return json(res, 200, { ok: false, message, value: await Magpie面板状态(状态) })
+          }
+          await 默认设置.write({ ...await 默认设置.read(), Magpie启用: on })
+          return json(res, 200, { ok: true, value: await Magpie面板状态(状态) })
+        })
       }
       if (rel === '/api/subagents/quota' && req.method === 'GET') {
         const { 开关, 就绪 } = await 外部状态()
@@ -664,7 +694,8 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
         const key = 查询.get('agent'), 刷新 = 查询.get('refresh') === '1'
         if (key && !Object.hasOwn(名字, key)) throw new Error('没有这家 Agent')
         const model = 查询.get('model') || ''
-        if (model && (!是ACP(key) || !安全Agent模型名(key, model))) throw new Error('外部 Agent 模型无效')
+        const 可查模型 = 是ACP(key) || ['codex', 'claudeCode'].includes(key)
+        if (model && (!可查模型 || !安全Agent模型名(key, model))) throw new Error('外部 Agent 模型无效')
         const 根 = await 查询根(查询)
         const keys = key ? [key] : ['codex', 'claudeCode']
         const value = Object.fromEntries(await Promise.all(keys.map(async key => [key, await 目录Of(key, 根, 刷新, model)])))

@@ -48,7 +48,10 @@ window.__ModuleLoader__.load({
     // 11-18：三种节点（Chief of Staff 开部门；Owner 请自己的 Worker）。Platform（11-20 由 Integrator 改名）是岗位叫 Platform 的 Owner。
     const 种类名 = { chief: "Chief of Staff", owner: "Owner", worker: "Worker" };
     const 标题名 = 节 => 节.种类 === "chief" ? "Chief of Staff" : 节.名字;
-    const 头 = 节 => h("header", { className: "bpp-head" }, h("span", null, `${种类名[节.种类] || 节.种类} / ${节.编号}`), h("h2", null, 标题名(节)));
+    const 节点类型名 = 节 => 节.类型 === "普通" ? 译("通用")
+      : 节.类型 === "专家" ? 节.大师 || 译("自定义节点")
+      : 节.类型 || 种类名[节.种类] || 节.种类 || 译("节点");
+    const 头 = 节 => h("header", { className: "bpp-head" }, h("span", null, `${节点类型名(节)} · ${节.编号}`), h("h2", null, 标题名(节)));
     const 空 = 文 => h("p", { className: "bpp-empty" }, 文);
     const 段 = (题, 说明, ...内容) => h("section", { className: "bpp-section" }, h("h3", null, 题), 说明 ? h("p", { className: "bpp-note" }, 说明) : null, ...内容);
     const 错条 = 错 => 错 ? h("p", { className: "bpp-error", role: "alert" }, 错) : null;
@@ -441,7 +444,7 @@ window.__ModuleLoader__.load({
           项.插.一句 && !是页 ? h("p", { key: "s", className: "bpp-note" }, 项.插.一句) : null,
           现拼(项) && !专 && !项目岗位 ? h(现在的字, { key: "live" + 项.plugin + 节.编号, 项目: 项目Of(node), 编号: 节.编号, 块: 项.plugin }) : null,
           岗位块 ? h("div", { key: "role", className: "bpp-seg-f" },
-            h("span", null, 译("岗位页（和「基础」里的是同一份）") + (岗位.技能们.length ? " · " + 译("另外带上这些技能的全文：{list}", { list: 岗位.技能们.join(" · ") }) : "")),
+            h("span", null, 译("岗位页") + (岗位.技能们.length ? " · " + 译("另外带上这些技能的全文：{list}", { list: 岗位.技能们.join(" · ") }) : "")),
             h("textarea", { className: "is-body is-short", value: 岗位.文, onChange: e => 岗位.改(e.target.value) }),
             h("div", { className: "bpp-seg-act" }, h("button", { type: "button", className: "bpp-button is-primary", disabled: 岗位.忙, onClick: () => void 岗位.存() }, 岗位.忙 ? 译("保存中…") : 译("保存")))) :
           项目岗位 ? h(岗位编辑, { key: "role" + 节.大师, 名: 节.大师 }) :
@@ -462,7 +465,7 @@ window.__ModuleLoader__.load({
       return h("div", { className: "bpp-page" },
         专 ? h("header", { className: "bpp-head" }, h("span", null, 称Of(节)), h("h2", null, 译("插槽")),
             h("p", { className: "bpp-note" }, 译("这里每一块都存在这位专家自己那一层，所有项目里它开出来的节点都收到；全部节点、所有专家那几层在项目的插槽页里改。")))
-          : h("header", { className: "bpp-head" }, h("span", null, `${种类名[节.种类] || 节.种类} · ${节.编号}`), h("h2", null, 译("插槽")),
+          : h("header", { className: "bpp-head" }, h("span", null, `${节点类型名(节)} · ${节.编号}`), h("h2", null, 译("插槽")),
           h("p", { className: "bpp-note" }, 译("图上每一块是插在这个节点上的一条，点它就能改、能删；点 ＋ 加一块。"))),
         错条(错),
         图块,

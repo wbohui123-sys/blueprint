@@ -72,7 +72,7 @@ html[data-blueprint-soft-night] .bp-frame .bp-blueprint-name{border-color:var(--
 html[data-blueprint-soft-night] .bp-frame .bp-blueprint-name[aria-expanded=true]{background:var(--skin-raised);border-color:var(--skin-control);color:var(--skin-ink)}
 html[data-blueprint-soft-night] .bp-frame .bp-blueprint-name small{color:var(--skin-muted)}
 html[data-blueprint-soft-night] :is(.bp-switcher,.bp-tsave){background:var(--skin-raised);color:var(--skin-ink);border-color:var(--skin-control);box-shadow:var(--bp-shadow-menu)}
-html[data-blueprint-soft-night] :is(.bp-switcher-search,.bp-switcher-foot){background:transparent}
+html[data-blueprint-soft-night] .bp-switcher-search{background:transparent}
 html[data-blueprint-soft-night] .bp-switcher-menu{background:var(--skin-raised);border-color:var(--skin-control);box-shadow:var(--bp-shadow-menu)}
 html[data-blueprint-soft-night] .bp-switcher-row[data-current]{background:var(--skin-selected)}
 html[data-blueprint-soft-night] .bp-switcher-save{background:transparent}
@@ -176,7 +176,7 @@ html[data-blueprint-soft-night] .bpm #api-dialog .api-danger:hover:not(:disabled
 html[data-blueprint-soft-night] .bpa-page{background:var(--skin-reading);color:var(--skin-ink)}
 html[data-blueprint-soft-night] :is(.bp-sk-top,.bpa-head,.bpa-save){background:var(--skin-reading);border-color:var(--skin-line)}
 html[data-blueprint-soft-night] :is(.bp-sk-detail,.bpa-card){background:transparent;border-color:var(--skin-line)}
-html[data-blueprint-soft-night] :is(.bp-sk-search,.bp-sk-body,.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select,.bpa-pick select,.bpa-steps li.bpa-when textarea){background:var(--skin-inset);color:var(--skin-ink);border-color:var(--skin-control)}
+html[data-blueprint-soft-night] :is(.bp-sk-search,.bp-sk-body,.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select,.bp-ms-fixed-agent summary,.bpa-pick select,.bpa-steps li.bpa-when textarea){background:var(--skin-inset);color:var(--skin-ink);border-color:var(--skin-control)}
 html[data-blueprint-soft-night] :is(.bp-sk-search,.bp-ms-edit input,.bp-ms-edit textarea,.bpa-steps li.bpa-when textarea)::placeholder{color:var(--skin-muted)}
 html[data-blueprint-soft-night] :is(.bp-review-feedback textarea,.bp-switcher-save input,.bp-switcher-save select,.bp-switcher-rename input,.bp-storage-dialog input,.bp-sk-search,.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select,.bpa-pick select,.bpa-steps li.bpa-when textarea):focus-visible{outline:2px solid var(--skin-focus);outline-offset:1px;border-color:var(--skin-focus)}
 html[data-blueprint-soft-night] :is(.bp-connect .bp-connect-input,.bp-connect .bp-connect-key input,.bp-review-feedback textarea,.bp-switcher-save input,.bp-switcher-save select,.bp-storage-dialog input,.bp-sk-search,.bp-ms-edit input,.bp-ms-edit textarea,.bp-ms-edit select,.bpa-pick select,.bpa-steps li.bpa-when textarea):disabled{background:var(--skin-soft);border-color:var(--skin-line);color:var(--skin-disabled)}
@@ -186,12 +186,11 @@ html[data-blueprint-soft-night] .bp-ms-pick{background:var(--skin-raised);border
 html[data-blueprint-soft-night] .bp-ms-pick ul{border-color:var(--skin-line)}
 html[data-blueprint-soft-night] .bp-ms-page .bp-ms-pick li button{background:transparent}
 html[data-blueprint-soft-night] .bp-ms-page .bp-ms-pick li button:hover:not(:disabled){background:var(--skin-hover)}
-html[data-blueprint-soft-night] .bps-page :is(.bp-sk-scenarios button[aria-pressed=true],.bp-ms-level button[aria-selected=true]){background:var(--skin-primary);color:var(--skin-on-primary);border-color:var(--skin-primary)}
+html[data-blueprint-soft-night] .bps-page .bp-sk-scenarios button[aria-pressed=true]{background:var(--skin-primary);color:var(--skin-on-primary);border-color:var(--skin-primary)}
 
 /* 新页面继续使用人文家具的轮廓；不把行清单整体改成一张张独立大卡。 */
 html[data-blueprint-soft-night] :is(.bp-switcher,.bp-switcher-menu,.bp-tsave,.brl-index-row,.bpa-card,.bp-sk-add,.bp-ms-pick){border-radius:8px}
 html[data-blueprint-soft-night] .bp-switcher-search{border-radius:7px 7px 0 0}
-html[data-blueprint-soft-night] .bp-switcher-foot{border-radius:0 0 7px 7px}
 html[data-blueprint-soft-night] .bp-tsave-float{border-radius:8px}
 html[data-blueprint-soft-night] .bp-tsave-float>button:first-child{border-radius:7px 0 0 7px}
 html[data-blueprint-soft-night] .bp-tsave-float>button:last-of-type{border-radius:0 7px 7px 0}

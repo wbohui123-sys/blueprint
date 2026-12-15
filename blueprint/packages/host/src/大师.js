@@ -24,6 +24,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { bundle根 } from './插件目录.js'
+import { Agent按类型, 外部Agent们 } from '../../defaults/src/外部agent/目录.js'
 
 /** 放大师卡的地方。测试时可以用环境变量 BLUEPRINT_MASTERS_DIR 换掉。 */
 export const 大师夹 = () => process.env.BLUEPRINT_MASTERS_DIR || join(homedir(), '.blueprint', 'masters')
@@ -31,6 +32,15 @@ export const 大师夹 = () => process.env.BLUEPRINT_MASTERS_DIR || join(homedir
 export const 自带大师夹 = join(bundle根, '大师')
 
 const 清 = v => String(v ?? '').trim()
+const 大师AgentOf = 值 => Object.hasOwn(Agent按类型, 值) ? 值 : 'dsh'
+function 大师外部模型们Of(值) {
+  return Object.fromEntries(外部Agent们.flatMap(({ 类型 }) => {
+    const 选项 = 值?.[类型]
+    const model = typeof 选项?.model === 'string' ? 选项.model.trim().slice(0, 200) : ''
+    const effort = typeof 选项?.effort === 'string' ? 选项.effort.trim().slice(0, 200) : ''
+    return model || effort ? [[类型, { model, effort }]] : []
+  }))
+}
 /** 名字也是文件夹名：不许空、不许带斜杠、不许点开头，最长 40 字。 */
 export function 认大师名(名) {
   const 文 = 清(名).replace(/\s+/g, ' ')
@@ -57,7 +67,8 @@ export function 读大师(夹) {
     const 名 = 清(声明.name)
     if (!名) return null
     const 技能们 = (Array.isArray(声明.skills) ? 声明.skills : []).map(清).filter(Boolean)
-    return { 名, 一句: 清(声明.summary), 技能们: [...new Set(技能们)], 岗位页: 头 ? 全.slice(头[0].length).trim() : 全.trim(), 模型: 大师模型Of(声明.model), 夹 }
+    return { 名, 一句: 清(声明.summary), 技能们: [...new Set(技能们)], 岗位页: 头 ? 全.slice(头[0].length).trim() : 全.trim(),
+      Agent: 固定大师们.includes(名) ? 'dsh' : 大师AgentOf(声明.agent), 模型: 大师模型Of(声明.model), 外部模型们: 大师外部模型们Of(声明.externalModels), 夹 }
   } catch { return null }
 }
 
@@ -78,6 +89,7 @@ export function 大师们() {
 }
 
 export const 大师Of = 名 => 大师们().get(清(名)) || null
+export const 节点外部模型Of = 节 => 节?.外部?.模型 ?? (节?.专家 ? 大师Of(节.专家)?.外部模型们[节.类型] : null)
 
 /**
  * 存一张大师卡（都存在用户那一层）。`原名` 写了是改那一张（改了名字就挪文件夹；改的是自带的，就在用户那一层另存一张，自带那张不动）；
@@ -85,8 +97,9 @@ export const 大师Of = 名 => 大师们().get(清(名)) || null
  * 用到它的节点记的是名字：改名以后，旧名字的节点就找不到这张卡了（开工时照实说）。返回存好的大师。
  * `模型`（12-04）：不给（undefined）就留着原来那张卡上的；给 null＝跟项目。
  */
-export function 存大师({ 原名 = null, 名, 一句 = '', 技能们 = [], 岗位页 = '', 模型 } = {}) {
+export function 存大师({ 原名 = null, 名, 一句 = '', 技能们 = [], 岗位页 = '', Agent, 模型, 外部模型们 } = {}) {
   const 新名 = 认大师名(名), 旧名 = 清(原名) || null
+  if (Agent != null && Agent !== 'dsh' && !Object.hasOwn(Agent按类型, Agent)) throw new Error('没有这个 Agent')
   const 们 = 大师们()
   if (旧名 && !们.has(旧名)) throw new Error(`没有大师「${旧名}」`)
   if (新名 !== 旧名 && 们.has(新名) && !们.get(新名).自带) throw new Error(`已经有一位「${新名}」了，换个名字`)
@@ -97,8 +110,12 @@ export function 存大师({ 原名 = null, 名, 一句 = '', 技能们 = [], 岗
   if (旧名 && 旧名 !== 新名 && !们.get(旧名).自带) renameSync(们.get(旧名).夹, 夹)
   mkdirSync(夹, { recursive: true })
   const 技 = [...new Set((Array.isArray(技能们) ? 技能们 : []).map(清).filter(Boolean))]
-  const 模 = 模型 === undefined ? (旧名 ? 们.get(旧名)?.模型 ?? null : null) : 大师模型Of(模型)
-  const 头 = stringify({ name: 新名, summary: 清(一句).slice(0, 600), skills: 技, ...(模 ? { model: 模 } : {}) }).trimEnd()
+  const 旧 = 们.get(旧名)
+  const 跑 = 固定大师们.includes(新名) ? 'dsh' : 大师AgentOf(Agent ?? 旧?.Agent)
+  const 模 = 模型 === undefined ? 旧?.模型 : 大师模型Of(模型)
+  const 外模 = 外部模型们 === undefined ? (旧?.外部模型们 || {}) : 大师外部模型们Of(外部模型们)
+  const 头 = stringify({ name: 新名, summary: 清(一句).slice(0, 600), skills: 技, ...(跑 !== 'dsh' ? { agent: 跑 } : {}),
+    ...(模 ? { model: 模 } : {}), ...(Object.keys(外模).length ? { externalModels: 外模 } : {}) }).trimEnd()
   writeFileSync(join(夹, 'MASTER.md'), `---\n${头}\n---\n\n${清(岗位页).slice(0, 20000)}\n`)
   const 藏 = 读藏()
   if (藏.delete(新名)) 记藏(藏)

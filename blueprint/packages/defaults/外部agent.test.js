@@ -131,6 +131,7 @@ test('Codex 节点：宿主交来的第一句话原样当 prompt，在项目里�
   const { 根, 库 } = 新项目(t)
   const 假 = await 装假程序(t, 'codex', [{ write: { '地图.txt': '三条路' }, commands: [['npm test', 0], ['ls nope', 2]], say: '地图做在 地图.txt，跑了 npm test。' }, { say: '加好了岔路。' }])
   const 号 = 开节点(库, { 名字: '地图', 类型: 'codex', 上一层: 'N1' })
+  改外部(库, 号, 旧 => ({ ...旧, 模型: { model: 'gpt-6-astra', effort: 'medium' } }))
   assert.equal(await 开工外部worker(根, 号, ''), false, '没有话不开')
   assert.equal(await 开工外部worker(根, 'N1', 第一句), false, '不是外部节点不开')
   // 11-25 用户：「用户可以随便构建外置节点」——「Agent 选择」页的开关只管节点分工，开关关着也照开。
@@ -172,9 +173,10 @@ test('Claude Code 节点：一样记下；它报的花费记进报告', { skip: 
   const 假 = await 装假程序(t, 'claudeCode', [{ say: '只做了一半：缺素材。' }])
   await 写子代理开关('claudeCode', true, 根)
   const 号 = 开节点(库, { 名字: '立绘', 类型: 'claude-code' })
+  改外部(库, 号, 旧 => ({ ...旧, 模型: { model: 'sonnet', effort: 'medium' } }))
   assert.equal(await 开工外部worker(根, 号, 第一句), true)
   await 等到(() => 态Of(库, 号).state === 'done', '做完')
-  assert.match(态Of(库, 号).lastReport, /^结论：做到了\n\n只做了一半：缺素材。\n\n——以下由系统补上——\n执行者：Claude Code · 第 1 次/)
+  assert.match(态Of(库, 号).lastReport, /^结论：做到了\n\n只做了一半：缺素材。\n\n——以下由系统补上——\n执行者：Claude Code · sonnet · medium · 第 1 次/)
   assert.match(态Of(库, 号).lastReport, /它自己估约 0.11 美元/)
   const [调] = await 假.调用们()
   assert.equal(调.argv[0], '-p'); assert.equal(调.argv[1], 第一句)
@@ -187,6 +189,7 @@ test('登录过期这类要用户处理的：停着、记下原因；用户再�
   await 装假程序(t, 'codex', [{ fail: { status: 401, message: 'Unauthorized: token expired' } }, { exit: 3 }])
   await 写子代理开关('codex', true, 根)
   const 号 = 开节点(库, { 名字: 'a', 类型: 'codex' })
+  改外部(库, 号, 旧 => ({ ...旧, 模型: { model: 'gpt-6-astra', effort: 'medium' } }))
   await 开工外部worker(根, 号, 第一句)
   await 等到(() => 态Of(库, 号).state === 'blocked', '停着')
   assert.match(态Of(库, 号).reason, /Codex 的登录过期了或没登录（Unauthorized: token expired）：要用户到左窗「Agent 选择」页重新登录/)
@@ -204,6 +207,7 @@ test('暂停：停进程、记下停因，不自己再开；再点开始重新�
   const 假 = await 装假程序(t, 'codex', [{ hang: true }, { say: '接着做完了。' }])
   await 写子代理开关('codex', true, 根)
   const 号 = 开节点(库, { 名字: 'b', 类型: 'codex' })
+  改外部(库, 号, 旧 => ({ ...旧, 模型: { model: 'gpt-6-astra', effort: 'medium' } }))
   await 开工外部worker(根, 号, 第一句)
   assert.equal(外部worker在跑(根, 号), true)
   assert.deepEqual(外部worker清单().filter(x => x.根 === 根).map(x => [x.id, x.执行者]), [[号, 'Codex']])
@@ -220,7 +224,7 @@ test('暂停：停进程、记下停因，不自己再开；再点开始重新�
   assert.ok(existsSync(join(根, '系统文档', '外部run', 号, '第2次.jsonl')))
 })
 
-test('节点自己选的模型：「外部」的 模型 有 model 或 effort 就整份用它，名字不合的那格当没写；没有就照项目的 Agent 选择', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
+test('节点自己选的模型：「外部」的 模型 有 model 或 effort 就整份用它，名字不合的那格当没写；缺档位时要求配置', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
   assert.equal(节点的模型({ 外部: null }), null)
   assert.equal(节点的模型({ 外部: { 模型: { model: '', effort: ' ' } } }), null)
   assert.deepEqual(节点的模型({ 外部: { 模型: { model: 'gpt-x"; rm', effort: 'high' } } }), { model: '', effort: 'high' })
@@ -237,10 +241,8 @@ test('节点自己选的模型：「外部」的 模型 有 model 或 effort 就
   const [一] = await 假.调用们()
   assert.deepEqual(一.argv.slice(1, 5), ['-c', 'model="gpt-6-mini"', '-c', 'model_reasoning_effort="low"'])
   改外部(库, 号, 旧 => ({ ...旧, 模型: { model: '', effort: '' } }))
-  await 开工外部worker(根, 号, 第一句)
-  await 等到(() => 态Of(库, 号).attempt === 2 && 态Of(库, 号).state === 'done', '第二次做完')
-  assert.equal(态Of(库, 号).model, 'gpt-6-astra', '节点没选：照项目的')
-  assert.deepEqual((await 假.调用们())[1].argv.slice(1, 5), ['-c', 'model="gpt-6-astra"', '-c', 'model_reasoning_effort="medium"'])
+  await assert.rejects(开工外部worker(根, 号, 第一句), /请选择此节点的模型和思考强度/)
+  assert.equal((await 假.调用们()).length, 1)
 })
 
 test('Codex 程序（11-25）：随包的和 ChatGPT 桌面版自带的哪个新用哪个；桌面版没有、或更旧，照旧用随包的', async t => {

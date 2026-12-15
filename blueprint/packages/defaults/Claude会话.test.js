@@ -10,7 +10,7 @@ import { 开信息库, 关信息库, 节点Of, 开节点, 待你的, 改外部 }
 import { 程序覆盖 } from './src/外部agent/程序.js'
 import { 写子代理设置 } from './src/外部agent/开关.js'
 import { 查Magpie } from './src/外部agent/Magpie.js'
-import { Claude说, Claude停, Claude在跑, 查Claude模型, 读Claude对话, 关项目Claude, Claude清单 } from './src/外部agent/Claude会话.js'
+import { Claude说, Claude停, Claude在跑, Claude现场, 查Claude模型, 读Claude对话, 关项目Claude, Claude清单 } from './src/外部agent/Claude会话.js'
 
 const 在mac = process.platform === 'darwin'
 const 歇 = ms => new Promise(好 => setTimeout(好, ms))
@@ -23,7 +23,7 @@ function 搭(t, 剧本) {
   writeFileSync(join(夹, '剧本.json'), JSON.stringify(剧本))
   // 假 claude：stream-json 一行一条；同一个进程里排着的话做完一条再做下一条；输入关了、手上没活就退。
   writeFileSync(程序, `
-import { appendFileSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 const 剧本 = JSON.parse(readFileSync(${JSON.stringify(join(夹, '剧本.json'))}, 'utf8'))
 const 记 = ${JSON.stringify(记)}
 const out = m => process.stdout.write(JSON.stringify(m) + '\\n')
@@ -38,6 +38,31 @@ function 做(m) {
   const 幕 = 剧本[Math.min(第几() - 1, 剧本.length - 1)]
   out({ type: 'system', subtype: 'init', session_id: 会话 })
   if (幕.hang && !挂着) { 挂着 = m; return }
+  if (幕.流) {
+    if (!argv.includes('--include-partial-messages')) throw Error('没有启用流式事件')
+    const 流 = event => out({ type: 'stream_event', event, parent_tool_use_id: null })
+    const 等检查 = (文件, 做) => {
+      const 钟 = setInterval(() => { if (existsSync(文件)) { clearInterval(钟); 做() } }, 10)
+    }
+    流({ type: 'message_start', message: { id: 'message-tool' } })
+    流({ type: 'content_block_start', index: 0, content_block: { type: 'thinking' } })
+    等检查('Claude思考已读取', () => {
+      const 工具 = { type: 'tool_use', id: 'read', name: 'Read' }
+      流({ type: 'content_block_start', index: 1, content_block: 工具 })
+      等检查('Claude工具准备已读取', () => {
+        out({ type: 'assistant', message: { id: 'message-tool', content: [工具] } })
+        等检查('Claude工具已读取', () => {
+          out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'read' }] } })
+          流({ type: 'message_start', message: { id: 'message-answer' } })
+          流({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '半段' } })
+          等检查('Claude正文已读取', () => {
+            out({ type: 'assistant', message: { id: 'message-answer', content: [{ type: 'text', text: 幕.say }] } })
+            完()
+          })
+        })
+      })
+    }); return
+  }
   setTimeout(() => {
     out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Write', input: { file_path: process.cwd() + '/a.txt' } }, { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'ls' } }] } })
     out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't2', is_error: false }] } })
@@ -48,7 +73,10 @@ function 做(m) {
 process.stdin.on('data', d => { 缓 += d; let i; while ((i = 缓.indexOf('\\n')) >= 0) { const l = 缓.slice(0, i); 缓 = 缓.slice(i + 1); if (!l.trim()) continue
   const m = JSON.parse(l); appendFileSync(记, JSON.stringify({ ...m, argv, 网关: process.env.ANTHROPIC_BASE_URL }) + '\\n')
   if (m.type === 'control_request' && m.request.subtype === 'initialize') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { models: [{ value: 'opus', resolvedModel: 'claude-opus-test[1m]', displayName: 'Opus', supportedEffortLevels: ['low', 'high'] }] } } })
-  else if (m.type === 'control_request' && m.request.subtype === 'get_settings') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { applied: { model: 'claude-opus-test[1m]', effort: 'high' } } } })
+  else if (m.type === 'control_request' && m.request.subtype === 'get_settings') {
+    const model = argv.includes('--model') && process.env.ANTHROPIC_BASE_URL ? argv[argv.indexOf('--model') + 1] : 'claude-opus-test[1m]';
+    out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { applied: { model, effort: 'high' } } } })
+  }
   else if (m.type === 'control_request' && m.request.subtype === 'interrupt') { out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } }); 排 = []; if (挂着) { 挂着 = null; out({ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: 会话 }); 忙 = false; 下一个() } }
   else if (m.type === 'user') {
     if (挂着) { 挂着 = null; out({ type: 'assistant', message: { content: [{ type: 'text', text: '收到插话，做好了。' }] } }); 完() }
@@ -63,9 +91,28 @@ process.stdin.on('end', () => { 关了 = true; if (!忙 && !排.length) process.
   t.after(async () => { 关项目Claude(根); await 歇(50); 程序覆盖.delete('claudeCode'); if (原家 === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = 原家; 关信息库(根); for (const 夹们 of [外, 夹, 家]) rmSync(夹们, { recursive: true, force: true }) })
   const 库 = 开信息库(根, { 新建: true })
   const 号 = 开节点(库, { 类型: 'claude-code', 名字: '架构' })
+  改外部(库, 号, 外 => ({ ...外, 模型: { model: 'sonnet', effort: 'low' } }))
   const 调用们 = () => readFileSync(记, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
   return { 根, 库, 号, 调用们, 话们: () => 调用们().filter(c => c.type === 'user') }
 }
+
+test('Claude Code 活动工具和正文分片在本轮结束前可见，完整回复沿用同一行', { skip: !在mac }, async t => {
+  const { 根, 库, 号 } = 搭(t, [{ 流: true, say: '半段变成完整回复。' }])
+  await Claude说(根, 号, '检查运行进度')
+  await 等到(() => Claude现场(根, 号)?.运行进度.阶段 === '思考', '思考')
+  writeFileSync(join(根, 'Claude思考已读取'), '')
+  await 等到(() => Claude现场(根, 号)?.运行进度.阶段 === '等待工具', '准备工具参数')
+  writeFileSync(join(根, 'Claude工具准备已读取'), '')
+  await 等到(() => Claude现场(根, 号)?.运行进度.工具名们.includes('Read'), '读取文件')
+  writeFileSync(join(根, 'Claude工具已读取'), '')
+  await 等到(() => Claude现场(根, 号)?.条们.some(条 => 条.文 === '半段'), '正文分片')
+  const { 步骤ID } = Claude现场(根, 号).条们.find(条 => 条.文 === '半段')
+  assert.ok(!(await 读Claude对话(根, 号)).some(条 => 条.步骤ID === 步骤ID))
+  writeFileSync(join(根, 'Claude正文已读取'), '')
+  await 等到(() => 节点Of(库, 号).外部?.state === 'done', '完成')
+  assert.deepEqual((await 读Claude对话(根, 号)).filter(条 => 条.步骤ID === 步骤ID).map(条 => 条.文), ['半段变成完整回复。'])
+  assert.equal(Claude现场(根, 号), null)
+})
 
 test('Magpie 网关在同一端口重启后恢复目录，Claude 节点可接回原生会话',
   { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
@@ -93,11 +140,14 @@ test('Magpie 网关在同一端口重启后恢复目录，Claude 节点可接回
     t.mock.method(globalThis, 'fetch', async () => { throw new Error('模拟 DSH 的全局网络通道失效') })
     const 模型 = 'magpie:group/design'
     assert.equal((await 查Magpie()).模型们[0]?.名字, 'Design')
-    await 写子代理设置(根, { 模型: { claudeCode: { model: 模型 } } })
+    assert.deepEqual((await 查Claude模型({ 根, 设置: { model: 模型 } })).当前, { model: 模型, effort: 'high' })
+    await 写子代理设置(根, { 模型: { claudeCode: { model: 'opus', effort: 'max' } } })
+    改外部(库, 号, e => ({ ...e, 模型: { model: 模型, effort: 'low' } }))
     assert.equal(await Claude说(根, 号, '走 Magpie'), 'start')
     await 等到(() => 节点Of(库, 号).外部?.state === 'done', '通过 Magpie 做完')
     const [首轮] = 话们()
     assert.equal(首轮.argv[首轮.argv.indexOf('--model') + 1], 'group/design')
+    assert.equal(首轮.argv[首轮.argv.indexOf('--effort') + 1], 'low')
     assert.equal(new URL(首轮.网关).hostname, '127.0.0.1')
     assert.equal(节点Of(库, 号).外部.model, 模型)
     await 停止()
@@ -110,7 +160,7 @@ test('Magpie 网关在同一端口重启后恢复目录，Claude 节点可接回
     await Claude说(根, 号, '重开 Magpie 后接着做')
     await 等到(() => 节点Of(库, 号).外部?.state === 'done', '网关重开后做完')
     assert.equal(话们()[1].argv[话们()[1].argv.indexOf('--resume') + 1], 'S1')
-    await 写子代理设置(根, { 模型: { claudeCode: { model: 'sonnet' } } })
+    改外部(库, 号, e => ({ ...e, 模型: { model: 'sonnet', effort: 'low' } }))
     await Claude说(根, 号, '用原生模型接着做')
     await 等到(() => 节点Of(库, 号).外部?.state === 'done', '通过原生模型做完')
     const 原生 = 话们()[2]
@@ -142,7 +192,7 @@ test('Claude Code 会话：第一次带开场、之后 --resume 只送用户的�
   assert.equal(条们[0].文, '先拆模块', '记录里只有用户的话，不带开场')
   assert.deepEqual([条们[4].model, 条们[4].effort], ['claude-opus-test[1m]', 'high'])
   assert.deepEqual(await 查Claude模型({ 根 }), {
-    模型们: [{ id: 'claude-opus-test[1m]', 名字: 'Opus', 档们: ['low', 'high'], 默认档: 'high' }],
+    模型们: [{ id: 'claude-opus-test[1m]', 名字: 'Opus', 档们: ['low', 'high'] }],
     当前: { model: 'claude-opus-test[1m]', effort: 'high' },
   })
   assert.equal(话们().length, 2)

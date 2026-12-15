@@ -22,13 +22,9 @@ html:not([data-bp-mode=dsh]) body :is(button,[role=button],input,textarea:not([d
 /* 整个界面的外框只裁、不卷（11-22）：overflow:hidden 的框，焦点和 scrollIntoView 照样能把它卷走——窄窗口下点到靠边的按钮，整页连顶栏往左偏、右边露白。clip 不是卷动容器，谁也卷不动它。 */
 .bp-frame{position:relative;height:100%;overflow:hidden;overflow:clip;background:var(--bp-workspace);font-family:var(--bp-font-ui);font-variant-numeric:tabular-nums}
 .bp-layer{position:absolute;inset:0}
-.bp-top .bp-user-guide-button{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;padding:0;background:transparent;color:inherit;cursor:pointer;-webkit-app-region:no-drag}
-.bp-top .bp-user-guide-button:is(:hover,:focus-visible,[aria-expanded=true]){background:color-mix(in srgb,currentColor 12%,transparent)}
-.bp-user-guide-dialog{box-sizing:border-box;position:fixed;inset:40px 0 0;margin:0;padding:0;border:0;width:100%;height:calc(100% - 40px);max-width:none;max-height:none;background:transparent;color:#fff}
-.bp-user-guide-dialog::backdrop{background:rgba(14,18,22,.62)}
-.bp-user-guide-close{position:absolute;top:8px;right:10px;z-index:1;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;background:transparent;color:inherit;font:22px/1 system-ui;cursor:pointer}
-.bp-user-guide-close:is(:hover,:focus-visible){background:#ffffff20}
-.bp-user-guide-dialog iframe{display:block;width:100%;height:100%;border:0;color-scheme:dark}
+.bp-top .bp-help-entry{flex:none;width:38px;height:36px;display:grid;place-items:center;border:0;padding:0;background:transparent;cursor:pointer;-webkit-app-region:no-drag}
+.bp-top .bp-help-entry:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--skin-top-hover,#252B33)}
+.bp-top .bp-top-badge{display:block;width:22px;height:22px;background:#fafafa;box-shadow:inset 1px 1px #fff,inset -1px -1px #cfd2d4,0 1px 2px #0003}
 .bp-top{box-sizing:border-box;position:absolute;left:0;right:0;top:0;height:40px;background:var(--skin-top,#111418);color:#F5F7FA;display:flex;align-items:center;gap:0;z-index:30;border-bottom:1px solid var(--skin-top-line,#292E35)}
 /* 桌面版（Mac）窗口左上角是系统的三个圆点，压在顶栏上；非全屏时顶栏左边让出来（11-21）。dsh 桌面版在 html 上标 data-platform，全屏时标 data-fullscreen。 */
 html[data-platform=darwin]:not([data-fullscreen]) .bp-top{padding-left:80px}
@@ -52,6 +48,8 @@ html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench])
 html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench]) .bp-frame .bp-top .bp-mode-to-dsh{padding:0 16px;border-right:1px solid var(--bp-top-divider);font:500 13px var(--bp-font-ui)}
 html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench]) .bp-top .bp-switcher-wrap{margin:0;align-self:stretch;border-right:1px solid var(--bp-top-divider)}
 html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench]) .bp-frame .bp-top .bp-blueprint-name{height:40px;padding:0 16px;border:0}
+html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench]) .bp-top .bp-open-environment{border-inline-end:1px solid var(--bp-top-divider)}
+.bp-frame .bp-open-environment:disabled{opacity:.55;cursor:default}
 .bp-tab{height:40px;padding:0 16px;font:500 13px/40px var(--bp-font-ui);color:#C0C7D0;background:transparent;border:0;border-right:1px solid transparent;cursor:pointer}
 .bp-tab[data-on]{color:#F5F7FA;background:var(--skin-top-hover,#252B33);box-shadow:inset 0 -2px 0 #F5F7FA}
 .bp-tab:hover{background:var(--skin-top-hover,#252B33);color:#F5F7FA}
@@ -83,14 +81,22 @@ html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench])
 @media(max-width:1340px){.bp-project-metrics{margin-left:4px}.bp-project-metrics-row{gap:12px;padding:0 8px}.bp-top .bp-blueprint-name{max-width:220px}}
 @media(max-width:1280px){.bp-project-metrics-row{gap:8px;font-size:10px}.bp-project-metric{gap:4px}.bp-project-metric[data-plain]>span{display:none}.bp-top .bp-brand{width:160px}.bp-top .bp-tools button{width:30px}}
 @media(max-width:1100px){.bp-project-metric>span{display:none}.bp-top .bp-blueprint-name{max-width:160px}.bp-top .bp-blueprint-name small{display:none}}
-@media(max-width:980px){.bp-top .bp-spacer{display:none}.bp-project-metrics{position:static;flex:1;min-width:0;margin:0}.bp-project-metrics-row{justify-content:center;padding:0 5px;gap:6px}.bp-project-metrics-detail{right:16px}.bp-top .bp-brand{width:50px;padding:0 9px}.bp-top .bp-brand-full{display:none}.bp-top .bp-brand-compact{display:block}.bp-top .bp-brand .bp-brand-compact svg{width:28px;height:28px}.bp-token-unit{display:none}.bp-top .bp-tools{padding:0 4px}.bp-top .bp-tools button{width:26px}}
+@media(max-width:980px){.bp-top .bp-user-guide-button{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;padding:0;background:transparent;color:inherit;cursor:pointer;-webkit-app-region:no-drag}
+.bp-top .bp-user-guide-button:is(:hover,:focus-visible,[aria-expanded=true]){background:color-mix(in srgb,currentColor 12%,transparent)}
+.bp-user-guide-dialog{box-sizing:border-box;position:fixed;inset:40px 0 0;margin:0;padding:0;border:0;width:100%;height:calc(100% - 40px);max-width:none;max-height:none;background:transparent;color:#fff}
+.bp-user-guide-dialog::backdrop{background:rgba(14,18,22,.62)}
+.bp-user-guide-close{position:absolute;top:8px;right:10px;z-index:1;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;background:transparent;color:inherit;font:22px/1 system-ui;cursor:pointer}
+.bp-user-guide-close:is(:hover,:focus-visible){background:#ffffff20}
+.bp-user-guide-dialog iframe{display:block;width:100%;height:100%;border:0;color-scheme:dark}
+.bp-top .bp-spacer{display:none}.bp-project-metrics{position:static;flex:1;min-width:0;margin:0}.bp-project-metrics-row{justify-content:center;padding:0 5px;gap:6px}.bp-project-metrics-detail{right:16px}.bp-top .bp-brand{width:50px;padding:0 9px}.bp-top .bp-brand-full{display:none}.bp-top .bp-brand-compact{display:block}.bp-top .bp-brand .bp-brand-compact svg{width:28px;height:28px}.bp-token-unit{display:none}.bp-top .bp-tools{padding:0 4px}.bp-top .bp-tools button{width:26px}}
 @media(max-width:820px){.bp-top .bp-project-entry{font-size:0;width:38px;padding:0;justify-content:center}.bp-frame .bp-top .bp-project-entry{min-width:0}.bp-top .bp-project-entry.bp-mode-to-dsh{font-size:12px;width:auto;padding:0 8px}.bp-top .bp-project-entry.bp-blueprint-name{font-size:12px;width:auto;max-width:130px;padding:0 8px}.bp-project-metrics .bp-project-metric:last-child:nth-child(3){display:none}}
+@media(max-width:820px){.bp-top .bp-project-entry.bp-open-environment{font-size:12px;width:auto;padding:0 8px}}
 .bp-spacer{flex:1}
 @media(max-width:640px){
   html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench]) .bp-top .bp-brand{width:44px}
-  html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench]) .bp-frame .bp-top :is(.bp-mode-to-dsh,.bp-blueprint-name){padding-inline:6px}
+  html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench]) .bp-frame .bp-top :is(.bp-mode-to-dsh,.bp-blueprint-name,.bp-open-environment){padding-inline:6px}
   .bp-frame .bp-top .bp-switcher-wrap>.bp-blueprint-name{max-width:100%;min-width:0;overflow:hidden}
-  .bp-top .bp-user-guide-button{width:32px;margin-inline-start:auto}
+  .bp-top .bp-help-entry{width:32px;margin-inline-start:auto}
 }
 .bp-settings-provider{display:none}
 .bp-tools{display:flex;align-items:center;gap:2px;padding:0 10px;flex:none}
@@ -372,6 +378,7 @@ html:not([data-blueprint-engineering-skin]):not([data-blueprint-soft-workbench])
 .bp-chat-body [data-composer-card] button[class*="_primary"]>svg>rect{x:4px;y:4px;width:8px;height:8px;rx:0}
 .bp-chat-body [data-composer-context]{display:inline-flex;align-items:center;flex:none;color:var(--bp-secondary);font:11px/20px var(--bp-font-mono)}
 .bp-chat-body [data-composer-context] button{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 6px;color:inherit;font:inherit;white-space:nowrap}
+.bp-chat-body [data-composer-context] button:disabled{background:transparent;cursor:default}
 .bp-chat-body [data-composer-context] svg{display:block;flex:none;width:14px;height:14px}
 .bp-chat-body [data-composer-dock]:empty{display:none}
 .bp-chat-body [data-composer-dock]:not(:has([data-composer-stat])){padding-top:0}
@@ -490,10 +497,10 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
 				observer.observe(el);
 				return () => observer.disconnect();
 			}, [actions]);
-			const { leftTab, leftOpen, projectOpen, home, node } = useStore((state) => state.blueprint);
+			const { leftTab: 常驻页签, leftOpen, projectOpen, home, node } = useStore((state) => state.blueprint);
+            const [加节点设置页, set加节点设置页] = react.useState(null);
             // 段二（11-22 晚）：看板撤了，只有图纸；图纸／看板两枚切换钮也撤了。
             const clearWorkRecord = () => {};
-			const setLeftTab = actions.setBlueprintTab;
 			const setLeftOpen = actions.setBlueprintOpen;
             // 图纸上点开加节点面板时请左窗收起、关了再放回（11-23，canvas 画布.js 发 blueprint-set-left-open）。
             react.useEffect(() => {
@@ -504,7 +511,7 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
             }, [setLeftOpen]);
 			const viewport = layoutInfo.viewportWidth;
             const projectSnapshot = useBlueprintProjects(value => value);
-            const seatSelection = useStore(state => state.blueprint.seat);
+            const 图纸分身 = useStore(state => state.blueprint.seat);
             const [seatProject, setSeatProject] = react.useState(null);
             // 队员（11-27）的会话：图上有它，它对话页的输入框就换成走平台的那一份（外部run页.js 登记队员会话）。
             登记队员会话(seatProject?.tree);
@@ -545,17 +552,38 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                 // 原来"换到普通 dsh 工作区就放下"会把刚进的项目放下、退回首页或被拉回上一个项目。去普通 dsh 走顶栏「切到 dsh」，不靠这里。
                 if (found.blueprint && found.key !== heldProjectKey) setHeldProjectKey(found.key);
             }, [home, projectOpen, currentSession, projects, heldState]);
+            const entryState = 项目入口状态({ projectOpen, home, currentSession, projects, snapshot: projectSnapshot, held: heldProject });
+            const workspaceVisible = entryState === 'workspace';
+            const 临时项目页 = workspaceVisible ? 加节点设置页 : null;
+            const 临时系统页 = workspaceVisible ? null : 加节点设置页;
+            const leftTab = 临时项目页 ?? 常驻页签;
+            const setLeftTab = 临时项目页 ? set加节点设置页 : actions.setBlueprintTab;
+            const seatSelection = 临时项目页 ? null : 图纸分身;
             const displayedLeftOpen = leftOpen;
             // 首页右上角的 B（11-24 用户：「初始界面把 B 的那个按钮加回来，放在右上角，方便我进行系统设置」）：同一个 B 窗，
             // 只放所有项目共用的几页（媒体 API、Agent 选择、大师、Skill、软件），节点那几页（节点信息、对话、文件廊、轨迹、插槽）不出现。
-            const [sysOpen, setSysOpen] = react.useState(false), [sysTab, setSysTab] = react.useState("media"), [sysSeen, setSysSeen] = react.useState(() => new Set(["media"]));
+            const 默认系统页 = "agents";
+            const [sysOpen, setSysOpen] = react.useState(false);
+            const [常驻系统页, set常驻系统页] = react.useState(默认系统页);
+            const [sysSeen, setSysSeen] = react.useState(() => new Set([默认系统页]));
+            const sysTab = 临时系统页 ?? 常驻系统页;
+            const setSysTab = 临时系统页 ? set加节点设置页 : set常驻系统页;
             react.useEffect(() => { if (!sysSeen.has(sysTab)) setSysSeen(previous => new Set(previous).add(sysTab)); }, [sysTab, sysSeen]);
-            // 11-25 用户：「主页的那个 b 点开也有这个 tab」——Agent 选择也放进来；首页没有项目，它按「新项目」那一档开：存下的是这台电脑新建项目时的默认。
-            const systemTabs = LEFT_TABS.filter(tab => ["media", "agents", "masters", "skill", "software"].includes(tab.id));
-            const tiles = useTiles(size, displayedLeftOpen, sysOpen);
+            const systemTabs = ["agents", "media", "skill", "masters", "software"]
+                .map(id => LEFT_TABS.find(tab => tab.id === id)).filter(Boolean);
+            // 新建节点时，原工作窗浮在图纸上，图纸仍按原来的留白绘制。
+            const 浮开设置 = !!加节点设置页;
+            const 项目窗打开 = displayedLeftOpen || !!临时项目页;
+            const 系统窗打开 = sysOpen || !!临时系统页;
+            const tiles = useTiles(size, 项目窗打开, 系统窗打开);
+            const 关临时设置 = () => set加节点设置页(null);
+            const 临时窗位置 = tile => 加节点设置页 ? { ...tile, onKeyDown: event => {
+                if (event.key !== "Escape" || event.defaultPrevented) return;
+                event.preventDefault(); event.stopPropagation(); 关临时设置();
+            } } : tile;
             const besideMain = size.W - tiles.rects.left.w - 64 >= 280;
             const hideWorkbenchToolbar = displayedLeftOpen && !besideMain;
-            react.useEffect(() => { if (seatSelection && currentProject?.root && seatSelection.root !== currentProject.root) actions.clearBlueprintSeat(); }, [currentProject?.root, seatSelection, actions]);
+            react.useEffect(() => { if (图纸分身 && currentProject?.root && 图纸分身.root !== currentProject.root) actions.clearBlueprintSeat(); }, [currentProject?.root, 图纸分身, actions]);
             // 当前蓝图文件夹给别的插件看（12-02：Skill 页按它列这个项目自己的技能）；换了发一声。
             react.useEffect(() => {
                 const 共用 = globalThis.__blueprintShared || (globalThis.__blueprintShared = {});
@@ -579,17 +607,20 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                     return true;
                 } catch (error) { setToolError(error.message || String(error)); return false; }
             };
-            const entryState = 项目入口状态({ projectOpen, home, currentSession, projects, snapshot: projectSnapshot, held: heldProject });
             // 帮助紧挨着设置齿轮：首页在顶栏齿轮左边，进了项目在左窗竖栏齿轮上面；打开过就留着窗口，关上只是藏起来。
-            const [assistantOpen, setAssistantOpen] = react.useState(false), [assistantVisited, setAssistantVisited] = react.useState(false);
             const [guideOpen, setGuideOpen] = react.useState(false), guideButton = react.useRef(null);
+            const [assistantOpen, setAssistantOpen] = react.useState(false), [assistantVisited, setAssistantVisited] = react.useState(false);
             const toggleAssistant = () => { setAssistantVisited(true); setAssistantOpen(value => !value); };
-            const workspaceVisible = entryState === 'workspace';
+            react.useLayoutEffect(() => { if (浮开设置) tiles.front(workspaceVisible ? "left" : "sys"); }, [浮开设置, workspaceVisible]);
             // 空白蓝图的 Agent 管理属于系统设置，项目里走项目左窗。
             react.useEffect(() => {
                 const listener = event => {
                     const tab = event?.detail?.tab;
                     if (!LEFT_TABS.some(item => item.id === tab)) return;
+                    if (加节点设置页) {
+                        if (workspaceVisible || systemTabs.some(item => item.id === tab)) set加节点设置页(tab);
+                        return;
+                    }
                     if (tab === "agents") {
                         if (!workspaceVisible) { setSysTab(tab); setSysOpen(true); return; }
                         if (seatSelection) actions.clearBlueprintSeat();
@@ -600,7 +631,7 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                 if (typeof window.addEventListener !== "function") return;
                 window.addEventListener("blueprint-open-left-tab", listener);
                 return () => window.removeEventListener("blueprint-open-left-tab", listener);
-            }, [workspaceVisible, seatSelection, actions, setLeftOpen, setLeftTab]);
+            }, [workspaceVisible, seatSelection, actions, setLeftOpen, setLeftTab, 加节点设置页]);
             const [workspaceVisited, setWorkspaceVisited] = react.useState(workspaceVisible);
             const [entryBusy, setEntryBusy] = react.useState(false);
             const restored = react.useRef(!!window[blueprintLayoutMemory]);
@@ -610,12 +641,13 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
             react.useEffect(() => { 记刷新前({ held: heldState, home: !!home }); }, [heldState, home]);
             react.useEffect(() => { if (workspaceVisible) setWorkspaceVisited(true); }, [workspaceVisible]);
             react.useEffect(() => { void refreshBlueprintProjects(currentSession).catch(() => {}); }, [currentSession, refreshBlueprintProjects]);
-            /** 进一个项目（自由蓝图 11-22）：项目就是文件夹，没有节点也能进——记住它、打开它的画布；有上次的对话就接着停在那个对话上。 */
-            const 进项目 = (key, 信息 = {}) => {
+            /** 进入项目先看图纸，工作台从收起状态开始。 */
+            const 进项目 = (key, 信息 = {}, 节点 = null) => {
                 try { setBlueprintProjectPreference(key, { 蓝图: true, lastOpenedAt: Date.now(), ...信息 }); } catch (error) { setToolError(error.message); }
                 // 记的是此刻的当前对话（不是点下去那一刻的）：进项目前要等后台，这中间 dsh 的主对话可能换过。
+                set加节点设置页(null);
                 setHeldProjectKey(key); 见过的对话.current = 现对话.current;
-                actions.clearBlueprintNode(); actions.showBlueprintConversation(); setLeftOpen(false); clearWorkRecord();
+                actions.enterBlueprintProject(节点); clearWorkRecord();
             };
             /* 去哪个项目，最后点的那一下算（11-24 修）：启动时主页已经能点，「回到上次那个项目」还在读；原来你这时点新建模板（或模板卡、输入框开工），
                回到上次那个会排着队、等你这件做完再开，把你拉进最近的项目。现在每一次「要去」都领一个号、马上取消启动时的回到上次；
@@ -632,31 +664,34 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                     if (!还是我(号)) return false;
                     const doc = 项目进入对话(data?.lineage?.tree, restoreSession, projectSnapshot.preferences[project.key]?.lastSession);
                     进项目(project.key, { 路径: project.path, 名字: project.name });
-                    if (doc?.session) { await navigate(doc.session); 见过的对话.current = doc.session; actions.selectBlueprintNode(doc); setLeftOpen(false); }
+                    if (doc?.session) {
+                        await navigate(doc.session);
+                        if (!还是我(号)) return false;
+                        见过的对话.current = doc.session;
+                        actions.selectBlueprintNode(doc);
+                    }
                     return true;
                 } catch (error) { if (还是我(号)) setToolError(error.message || String(error)); return false; }
                 finally { if (还是我(号)) setEntryBusy(false); }
             };
-            /** 蓝图名下拉底下的「继承项目」：拿一个已有文件夹当蓝图、打开它的画布。 */
-            const 建或打开 = async 做 => {
+            /** 顶栏「打开环境」选一个已有文件夹并打开它的蓝图。 */
+            const 打开文件夹 = async () => {
                 const 号 = 我要去();
                 setEntryBusy(true); setToolError('');
                 try {
-                    const 信息 = await 做();
+                    const 信息 = await openBlueprintFolder();
                     if (!信息 || !还是我(号)) return;
                     进项目(路径键(信息.路径), { 路径: 信息.路径, 名字: 信息.名字 });
                     void refreshBlueprintProjects().catch(() => {});
                 } catch (error) { if (还是我(号)) setToolError(error.message || String(error)); }
                 finally { if (还是我(号)) setEntryBusy(false); }
             };
-            // 「从零开始」（段二）＝回到一张新的空白蓝图；第一次在上面建节点时才真的建项目（画布的 onNeedProject）。
-            const 新建项目 = () => { set空白页(false); actions.showBlueprintHome(); setLeftOpen(false); clearWorkRecord(); };
-            /* 主页「最近」那一组的「新建空白页」（11-28 用户）：还是那张空白蓝图，只是不摆主页那几样，正中一个加号（和编辑模板那张一样）；
-               建第一个节点时才建项目（onNeedProject），进了项目或回主页（左上角 BLUEPRINT、「从零开始」）就不算了。 */
+            // 第一次在空白蓝图上建节点时才建项目（画布的 onNeedProject）。
+            const 新建项目 = () => { set空白页(false); set加节点设置页(null); actions.showBlueprintHome(); setLeftOpen(false); clearWorkRecord(); };
+            // 模板先在独立图纸上预览，直到开始工作才建项目。
             const [空白页, set空白页] = react.useState(false);
             react.useEffect(() => { if (!home) set空白页(false); }, [home]);
             const 新建空白页 = () => { 新建项目(); set空白页(true); };
-            const 打开文件夹 = () => 建或打开(openBlueprintFolder);
             /** 主页模板那一组的「新建模板」「修改」（11-24 用户：「新建模板就是打开一张空页面，右上角有一个保存模板按钮，然后我自己噼里啪啦添加一大堆」）：
                 后台立一张编辑模板用的空白蓝图（改的照模板开好、都停着），进去；偏好里记着 模板草稿，图纸右上角就换成「保存模板」。出错抛回主页显示。 */
             const 打开模板草稿 = async (名 = '') => {
@@ -692,7 +727,7 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                     if (!project?.path) throw new Error(译('找不到这个项目'));
                     await saveBlueprintProjectInfo(project, 改);
                 },
-                fresh: 新建项目, blank: 新建空白页, folder: 打开文件夹, template: 打开模板草稿,
+                blank: 新建空白页, template: 打开模板草稿,
                 // 存好了（可能改了名）：之后再存就覆盖这个名字。
                 saved: (名, 一句) => { if (!currentProject?.key) return; try { setBlueprintProjectPreference(currentProject.key, { 模板草稿: { 原名: 名, 一句: 一句 || '' } }); } catch (error) { setToolError(error.message); } } };
             const 主页蓝图们 = react.useMemo(() => 蓝图名单(projects, { preferences: projectSnapshot.preferences }).map(project => {
@@ -728,21 +763,26 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
             }, [workspaceVisible, currentProject?.key, currentSession, setBlueprintProjectPreference]);
 			// 松手停靠后按面板所在侧让位；拖动过程不反复推动图纸。
 			const leftWidth = tiles.rects.left.w, leftSide = tiles.rects.left.corner[1], leftAtTop = tiles.rects.left.top === TOP;
-            // 主页那张空白蓝图（段二）还没有项目：第一次建节点时画布来要，这里先建项目（POST /project）、进去，回它的路径。
+            // 首页等首节点准备好后再切换到新图纸。
             const 要项目Ref = react.useRef(null);
-            要项目Ref.current = async () => {
-                // 主页模板卡、输入框开工都从这里建项目：一样算你要去这个新项目，取消启动时的回到上次（11-24 修）。
-                我要去();
+            要项目Ref.current = async ({ 暂留首页 = false } = {}) => {
+                const 号 = 我要去();
                 const 信息 = await createBlueprintProject();
-                进项目(路径键(信息.路径), { 路径: 信息.路径, 名字: 信息.名字 });
-                void refreshBlueprintProjects().catch(() => {});
+                const 仍可进入 = () => 还是我(号);
+                const 进入 = (节点 = null) => {
+                    if (!仍可进入()) return false;
+                    进项目(路径键(信息.路径), { 路径: 信息.路径, 名字: 信息.名字 }, 节点);
+                    void refreshBlueprintProjects().catch(() => {});
+                    return true;
+                };
+                if (暂留首页) return { 路径: 信息.路径, 仍可进入, 进入 };
+                进入();
                 return 信息.路径;
             };
             // 首页（不是进了项目）左窗整块藏着：图纸不该再给它让地方（11-23 用户：点左上角 BLUEPRINT 回首页，首页挤到右半边、叠在一起）。
 			const background = (0, react.useMemo)(() => renderSlot("main", { leftOpen: displayedLeftOpen && workspaceVisible, leftWidth, leftSide, leftAtTop, hideWorkbenchToolbar: hideWorkbenchToolbar && workspaceVisible,
-                onNeedProject: () => 要项目Ref.current(),
+                onNeedProject: options => 要项目Ref.current(options),
                 homeProjects: 主页蓝图们, onOpenProject: key => 主页Ref.current.open(key), onToggleStar: (key, on) => 主页Ref.current.star(key, on), onTrashProject: key => 主页Ref.current.remove(key), onEditProject: (key, 改) => 主页Ref.current.edit(key, 改),
-                onNewProject: () => 主页Ref.current.fresh(), onOpenFolder: () => 主页Ref.current.folder(),
                 templateDraft: workspaceVisible ? currentProject?.模板草稿 || null : null, onTemplateDraft: 名 => 主页Ref.current.template(名),
                 blankPage: 空白页 && !workspaceVisible, onBlankPage: () => 主页Ref.current.blank(),
                 onSelectNode: doc => {
@@ -753,8 +793,9 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                 onNodeDocument: doc => { clearWorkRecord(); actions.showBlueprintBrief(doc); },
                 // 图纸上点一块的插件小标志：选中它、打开它的「插槽」页签（驾驶舱 11-13）。
                 onOpenNodeTab: (doc, tab) => { clearWorkRecord(); actions.selectBlueprintNode(doc); actions.setBlueprintOpen(true); actions.setBlueprintTab(tab); },
-				onSelectSeat: actions.selectBlueprintSeat, onProjectChange: setSeatProject, selectedSeat: seatSelection,
-                projectName: currentProject?.name, projectPath: workspaceVisible ? currentProject?.path : undefined }, { entryKey: "blueprint" }), [renderSlot, displayedLeftOpen, leftWidth, leftSide, leftAtTop, hideWorkbenchToolbar, actions, seatSelection, currentProject?.name, currentProject?.path, workspaceVisible, 主页蓝图们, currentProject?.模板草稿?.原名, currentProject?.模板草稿?.一句, 空白页]);
+				onSelectSeat: actions.selectBlueprintSeat, onProjectChange: setSeatProject, selectedSeat: 图纸分身,
+                setAddNodeTab: set加节点设置页,
+                projectName: currentProject?.name, projectPath: workspaceVisible ? currentProject?.path : undefined }, { entryKey: "blueprint" }), [renderSlot, displayedLeftOpen, leftWidth, leftSide, leftAtTop, hideWorkbenchToolbar, actions, 图纸分身, currentProject?.name, currentProject?.path, workspaceVisible, 主页蓝图们, currentProject?.模板草稿?.原名, currentProject?.模板草稿?.一句, 空白页]);
 			const conversation = (0, react.useMemo)(() => renderSlot("main", {}, { entryKey: "conversation" }), [renderSlot]);
 			const settingsProvider = (0, react.useMemo)(() => renderSlot("sidebar", { collapsed: false, width: 440 }), [renderSlot]);
             const openTools = toolState.open[currentSession] || [];
@@ -830,9 +871,8 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                     h("button", { type: "button", className: "bp-project-entry bp-mode-to-dsh", title: 译("切换到 dsh 原样界面"), onClick: () => 切界面("dsh") }, 译("切到 dsh")),
                     // 编辑模板那张蓝图（11-24 用户：「左上红线这里改成新建模板四个字」）：项目列表和用量换成一行字「新建模板」（改已有的写「修改模板」）。
                     编模板中 ? h("span", { className: "bp-tsave-title" }, 编模板中.原名 ? 译("修改模板") : 译("新建模板")) : null,
-                    // 蓝图名（11-22）：点开是蓝图单子——换蓝图、「从零开始」、「继承项目」都在这一处（蓝图切换.js）。
                     编模板中 ? null : h(BlueprintSwitcher, { current: currentProject, shown: workspaceVisible, projects, preferences: projectSnapshot.preferences, status: projectSnapshot.status, disabled: entryBusy,
-                        onOpen: project => openProject(project), onFromScratch: 新建项目, onFromFolder: 打开文件夹, onRefresh: () => refreshBlueprintProjects(currentSession),
+                        onOpen: project => openProject(project), onOpenEnvironment: entryState === 'home' && !空白页 ? 打开文件夹 : undefined, onRefresh: () => refreshBlueprintProjects(currentSession),
                         rename: renameBlueprintProject, trash: trashBlueprintProject, onStar: (project, on) => 主页Ref.current.star(project.key, on),
                         onRemoved: () => { actions.clearBlueprintNode(); actions.clearBlueprintSeat(); 新建项目(); } }),
                     编模板中 ? null : h(BlueprintProjectMetrics, { project: currentProject, data: seatProject, read: readBlueprintProject, active: workspaceVisible }),
@@ -851,7 +891,7 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                 guideOpen ? h(BlueprintUserGuideDialog, { onClose: () => { setGuideOpen(false); guideButton.current?.focus(); } }) : null,
 				tiles.ghost ? h("div", { className: "bp-ghost", style: { left: tiles.ghost.left, top: tiles.ghost.top, width: tiles.ghost.w, height: tiles.ghost.h } }) : null,
                 h("div", { className: "bp-workspace-left", hidden: !workspaceVisible }, workspaceVisible || workspaceVisited ? h(BlueprintLeftWindow, {
-                    open: displayedLeftOpen, setOpen: setLeftOpen, tile: leftTile,
+                    open: 项目窗打开, setOpen: 临时项目页 ? 关临时设置 : setLeftOpen, tile: 临时窗位置(leftTile), focusOnOpen: !!临时项目页,
                     grips: tiles.grips("left") },
 					h("nav", { className: "bp-rail", "aria-label": 译("左窗页签") },
 						h("div", { className: "bp-logo-space", "aria-hidden": true }),
@@ -879,22 +919,20 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                         externalOn && !entryBusy ? h("div", { key: "external", className: "bp-win-body" }, h(BlueprintExternalRun, { node, pin: 节点卡,
                             onOpenFile: (path, options) => openSeatFile(node.root, path, options),
                             onOpenMaterial: item => openBlueprintMaterial(node.root, item, it => openSeatFile(node.root, it.path)),
-                            onOpenBranch: ({ 编号, 名字 }) => {
-                                clearWorkRecord();
-                                actions.selectBlueprintNode({ root: node.root, id: 编号, title: `${编号} ${名字}`, name: 名字, 外部: node.外部 });
-                                actions.showBlueprintConversation();
-                            },
+                            onOpenBranch: ({ 编号 }) => window.dispatchEvent(new CustomEvent('blueprint-branch-created', {
+                                detail: { 项目: node.root, 编号 },
+                            })),
                             onOpenParent: parent => openSeatAvatar({ root: node.root, path: parent.文档 || null, title: `${parent.号} ${parent.名字}`, id: parent.号, session: parent.会话, nodeSession: parent.会话 }),
                             })) : null,
 						["files", "slots", "media", "agents", "masters", "skill", "software"].map(id => body(id, renderSlot("blueprint.left.tab", {
                             node, tab: id, setTab: setLeftTab,
                             // Agent 开关属于蓝图，没选节点或选中外部节点时也用画布的路径。
                             ...(id === "agents" && currentProject?.path ? { sessionId: currentProject.path } : {}),
-                            active: workspaceVisible && displayedLeftOpen && !seatSelection && !entryBusy && leftTab === id,
+                            active: workspaceVisible && 项目窗打开 && !seatSelection && !entryBusy && leftTab === id,
                         }, { entryKey: id })))
                 )) : null),
                 h("div", { className: "bp-home-system", hidden: workspaceVisible }, workspaceVisible ? null : h(BlueprintLeftWindow, {
-                    open: sysOpen, setOpen: setSysOpen, tile: tiles.props("sys"), grips: tiles.grips("sys") },
+                    open: 系统窗打开, setOpen: 临时系统页 ? 关临时设置 : setSysOpen, tile: 临时窗位置(tiles.props("sys")), focusOnOpen: !!临时系统页, grips: tiles.grips("sys") },
                     h("nav", { className: "bp-rail", "aria-label": 译("系统设置页签") },
                         h("div", { className: "bp-logo-space", "aria-hidden": true }),
                         systemTabs.map(tab => h("button", { key: tab.id, type: "button", title: tab.label, "aria-label": tab.label, "data-on": sysTab === tab.id ? "" : undefined, onClick: () => setSysTab(tab.id), dangerouslySetInnerHTML: { __html: tab.icon } })),
@@ -902,7 +940,7 @@ html:not([data-bp-mode=dsh]) body,html:not([data-bp-mode=dsh]) body[data-ds-dark
                     h("div", { className: "bp-pane" },
                         h("header", { className: "bp-pane-head", "data-bp-handle": "", title: 译("拖动可移到别的角") }, h("b", { className: "bp-sys-title" }, 译("系统设置"))),
                         systemTabs.filter(tab => sysSeen.has(tab.id) || sysTab === tab.id).map(tab => h("div", { key: tab.id, className: "bp-win-body", hidden: sysTab !== tab.id },
-                            renderSlot("blueprint.left.tab", { node: null, ...(tab.id === "agents" ? { 新项目: true } : {}), tab: tab.id, setTab: id => systemTabs.some(item => item.id === id) && setSysTab(id), active: sysOpen && sysTab === tab.id }, { entryKey: tab.id })))))),
+                            renderSlot("blueprint.left.tab", { node: null, ...(tab.id === "agents" ? { 系统设置: true } : {}), tab: tab.id, setTab: id => systemTabs.some(item => item.id === id) && setSysTab(id), active: 系统窗打开 && sysTab === tab.id }, { entryKey: tab.id })))))),
                 // 编辑模板那张蓝图（11-24 用户：「保存模板按钮放在右下角悬浮……保存边上一个返回主页按钮」）。
                 编模板中 ? h(BlueprintTemplateSave, { key: currentProject.key, project: currentProject, onSaved: (名, 一句) => 主页Ref.current.saved(名, 一句), onHome: 新建项目 }) : null,
                 toolError ? h("div", { className: "toast", role: "status", onClick: () => setToolError("") }, toolError) : null,

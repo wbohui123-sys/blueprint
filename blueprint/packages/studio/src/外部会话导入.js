@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { join, basename } from 'node:path'
+import { homedir } from 'node:os'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { Codex家, 读头 } from '../../defaults/src/外部agent/Codex队员文件.js'
 import { 加载ClaudeSDK } from '../../defaults/src/外部agent/程序.js'
@@ -16,7 +17,7 @@ const 文Of = 内容 => typeof 内容 === 'string' ? 内容 : (Array.isArray(内
   .filter(块 => ['text', 'input_text', 'output_text'].includes(块?.type) && typeof 块.text === 'string')
   .map(块 => 块.text).join('\n')
 const 时间Of = 值 => Number.isFinite(值) ? 值 : Date.parse(值)
-const 消息 = (role, text, at, model = '') => ({ role, text, at: 时间Of(at), model })
+const 消息 = (role, text, at, model = '', effort = '') => ({ role, text, at: 时间Of(at), model, effort })
 const 短标题 = 字 => 字.replace(/\s+/g, ' ').trim().slice(0, 60)
 const 是环境提示 = 字 => /^\s*(<environment_context>|# AGENTS\.md instructions)/.test(字)
 const Codex内部会话 = 头 => 头.thread_source === 'guardian_review' || 头.thread_source === 'subagent' || 头.source?.subagent != null
@@ -88,20 +89,47 @@ async function 读Codex(文件) {
   const 流 = createReadStream(文件, { encoding: 'utf8' })
   const 行们 = createInterface({ input: 流, crlfDelay: Infinity })
   const 会话 = [], 备用 = []
+  let 设置, provider
   for await (const 行 of 行们) {
     const 记录 = 读JSON(行), 项 = 记录?.payload
     if (!项) continue
+    if (记录.type === 'session_meta') provider = 项.model_provider || provider
+    if (记录.type === 'turn_context' && typeof 项.model === 'string' && 项.model) {
+      const model = (项.model_provider || provider) === 'blueprint_magpie' && !项.model.startsWith('magpie:') ? `magpie:${项.model}` : 项.model
+      设置 = { model, effort: 项.effort }
+    }
+    const 这一条 = (role, text) => {
+      const 已用 = role === 'assistant' ? 设置 : null
+      return 消息(role, text, 记录.timestamp, 已用?.model, 已用?.effort)
+    }
     if (记录.type === 'event_msg' && (项.type === 'user_message' || 项.type === 'agent_message')) {
       const role = 项.type === 'user_message' ? 'user' : 'assistant'
-      if (typeof 项.message === 'string' && 项.message.trim()) 会话.push(消息(role, 项.message, 记录.timestamp))
+      if (typeof 项.message === 'string' && 项.message.trim()) 会话.push(这一条(role, 项.message))
     } else if (记录.type === 'response_item' && 项.type === 'message' && ['user', 'assistant'].includes(项.role)) {
       const text = 文Of(项.content)
-      if (text.trim() && !是环境提示(text)) {
-        备用.push(消息(项.role, text, 记录.timestamp))
-      }
+      if (text.trim() && !是环境提示(text)) 备用.push(这一条(项.role, text))
     }
   }
-  return 会话.some(项 => 项.role === 'user') && 会话.some(项 => 项.role === 'assistant') ? 会话 : 备用.length ? 备用 : 会话
+  return { 设置, 消息们: 会话.some(项 => 项.role === 'user') && 会话.some(项 => 项.role === 'assistant') ? 会话 : 备用.length ? 备用 : 会话 }
+}
+
+/** Claude SDK 返回经过筛选的消息，原始 JSONL 的档位在同一条消息的外层。 */
+async function Claude历史档位(id, uuid) {
+  if (!uuid) return ''
+  const 根 = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects')
+  for (const 项 of await 目录(根)) {
+    if (!项.isDirectory()) continue
+    const 流 = createReadStream(join(根, 项.name, `${id}.jsonl`), { encoding: 'utf8' })
+    const 行们 = createInterface({ input: 流, crlfDelay: Infinity })
+    try {
+      for await (const 行 of 行们) {
+        const 条 = 读JSON(行)
+        if (条?.uuid === uuid && 条.type === 'assistant') return 条.perTurnEffort || 条.effort || ''
+      }
+    } catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error }
+    finally { 流.destroy() }
+  }
+  return ''
 }
 
 const 原生来源 = {
@@ -111,7 +139,7 @@ const 原生来源 = {
     async 读取(id) {
       const [项] = await Codex列表(0, { 指定: id })
       if (!项) return null
-      return { ...项, 消息们: await 读Codex(项.文件) }
+      return { ...项, ...await 读Codex(项.文件) }
     },
   },
   claudeCode: {
@@ -126,11 +154,15 @@ const 原生来源 = {
       const { getSessionInfo, getSessionMessages } = await 加载ClaudeSDK()
       const 项 = await getSessionInfo(id)
       if (!项) return null
-      const 消息们 = (await getSessionMessages(id, 项.cwd ? { dir: 项.cwd } : {}))
+      const 原话们 = (await getSessionMessages(id, 项.cwd ? { dir: 项.cwd } : {}))
         .filter(条 => !条.parent_tool_use_id && ['user', 'assistant'].includes(条.type))
+      const 消息们 = 原话们
         .map(条 => 消息(条.type, 文Of(条.message?.content), 条.timestamp, 条.message?.model))
         .filter(条 => 条.text.trim())
-      return { ...Claude摘要(项), 消息们 }
+      const 最近 = 原话们.findLast(条 => 条.type === 'assistant' && 条.message?.model && 条.message.model !== '<synthetic>')
+      const 设置 = 最近 ? { model: 最近.message.model,
+        effort: 最近.perTurnEffort || 最近.effort || await Claude历史档位(id, 最近.uuid) } : undefined
+      return { ...Claude摘要(项), 消息们, 设置 }
     },
   },
 }
@@ -138,7 +170,7 @@ const Claude摘要 = 项 => ({ id: 项.sessionId, title: 项.customTitle || 项.
   cwd: 项.cwd || '', at: 项.lastModified || 0 })
 const 来源们 = new Map(Agent目录.map(Agent => {
   const 原生 = Object.hasOwn(原生来源, Agent.key) ? 原生来源[Agent.key] : null
-  return [Agent.key, { 名: Agent.名, ...(原生 || 本机会话适配(Agent)) }]
+  return [Agent.key, { 名: Agent.名, 类型: Agent.类型 || '普通', ...(原生 || 本机会话适配(Agent)) }]
 }))
 const 来源Of = key => {
   const 来源 = 来源们.get(key)
@@ -179,7 +211,7 @@ export async function 读外部会话(key, id, 环境 = 创建导入环境()) {
   if (!项) throw new Error('找不到这条外部会话')
   if (!项.消息们.length) throw new Error('这条会话没有可导入的文字')
   const 标题 = 项.title || 项.消息们.find(条 => 条.role === 'user')?.text || 来源.名
-  return { ...项, 名: 来源.名, 标题: 短标题(标题) || 来源.名 }
+  return { ...项, 类型: 来源.类型, 名: 来源.名, 标题: 短标题(标题) || 来源.名 }
 }
 
 /** 用 DSH 的消息与 surface 规则生成历史，导入过程不执行这些轮次。 */
@@ -207,7 +239,7 @@ export function 外部会话事件(来源, 会话) {
     } else {
       step++
       记('step/start', { turn, step })
-      const message = createAssistantMessage({ content, source: { provider: 来源, model: 条.model || 来源 } })
+      const message = createAssistantMessage({ content, source: { provider: 条.provider || 来源, model: 条.model || 来源 } })
       记('assistant/message', { turn, step, message, stream: [] }, true)
       记('step/end', { turn, step })
     }

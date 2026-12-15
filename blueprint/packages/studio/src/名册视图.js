@@ -218,7 +218,6 @@ export async function 改模型(ctx, id, 模型, 已认项目) {
   const 库 = 根 && 开信息库(根)
   if (!库) throw new Error('认不出这个会话是哪个项目')
   const 存 = 新.设项目模型(库, 模型 || {})
-  await 新.换开着的(根, 存)
   return 存
 }
 

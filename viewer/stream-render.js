@@ -910,7 +910,7 @@ function StreamRender(opts) {
       else if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) {
         const c = part.slice(1, -1);
         const whole = on文件 && (new RegExp("^" + RE_FILE.source + "$", "i").test(c)
-          || (c.startsWith('/') && !/[\0\r\n]/.test(c) && new RegExp(FILE_TAIL + '$', 'i').test(c)));
+          || (/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(c) && !/[\0\r\n]/.test(c) && new RegExp(FILE_TAIL + '$', 'i').test(c)));
         node.appendChild(whole ? 文件链(c, c, "code") : el("code", "", c));
       }
       else if (part.startsWith('[')) {
@@ -920,9 +920,11 @@ function StreamRender(opts) {
         let url;
         try { url = new URL(target); } catch { /* 项目内相对或绝对路径 */ }
         const web = url && ['http:','https:'].includes(url.protocol) && !url.username && !url.password;
-        const local = !url && target && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target) && on链接;
+        // URL 会把 Windows 盘符当作协议。只交给项目文件入口校验，浏览器不直接导航到本机路径。
+        const win = /^(?:[a-z]:[\\/]|\\\\)/i.test(target);
+        const local = on链接 && (win || (!url && target && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target)));
         if (!web && !local) { node.appendChild(document.createTextNode(part)); continue; }
-        const a = el('a', 'flink', link[1]); a.href = web ? url.href : target; a.title = target;
+        const a = el('a', 'flink', link[1]); a.href = web ? url.href : win ? '#' : target; a.title = target;
         if (web) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
         else a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); on链接(target, 文件来路(a)); });
         node.appendChild(a);

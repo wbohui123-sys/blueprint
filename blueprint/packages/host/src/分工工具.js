@@ -1,37 +1,30 @@
 /**
  * 分工工具 propose_nodes 的里子（11-26 从 节点插件.js 抽出来）：说明、参数、校验、摆方案、回执，两处共用——
  * - 普通、专家节点：宿主挂在 dsh 会话里的工具（节点插件.js 的 分工Of）；
- * - Codex、Claude Code 节点：Blueprint 的 MCP 服务（分工MCP.mjs），开它们时挂上去（11-26 用户：「有没有办法让 codex 和 Claude code agent也能开系统节点？」「做吧，用 MCP」）。
+ * - 外置 Agent 节点：Blueprint 的 MCP 服务（分工MCP.mjs），开它们时挂上去。
  * 这里不碰 dsh，只读写项目的信息库和几个文件，MCP 服务在单独的进程里也能用。
  */
 import { 开信息库, 节点Of, 提方案, 方案Of, 节点文件相对, 提纸条, 撤纸条, 纸条上限 } from '../../defaults/src/内核/index.js'
 import { 送纸条 } from './启停.js'
 import { 工具说明 } from '../../defaults/src/页.js'
-import { 外部Agent们 } from '../../defaults/src/外部agent/目录.js'
-import { 能派外置们, 外置键Of } from '../../defaults/src/外部agent/可派.js'
+import { Agent目录 } from '../../defaults/src/外部agent/目录.js'
 import { 读子代理开关 } from '../../defaults/src/外部agent/开关.js'
-import { 大师们 } from './大师.js'
+import { 项目模型 } from './模型.js'
 
 /** 节点简介（卡上那一句）最多几个字（11-26 由 12 改成 25，要求账构 186）。 */
 export const 简介上限 = 25
-/** 外部节点类型在 propose_nodes 里的写法。 */
-export const 外置名 = Object.freeze(Object.fromEntries(外部Agent们.map(项 => [项.类型, 项.类型])))
-
-/** 这个项目此刻能派的外部节点：「Agent 选择」页打开了、本机测试记录还通过（defaults 外部agent/可派.js）。读不到 → []。 */
-export const 可派外置 = (根, 记录文件) => { try { return 根 ? 能派外置们(根, 记录文件) : [] } catch { return [] } }
 
 const 参数们 = new Map()
-/** propose_nodes 的参数（JSON Schema）：type 的可选值照能派的外部节点现算。 */
-export function 分工参数(们 = []) {
-  const 键 = 们.join(',')
+/** 没有可用 Agent 时仍能改名或删除已有节点，避免生成空 enum。 */
+export function 分工参数(类型们 = ['普通']) {
+  const 键 = 类型们.join(',')
   if (!参数们.has(键)) 参数们.set(键, { type: 'object', additionalProperties: false, required: ['nodes'], properties: {
     nodes: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false, required: ['key'], properties: {
       key: { type: 'string', description: '方案里的临时名，同一份方案里不重复' },
       node: { type: 'string', description: '改或删图上已有的节点时写它的编号（改：只写要改的几样，不写 after）' },
       delete: { type: 'boolean', description: '写 true＝删掉 node 这个节点，连接在它后面的一起删；别的几样不用写' },
       name: { type: 'string' },
-      type: { type: 'string', enum: ['普通', '专家', ...们] },
-      master: { type: 'string', description: '类型是专家时写哪位大师' },
+      ...(类型们.length ? { type: { type: 'string', enum: 类型们, description: '新节点填所选 Agent 对应的 type，改已有节点时可省略' } } : {}),
       description: { type: 'string', maxLength: 简介上限, description: `一句简介，不超过 ${简介上限} 个字（卡上显示这一句）` },
       after: { type: 'string', description: '接在谁后面：已有节点的编号，或这份方案里另一项的 key；不写就接在你后面' },
     } } },
@@ -39,43 +32,45 @@ export function 分工参数(们 = []) {
   return 参数们.get(键)
 }
 
-/** 能派的外部节点那一句：是什么，加上用户在「Agent 选择」页写的选择偏好（1.18 那一栏）。 */
-function 外部一句(根, 们) {
-  if (!们.length) return ''
-  let 偏好 = {}
-  try { 偏好 = 读子代理开关(根).偏好 || {} } catch {}
-  const 说偏好 = 们.map(型 => [型, String(偏好[外置键Of[型]] ?? '').trim()]).filter(([, 字]) => 字).map(([型, 字]) => `用户对 ${外置名[型]} 的选择偏好：${字}`)
-  return `${们.map(型 => 外置名[型]).join('、')} 是外部的 agent，能连着干几个小时，做的过程中收不到消息。${说偏好.length ? 说偏好.join('；') + '。' : ''}`
-}
-// 专家目录（11-25 用户：「plan 开节点的时候能看到专家节点的目录……吗」，要求账构 179）：自带和用户那层都列，同名用用户的（大师们()），每次现读。
-const 专家目录 = () => { try { return [...大师们().values()].map(大 => `- ${大.名}：${大.一句 || '（没写）'}`).join('\n') } catch { return '' } }
-
-/** propose_nodes 的说明：`工具.md`【propose_nodes】，填上能派的类型、外部节点那一句、专家目录。 */
-export function 分工说明(根, 们 = [], 说明Of = 工具说明) {
-  return 说明Of('propose_nodes').replaceAll('{类型们}', ['普通', '专家', ...们].join('、')).replaceAll('{外部}', 外部一句(根, 们))
-    .replaceAll('{专家们}', 专家目录() || '（还没有大师）')
+/** 只列新节点会用到的项目默认值，提方案的节点可能有自己单独选的模型。 */
+function 分工目录(根, 类型们) {
+  if (!类型们.length) return '当前没有可用 Agent，请用户在「Agent 选择」检查。仍可改名或删除已有节点。'
+  const { 模型, 偏好 } = 读子代理开关(根)
+  const 行们 = Agent目录.filter(项 => 类型们.includes(项.类型 || '普通')).map(项 => {
+    const 选 = 项.类型 ? 模型[项.key] : 项目模型(根)
+    // DSH 新节点的档位由模型能力补齐，旧项目保存的 reasoningEffort 不会传给新节点。
+    const 档 = 项.类型 ? 选?.effort : null
+    const 详情 = [`type=${项.类型 || '普通'}`, 选?.model || '沿用 Agent 默认模型', 档, 偏好[项.key]].filter(Boolean)
+    return `- ${项.名}（${详情.join(' · ')}）`
+  })
+  return 行们.join('\n')
 }
 
-/**
- * 摆一份方案：查一遍（没打开的外部类型、简介太长、没有这位大师都退回，抛错），交内核 提方案（新节点当场发号），回执写给提的节点。
- * `能` 是这个项目此刻能派的外部节点（`可派外置`）。
- */
-export function 摆方案(根, 编号, nodes = [], 能 = []) {
+export function 分工说明(根, 类型们 = ['普通'], 说明Of = 工具说明) {
+  return 说明Of('propose_nodes').replace('{Agent目录}', () => 分工目录(根, 类型们))
+}
+
+/** 提交时按当前目录校验整份方案。只剩一家时兼容旧调用省略 type。 */
+export function 摆方案(根, 编号, nodes = [], 类型们 = ['普通']) {
   const 库 = 根 ? 开信息库(根) : null
   if (!库 || !节点Of(库, 编号)) throw new Error(`${编号} 不是这个项目图上的节点`)
   if (!Array.isArray(nodes)) throw new Error('nodes 要是一个列表')
-  const 不能 = [...new Set(nodes.map(项 => 项?.type).filter(型 => 型 in 外置名 && !能.includes(型)))]
-  if (不能.length) throw new Error(`${不能.join('、')} 现在开不了：这个项目在「Agent 选择」页里没打开它（或者检测时灯灭了）。换成普通或专家节点再摆。`)
   // 11-25 用户：「简介不超过 12 个字，包括 plan 节点新建分工的时候」（11-26 改成 25）。超了退回去让它改短（不一定照 maxLength 拦）。
   const 长的 = nodes.filter(项 => [...String(项?.description ?? '')].length > 简介上限).map(项 => 项.name || 项.key)
   if (长的.length) throw new Error(`简介不超过 ${简介上限} 个字：${长的.join('、')} 的太长了，改短再摆。`)
-  // 写了不存在的大师就退回（原来照样建，开工时只读到"这份技能现在找不到了"），报错里列能选的。
-  const 有的 = [...大师们().keys()]
-  const 错名 = [...new Set(nodes.filter(项 => (项?.type === '专家' || 项?.node) && String(项.master ?? '').trim() && !有的.includes(String(项.master).trim())).map(项 => String(项.master).trim()))]
-  if (错名.length) throw new Error(`没有这位大师：${错名.join('、')}。能选的：${有的.join('、')}。`)
-  const 号 = 提方案(库, 编号, nodes.map(项 => ({
-    键: 项.key, ...(项.node ? (项.delete === true ? { 删: 项.node } : { 改: 项.node }) : {}), 名字: 项.name, 类型: 项.type, ...(项.master ? { 大师: 项.master } : {}), 描述: 项.description ?? '', ...(项.after ? { 接在: 项.after } : {}),
-  })))
+  const 节点们 = nodes.map(项 => {
+    if (!项 || typeof 项 !== 'object') throw new Error('nodes 每项要写节点信息')
+    const 改 = String(项.node ?? '').trim()
+    if (改 && 项.delete === true) return { 键: 项.key, 删: 改 }
+    if (String(项.master ?? '').trim()) throw new Error(`分工只选择 Agent，请去掉 master，按目录填写 type。\n${分工目录(根, 类型们)}`)
+    let 类型 = String(项.type ?? '').trim()
+    if (!类型 && !改 && 类型们.length === 1) 类型 = 类型们[0]
+    if (!类型 && !改) throw new Error(`请为「${项.name || 项.key}」选择 Agent，填写 type。\n${分工目录(根, 类型们)}`)
+    if (类型 && !类型们.includes(类型)) throw new Error(`${类型} 现在开不了，请按「Agent 选择」的当前目录重新选择。\n${分工目录(根, 类型们)}`)
+    return { 键: 项.key, ...(改 ? { 改 } : {}), 名字: 项.name, 类型,
+      描述: 项.description ?? '', ...(项.after ? { 接在: 项.after } : {}) }
+  })
+  const 号 = 提方案(库, 编号, 节点们)
   // 11-26 系统发号（用户：「我需要这个标号与节点高度固定」）：摆出来就占好编号，回执里列给它，它照编号写各节点的那份。
   const 新们 = (方案Of(库, 号)?.节点们 || []).filter(项 => 项.编号)
   const 清单 = 新们.map(项 => `- ${项.键} → ${项.编号}「${项.名字}」：${节点文件相对(项.编号).replace(/\\/g, '/')}`).join('\n')

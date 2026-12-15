@@ -662,7 +662,7 @@ async function 打开产物(item, reveal = false){
     // 先用真会话（节点自己的）；手上只有文件夹（外部节点）就向后台要这张蓝图里任何一个开过 dsh 会话的节点：它们的工作目录都是项目文件夹。
     // Codex、Claude Code 节点和它们的队员记的是那一家的线程号，dsh 不认（11-28 截图：借到 Codex 队员的线程号，图片读取报 workspaceFileScope did not resolve）；
     // 这张蓝图里一个 dsh 会话都没有，就借 dsh 里别的会话（工作目录是这个文件夹的优先、再挑最近用过的），路径换成绝对路径——dsh 读文件允许工作目录以外。
-    const 是文件夹 = value => /^(\/|[A-Za-z]:[\\/])/.test(String(value || ""));
+    const 是文件夹 = value => /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(String(value || ""));
     async function 授权会话(session, path) {
       const 们 = [目标.session, session, 目标.root].filter(Boolean);
       const 会话 = 们.find(value => !是文件夹(value));

@@ -6,10 +6,12 @@ import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { 范围Of, 系统临时目录, 用户私人位置, 在内, 真路径 } from '../隔离.js'
 import { Agent按键 } from './目录.js'
 import { WindowsAgent程序 } from './Windows程序.js'
+import { 补系统代理环境 } from './代理环境.js'
+import { 分工MCP, 分工MCP脚本 } from './分工MCP.js'
 
 const require = createRequire(import.meta.url)
 
@@ -95,7 +97,7 @@ export function 程序位置(key) {
 
 // 提供方启动时会去掉带凭据特征的环境变量；我们启动时同样去掉，用的是它自己登录的账号。
 const 凭据变量 = /(API_?KEY|AUTH_TOKEN|ACCESS_TOKEN|SECRET|PASSWORD)/i
-export const 干净环境 = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !凭据变量.test(key)))
+export const 干净环境 = () => 补系统代理环境(Object.fromEntries(Object.entries(process.env).filter(([key]) => !凭据变量.test(key))))
 
 /**
  * Codex 自己要写的两处（照 1.1.8 的项目隔离）：`~/.codex/tmp` 和 `~/.codex/installation_id`。登录和设置（auth.json、config.toml）不在里面，照旧写不进。
@@ -111,6 +113,7 @@ export const Pi设置目录 = () => resolve((process.env.PI_CODING_AGENT_DIR || 
 export const PiWindows设置目录 = () => join(Pi设置目录(), 'blueprint-windows')
 export const Pi会话根 = () => join(Pi设置目录(), 'sessions', 'blueprint')
 export const Pi项目会话目录 = 根 => join(Pi会话根(), createHash('sha256').update(根).digest('hex'))
+export const Pi桥路径 = fileURLToPath(new URL('./Pi桥.mjs', import.meta.url))
 
 function ACP数据目录(key, 根) {
   const 存储 = Agent按键[key]?.会话存储
@@ -137,11 +140,14 @@ function ACP数据目录(key, 根) {
  */
 export function 外部范围(根, 节, key) {
   const 范围 = 范围Of(null, 根, 节)
+  // 项目紧挨 Blueprint 源码时，项目父目录的默认规则也会拦住宿主的工具入口。
+  if (节?.编号 && 分工MCP(根, 节.编号)) 范围.读.push(真路径(分工MCP脚本))
   if (key === 'pi') {
     const 配置 = Pi设置目录()
     const 程序文件 = ['auth.json', 'auth.json.lock', 'settings.json.lock', 'trust.json.lock'].map(名 => join(配置, 名))
     const 项目会话 = Pi项目会话目录(范围.根)
-    return { ...范围, 写: [...范围.写, 项目会话, ...程序文件], 读: [...范围.读, 项目会话], 护: [...范围.护, Pi会话根()] }
+    // Pi 先读取这一份扩展，才会注册分工工具和原生分叉命令。
+    return { ...范围, 写: [...范围.写, 项目会话, ...程序文件], 读: [...范围.读, 项目会话, 真路径(Pi桥路径)], 护: [...范围.护, Pi会话根()] }
   }
   const 存储 = ACP数据目录(key, 范围.根)
   if (存储) return { ...范围, 读: [...范围.读, 存储], 写: [...范围.写, 存储] }

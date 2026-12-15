@@ -13,7 +13,7 @@ function 借读文件会话(节点们, 根, dsh会话们, 路) {
     const 夹 = String(根).replace(/[\\/]+$/, ''), 时 = 行 => new Date(行.lastActive || 行.updatedAt || 行.createdAt || 0).getTime() || 0;
     const 行们 = Object.values(dsh会话们 || {}).filter(行 => 行?.id).sort((甲, 乙) => (路径键(乙.cwd) === 路径键(夹)) - (路径键(甲.cwd) === 路径键(夹)) || 时(乙) - 时(甲));
     if (!行们.length) throw new Error(译('DeepSeek Harness 里还没有任何对话，打不开文件'));
-    const 绝对 = /^(\/|[A-Za-z]:[\\/])/.test(String(路)) ? String(路) : 夹 + '/' + String(路).replace(/^(?:\.\/)+/, '');
+    const 绝对 = 图纸读取对象(路).项目 ?? 夹 + '/' + String(路).replace(/^(?:\.\/)+/, '');
     return { 会话: 行们[0].id, 路: 绝对 };
 }
 function createBlueprintProjects(ctx) {
@@ -124,7 +124,7 @@ function createBlueprintProjects(ctx) {
             const data = await request('project/template-draft', {}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 名 }) });
             return { ...重新认(项目信息Of(data.value)), 模板草稿: data.value?.模板草稿 || { 原名: 名, 一句: '' } };
         },
-        /** 下拉底下「继承项目」：选一个已有的文件夹当蓝图（不动里面的文件），回 { 名字, 路径 }；取消回 null。 */
+        /** 「打开环境」选择已有文件夹作为蓝图，回 { 名字, 路径 }；取消回 null。 */
         async openBlueprintFolder() {
             const 路径 = await blueprint共享项目存储?.选一个文件夹();
             if (!路径) return null;
@@ -143,7 +143,7 @@ function createBlueprintProjects(ctx) {
         async openBlueprintSeatFile(session, path, options) {
             if (!session || !path) throw new Error(译('文件入口缺少项目或路径'));
             let 会话 = session, 路 = path;
-            if (/^(\/|[A-Za-z]:[\\/])/.test(String(session))) {
+            if (图纸读取对象(session).项目) {
                 const data = await request('history', { 要: '树', 项目: session });
                 ({ 会话, 路 } = 借读文件会话(data.节点们, session, state.getSnapshot().nativeSessions.byId, path));
             }

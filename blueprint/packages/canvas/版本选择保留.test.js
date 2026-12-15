@@ -25,7 +25,7 @@ function 打开版本(读版本, 切) {
   });
   async function settle() {
     for (let i = 0; i < 30; i++) {
-      if (dirty) { dirty = false; cursor = 0; tree = render({ 卡: { x: 0, y: 0, w: 200, h: 100 }, 号: 'N53', 读版本, 切, 重置: async () => {}, 关: () => { closed = true; }, 收起Ref }); while (effects.length) effects.shift()(); }
+      if (dirty) { dirty = false; cursor = 0; tree = render({ 卡: { x: 0, y: 0, w: 200, h: 100 }, 号: 'N53', 读版本, 切, 关: () => { closed = true; }, 收起Ref }); while (effects.length) effects.shift()(); }
       await Promise.resolve();
     }
   }

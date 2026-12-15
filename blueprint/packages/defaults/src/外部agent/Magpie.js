@@ -8,9 +8,9 @@ export { Magpie模型ID, Magpie已适配, 用Magpie模型 } from './Magpie模型
 
 export const Magpie本机Key = 'magpie-blueprint'
 export const Magpie模型提供方 = 'blueprint-magpie'
-const 档位 = new Set(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+const 档位 = new Set(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
 export const Magpie测试键 = key => key + 'Magpie'
-export const Magpie关闭提示 = 'Magpie 已停用，请在 Agent 管理中开启或改选原生模型'
+export const Magpie关闭提示 = 'Magpie 已停用，请在 API 页开启或改选原生模型'
 export function Magpie是否启用() {
   try { return 创建Agent默认设置().readSync().Magpie启用 } catch { return false }
 }
@@ -104,7 +104,8 @@ export function Magpie不经代理(env) {
 }
 
 export function Magpie模型档(agent, 行) {
-  const 档们 = (行?.档们 || []).filter(档 => 档 !== 'minimal' || agent !== 'claudeCode')
+  const 档们 = (行?.档们 || []).filter(档 =>
+    (档 !== 'ultra' || agent === 'codex') && (档 !== 'minimal' || agent !== 'claudeCode'))
   return agent === 'pi' ? ['off', ...档们] : 档们
 }
 

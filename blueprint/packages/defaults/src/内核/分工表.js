@@ -86,7 +86,8 @@ export function 节点文件(根, 编号) {
   try { return readFileSync(节点文件路径(根, 编号), 'utf8').trim() } catch { return '' }
 }
 /** 写这个节点的文件（整份）。 */
-export function 写节点文件(根, 编号, 文字) {
+export function 写节点文件(根, 编号, 文字, { 原样 = false } = {}) {
+  if (原样) { 写文件(节点文件路径(根, 编号), String(文字 ?? '')); return }
   const 字 = String(文字 ?? '').trim()
   写文件(节点文件路径(根, 编号), 字 ? `${字}\n` : '')
 }

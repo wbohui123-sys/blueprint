@@ -3,6 +3,9 @@
 // 拖动只改图上的结构（POST 挪节点），节点不停、不重开。照 DESIGN_GUIDE「拖动跟手，停下再吸附」：拿起来离纸，整棵子树跟着手走，
 // 落点那张卡描一圈、或两张卡之间亮一道竖条；松手滑过去，等新的一版画出来原地换成真位置；没挪成就滑回去。
 import { 连下面 } from './台树.js';
+import { 译 } from '../../../viewer/界面语言.js';
+
+const 能排位 = 节 => !!节 && !节.灰 && !节.队员;
 
 /**
  * 手在 `点`（图纸坐标）松开会落在哪：`{ 上一层, 序? }`（上一层 null＝根；序是挪过去以后在那一排里排第几，从 0 起），落不了 → null。
@@ -25,7 +28,7 @@ export function 落点(点, { 果, 尺, 拖的, vis, 规格 = {} }) {
   for (const n of vis) if (n.灰 || n.队员) 不能.add(n.node_id);
   const byId = new Map(vis.map(n => [n.node_id, n]));
   const 我 = byId.get(拖的);
-  if (!我 || 我.灰 || 我.队员) return null;
+  if (!能排位(我)) return null;
   const 盒 = id => { const p = 果.pos[id], n = byId.get(id); return p && n ? { x: p.x, y: p.y, w: 尺.宽(n), h: 尺.高(n) } : null; };
   const 交 = 竖 ? 点.x : 点.y, 深 = 竖 ? 点.y : 点.x;
   const 中点 = b => 竖 ? b.x + b.w / 2 : b.y + b.h / 2;
@@ -33,8 +36,8 @@ export function 落点(点, { 果, 尺, 拖的, vis, 规格 = {} }) {
     .map(组 => ({ ...组, 们: 组.们.filter(id => id === 拖的 || !byId.get(id)?.灰) })).filter(组 => 组.们.length);
   const 原上 = 我.上一层 ?? null;
   /** 排进 `组` 的第 `序` 个；和原来一样就算没挪。 */
-  const 排进 = (组, 序) => 组.上一层 === 原上 && 组.们.indexOf(拖的) === 序 ? null : { 上一层: 组.上一层, 序 };
-  const 序Of = 组 => 组.们.filter(id => id !== 拖的).filter(id => { const b = 盒(id); return b && 中点(b) < 交; }).length;
+  const 排进 = (组, 序) => 组.上一层 === 原上 && 组.们.filter(id => 能排位(byId.get(id))).indexOf(拖的) === 序 ? null : { 上一层: 组.上一层, 序 };
+  const 序Of = 组 => 组.们.filter(id => id !== 拖的 && 能排位(byId.get(id))).filter(id => { const b = 盒(id); return b && 中点(b) < 交; }).length;
   // 1. 在卡上：排进那张卡的那一排
   for (const n of vis) {
     if (不能.has(n.node_id)) continue;
@@ -71,7 +74,7 @@ export function 竖条位(落, { 果, 尺, 拖的, vis, 规格 = {} }) {
   const 组 = (果.组们 || []).find(组 => 组.上一层 === 落.上一层);
   if (!组) return null;
   const byId = new Map(vis.map(n => [n.node_id, n]));
-  const 余 = 组.们.filter(id => id !== 拖的 && !byId.get(id)?.灰);
+  const 余 = 组.们.filter(id => id !== 拖的 && 能排位(byId.get(id)));
   const 半 = ((竖 ? 规格.列缝 : 规格.行缝) ?? (竖 ? 24 : 16)) / 2;
   const 起 = id => 竖 ? 果.pos[id].x : 果.pos[id].y, 止 = id => 起(id) + (竖 ? 尺.宽(byId.get(id)) : 尺.高(byId.get(id)));
   const c = !余.length ? 组.交起 - 半 : 落.序 < 余.length ? 起(余[落.序]) - 半 : 止(余[余.length - 1]) + 半;
@@ -95,27 +98,25 @@ export function 虚座位(落, { 果, 尺, 拖的, vis, 规格 = {} }) {
   const 盒 = id => { const p = 果.pos[id], n = byId.get(id); return p && n ? { x: p.x, y: p.y, w: 尺.宽(n), h: 尺.高(n) } : null; };
   const 起 = b => 竖 ? b.x : b.y, 止 = b => 竖 ? b.x + b.w : b.y + b.h;
   const 座 = (交, 深) => 竖 ? { x: Math.round(交), y: Math.round(深), w, h } : { x: Math.round(深), y: Math.round(交), w, h };
-  const 组Of = 上 => (果.组们 || []).find(组 => 组.上一层 === 上);
-  const 余Of = 组 => (组?.们 || []).filter(id => id !== 拖的 && !byId.get(id)?.灰 && 果.pos[id]);
-  if (落.序 == null) {
+  const 组 = (果.组们 || []).find(组 => 组.上一层 === (落.上一层 ?? null));
+  const 余 = (组?.们 || []).filter(id => id !== 拖的 && !byId.get(id)?.灰 && 盒(id));
+  if (落.序 == null && !余.length) {
     const 父 = 盒(落.上一层);
     if (!父) return null;
-    const 组 = 组Of(落.上一层), 余 = 余Of(组);
-    if (余.length) return { ...座(止(盒(余[余.length - 1])) + 缝, 组.深起), 让: [] };
     const 中 = 竖 ? 父.x + 父.w / 2 : 父.y + 父.h / 2;
     return { ...座(中 - 我交 / 2, (竖 ? 父.y + 父.h : 父.x + 父.w) + 层距), 让: [] };
   }
-  const 组 = 组Of(落.上一层 ?? null);
   if (!组) return null;
-  const 余 = 余Of(组);
+  // 队员始终排在正式节点后面。预览保留它们的卡位，提交的序号只算正式节点。
+  const 序 = Math.min(落.序 ?? Infinity, 余.filter(id => 能排位(byId.get(id))).length);
   // 同一排里调顺序：它原来那个位子合上（后面的往前补），再给虚座位让开一个位子；看上去就是在换位置。
   const 移 = 我交 + 缝, 原位 = 组.们.indexOf(拖的), 同排 = 原位 >= 0 && 果.pos[拖的];
   const 补 = id => 同排 && 起(盒(id)) > 起(盒(拖的)) ? -移 : 0;
-  const 交 = !余.length ? 组.交起 : 落.序 < 余.length ? 起(盒(余[落.序])) + 补(余[落.序]) : 止(盒(余[余.length - 1])) + 补(余[余.length - 1]) + 缝;
+  const 交 = !余.length ? 组.交起 : 序 < 余.length ? 起(盒(余[序])) + 补(余[序]) : 止(盒(余[余.length - 1])) + 补(余[余.length - 1]) + 缝;
   const 让 = [];
   const 不动 = new Set(连下面(vis, 拖的));
   余.forEach((id, k) => {
-    const d = 补(id) + (k >= 落.序 ? 移 : 0);
+    const d = 补(id) + (k >= 序 ? 移 : 0);
     if (d) for (const 跟 of 连下面(vis, id)) if (!不动.has(跟)) 让.push(竖 ? { id: 跟, dx: d, dy: 0 } : { id: 跟, dx: 0, dy: d });
   });
   return { ...座(交, 组.深起), 让 };
@@ -127,108 +128,230 @@ export function 虚座位(落, { 果, 尺, 拖的, vis, 规格 = {} }) {
  */
 export function 创建拖节点({ stage, 缩放 = () => 1, 挪, 跟线 = () => {}, 规格 = () => ({}) }) {
   let 现 = { 果: null, 尺: null, vis: [] }, 拖 = null, 等 = null;
-  const 慢 = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // 虚座位：一张和拖着的卡一样大的虚线卡，落点变了就滑过去；插进一排时后面的卡让开（`bpc-make-room`）。
+  const 生命周期 = new AbortController();
+  const 慢 = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const 座 = document.createElement('div');
   座.className = 'bpc-drop-seat';
   座.setAttribute('aria-hidden', 'true');
-  let 让开的 = [], 座键 = '';
-  const 砖Of = id => [...stage.querySelectorAll('.nbrick')].find(el => el.dataset.brick === id);
-  const 场 = 拖的 => ({ ...现, 拖的: 拖的 ?? 拖?.id, 规格: 规格() });
-  function 标(落, 拖的) {
-    for (const el of stage.querySelectorAll('.bpc-drop-target')) el.classList.remove('bpc-drop-target');
-    const 位 = 落 ? 虚座位(落, 场(拖的)) : null;
-    const 键 = 位 ? `${位.x},${位.y},${位.w},${位.h}` : '';
-    if (落?.序 == null && 落) 砖Of(落.上一层)?.classList.add('bpc-drop-target');
-    // 让开的卡：这一次不用让的先回原位，要让的挪过去。
-    const 要让 = new Map((位?.让 || []).map(r => [r.id, r]));
-    for (const el of 让开的) if (!要让.has(el.dataset.brick)) { el.style.transform = ''; el.classList.remove('bpc-make-room'); }
-    让开的 = [];
-    for (const [id, r] of 要让) { const el = 砖Of(id); if (!el) continue; el.classList.add('bpc-make-room'); el.style.transform = `translate3d(${r.dx}px,${r.dy}px,0)`; 让开的.push(el); }
-    if (!位) { 座.remove(); 座键 = ''; return; }
-    if (键 === 座键 && 座.isConnected) return;
-    const 新 = !座.isConnected;
-    座.style.cssText = `left:${位.x}px;top:${位.y}px;width:${位.w}px;height:${位.h}px`;
-    if (新) { 座.classList.remove('is-on'); stage.appendChild(座); void 座.offsetWidth; }
-    座.classList.add('is-on');
-    座键 = 键;
+  const 提示 = document.createElement('span');
+  提示.className = 'bpc-team-drag-note';
+  提示.setAttribute('role', 'status');
+  let 砖们 = new Map(), 让开的 = new Map(), 描框 = null, 上次预览 = null;
+  let 帧 = 0, 等待计时 = 0, 显钮 = 0, 提示计时 = 0, 回完 = null;
+  const 场 = 手 => ({ ...现, 拖的: 手.id, 规格: 规格() });
+
+  function 标(手) {
+    const 落 = 手?.落, 目标 = 落?.序 == null && 落 ? 砖们.get(落.上一层) : null;
+    if (描框 !== 目标) {
+      描框?.classList.remove('bpc-drop-target');
+      目标?.classList.add('bpc-drop-target');
+      描框 = 目标;
+    }
+    const 键 = 落 ? JSON.stringify([手.id, 落.上一层, 落.序]) : '';
+    if (上次预览?.现 === 现 && 上次预览.键 === 键) return 上次预览.位;
+    const 位 = 落 ? 虚座位(落, 场(手)) : null;
+    上次预览 = { 现, 键, 位 };
+    const 要让 = new Map();
+    for (const { id, dx, dy } of 位?.让 || []) {
+      const el = 砖们.get(id);
+      if (el) 要让.set(el, `translate3d(${dx}px,${dy}px,0)`);
+    }
+    for (const el of 让开的.keys()) if (!要让.has(el)) {
+      el.style.transform = '';
+      el.classList.remove('bpc-make-room');
+    }
+    for (const [el, transform] of 要让) if (让开的.get(el) !== transform) {
+      el.classList.add('bpc-make-room');
+      el.style.transform = transform;
+    }
+    让开的 = 要让;
+    if (位) {
+      座.style.cssText = `left:${位.x}px;top:${位.y}px;width:${位.w}px;height:${位.h}px`;
+      if (!座.isConnected) stage.appendChild(座);
+      座.classList.add('is-on');
+    } else 座.remove();
+    return 位;
   }
-  // 卡外的加号、收起钮（12-02 用户：「拖动节点的时候……按钮总是慢半拍……能不能让按钮在拖动的时候消失，拖动到位的时候浮现，没有移动的过程」）：
-  // 放下时卡已经在新位置（让位的卡拖着时就让好了），钮只藏到这一版摆完就出来，不滑、0.1s 淡入（12-02 又：「卡停稳之后直接出来，不要等」「淡入淡出有，速度快一点就行」）；
-  // 没放成、卡弹回原位的，等弹回那 .28s。
-  let 显钮 = 0;
-  function 收(els, { 回 = false } = {}) {
+
+  function 显示提示(手) {
+    const 卡 = 砖们.get(手.id);
+    if (!卡) return;
+    clearTimeout(提示计时);
+    const 视口 = stage.closest('.bpc-viewport');
+    提示.toggleAttribute('data-below', !!视口 && 卡.getBoundingClientRect().top - 视口.getBoundingClientRect().top < 36);
+    提示.textContent = 译('team 节点无法拖动');
+    卡.appendChild(提示);
+    提示计时 = setTimeout(() => 提示.remove(), 1600);
+  }
+
+  function 跟手(手) {
+    const transform = `translate3d(${手.dx}px,${手.dy}px,0)`;
+    for (const [id, el] of 手.砖们) {
+      el.classList.add(id === 手.id ? 'bpc-lift' : 'bpc-shift');
+      if (el.style.transform !== transform) el.style.transform = transform;
+    }
+  }
+
+  function 收(手, 退回 = false) {
     标(null);
     stage.classList.remove('bpc-dragging');
     stage.classList.add('bpc-drag-settle');
     clearTimeout(显钮);
-    // 放成了：这一版的钮位置是紧接着在同一次重画里摆的，等这次重画跑完（下一个 0ms）再亮。
-    显钮 = setTimeout(() => stage.classList.remove('bpc-drag-settle'), 回 && !慢() ? 300 : 0);
-    for (const el of els) {
-      if (回 && !慢()) {
-        el.classList.add('bpc-settle'); el.style.transform = '';
-        setTimeout(() => el.classList.remove('bpc-settle', 'bpc-lift', 'bpc-shift'), 300);
-      } else { el.classList.remove('bpc-lift', 'bpc-shift', 'bpc-settle'); el.style.transform = ''; }
+    const 顺 = 退回 && !慢();
+    for (const el of 手.砖们.values()) {
+      if (顺) el.classList.add('bpc-settle');
+      else el.classList.remove('bpc-lift', 'bpc-shift');
+      el.style.transform = '';
     }
-    setTimeout(() => 跟线(false), 回 && !慢() ? 320 : 0);
+    回完 = () => {
+      clearTimeout(显钮);
+      for (const el of 手.砖们.values()) el.classList.remove('bpc-settle', 'bpc-lift', 'bpc-shift');
+      stage.classList.remove('bpc-drag-settle');
+      跟线(false);
+      回完 = null;
+    };
+    显钮 = setTimeout(回完, 顺 ? 300 : 0);
+  }
+
+  function 更新拖动(手) {
+    const 卡 = 现.vis.find(n => n.node_id === 手.id), 原 = 现.果?.pos?.[手.id];
+    if (!原 || !卡 || !现.尺) { 手.落 = null; 标(手); return; }
+    const z = 缩放() || 1;
+    手.dx = (手.到x - 手.x) / z;
+    手.dy = (手.到y - 手.y) / z;
+    跟手(手);
+    const { 宽, 高, 本高 = 高 } = 现.尺;
+    手.落 = 落点({ x: 原.x + 手.dx + 宽(卡) / 2, y: 原.y + 手.dy + 本高(卡) / 2 }, 场(手));
+    标(手);
+  }
+
+  function 刷新砖(手) {
+    手.砖们 = new Map(连下面(现.vis, 手.id).map(id => [id, 砖们.get(id)]).filter(([, el]) => el));
+  }
+
+  function 清手() {
+    const 手 = 拖;
+    拖 = null;
+    cancelAnimationFrame(帧);
+    帧 = 0;
+    手.监听.abort();
+    if (stage.hasPointerCapture(手.pid)) stage.releasePointerCapture(手.pid);
+    return 手;
+  }
+
+  function 结束等待(退回) {
+    const 手 = 等;
+    等 = null;
+    clearTimeout(等待计时);
+    收(手, 退回);
+  }
+
+  function 放下(e, 提交 = false) {
+    if (!拖 || (e.pointerId != null && e.pointerId !== 拖.pid)) return;
+    const 手 = 清手();
+    if (!手.起) return;
+    if (e.type === 'pointerup') {
+      // 只拦截这次拖动紧接着产生的 click。按一下卡片仍然会打开对话。
+      const 吞 = ev => { ev.stopPropagation(); ev.preventDefault(); };
+      window.addEventListener('click', 吞, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', 吞, true), 0);
+    }
+    if (手.队员) return;
+    if (提交) {
+      手.到x = e.clientX;
+      手.到y = e.clientY;
+      更新拖动(手);
+    }
+    const 位 = 提交 && 标(手);
+    if (!位) { 收(手, true); return; }
+    // 松手就吸附到预览座位。后台确认或回滚前，鼠标的后续移动不再推动卡片。
+    const 原 = 现.果.pos[手.id];
+    手.dx = 位.x - 原.x;
+    手.dy = 位.y - 原.y;
+    跟手(手);
+    等 = 手;
+    等待计时 = setTimeout(() => 结束等待(true), 4000);
+    void Promise.resolve(挪(手.id, 手.落)).then(果 => {
+      if (等 === 手 && 果?.挪了 === false) 结束等待(true);
+    }, error => {
+      if (等 !== 手) return;
+      结束等待(true);
+      window.alert?.(error?.message || String(error));
+    });
+  }
+
+  function 移动(e) {
+    const 手 = 拖;
+    if (e.pointerId !== 手?.pid) return;
+    if (!(e.buttons & 1)) { 放下(e); return; }
+    if (!手.起) {
+      if (Math.hypot(e.clientX - 手.x, e.clientY - 手.y) < 6) return;
+      手.起 = true;
+      // 画布可因节点状态更新重建卡片，把指针捕获放在常驻的舞台上。
+      try { stage.setPointerCapture(手.pid); } catch {}
+      if (手.队员) { 显示提示(手); return; }
+      回完?.();
+      刷新砖(手);
+      stage.classList.add('bpc-dragging');
+      跟线(true);
+    }
+    if (手.队员) return;
+    手.到x = e.clientX;
+    手.到y = e.clientY;
+    if (!帧) 帧 = requestAnimationFrame(() => { 帧 = 0; 更新拖动(手); });
   }
 
   stage.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || 等 || e.target.closest('button, a, input, textarea, select, details, form')) return;
+    if (e.button !== 0 || 拖 || e.target.closest('button, a, input, textarea, select, details, form')) return;
     const 砖 = e.target.closest('.nbrick');
-    // 队员（11-27，节点自己开的子 agent）拖不动：用户「只能删除或者开始暂停」。
-    if (!砖 || !现.vis.some(n => n.node_id === 砖.dataset.brick && !n.灰 && !n.队员)) return;
-    拖 = { id: 砖.dataset.brick, 砖, x: e.clientX, y: e.clientY, 起: false, pid: e.pointerId, 落: null };
-  });
-  stage.addEventListener('pointermove', e => {
-    if (!拖 || e.pointerId !== 拖.pid) return;
-    if (!拖.起) {
-      if (Math.hypot(e.clientX - 拖.x, e.clientY - 拖.y) < 6) return;
-      拖.起 = true;
-      try { 拖.砖.setPointerCapture(e.pointerId); } catch {}
-      拖.els = 连下面(现.vis, 拖.id).map(砖Of).filter(Boolean);
-      for (const el of 拖.els) el.classList.add(el === 拖.砖 ? 'bpc-lift' : 'bpc-shift');
-      跟线(true);
-      // 卡下面的小加号不跟着卡走，拖着时先藏起来，免得留在原地看着像空位。
-      stage.classList.add('bpc-dragging');
-    }
-    const z = 缩放() || 1, dx = (e.clientX - 拖.x) / z, dy = (e.clientY - 拖.y) / z;
-    for (const el of 拖.els) el.style.transform = `translate3d(${dx}px,${dy}px,0)`;
-    // 照拖着的那张卡的中心判落在哪（用户看的是卡压到了哪，不是鼠标在卡上的哪一点）；量不到卡就照手。
-    const 图 = stage.getBoundingClientRect(), 原 = 现.果?.pos?.[拖.id], 我 = 现.vis.find(n => n.node_id === 拖.id);
-    const 点 = 原 && 我 && 现.尺 ? { x: 原.x + dx + 现.尺.宽(我) / 2, y: 原.y + dy + (现.尺.本高 ? 现.尺.本高(我) : 现.尺.高(我)) / 2 }
-      : { x: (e.clientX - 图.left) / z, y: (e.clientY - 图.top) / z };
-    拖.落 = 落点(点, 场());
-    标(拖.落, 拖.id);
-  });
-  const 放下 = e => {
-    if (!拖 || e.pointerId !== 拖.pid) return;
-    const 手 = 拖;
-    拖 = null;
-    if (!手.起) return;
-    // 拖过就不算点：吞掉这次松手后的 click（不进对话）。
-    const 吞 = ev => { ev.stopPropagation(); ev.preventDefault(); };
-    window.addEventListener('click', 吞, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener('click', 吞, true), 0);
-    if (e.type === 'pointercancel' || !手.落) { 收(手.els, { 回: true }); return; }
-    // 松手以后虚座位和让开的卡先留着，等新的一版画出来（`摆`）再一起收，免得先弹回去再挪过去。
-    等 = { els: 手.els, id: 手.id, 落: 手.落 };
-    const 本 = 等;
-    const 退 = () => { if (等 !== 本) return; 等 = null; 收(本.els, { 回: true }); };
-    Promise.resolve(挪(手.id, 手.落)).then(() => setTimeout(退, 2000), error => { 退(); window.alert?.(error?.message || String(error)); });
-  };
-  stage.addEventListener('pointerup', 放下);
-  stage.addEventListener('pointercancel', 放下);
+    const 节 = 现.vis.find(n => n.node_id === 砖?.dataset.brick);
+    if (!节 || 节.灰 || (等 && !节.队员)) return;
+    // 避免浏览器把从卡片正文开始的手势当成文字选择。
+    e.preventDefault();
+    const 监听 = new AbortController();
+    拖 = { id: 节.node_id, 队员: !!节.队员, x: e.clientX, y: e.clientY, 起: false, pid: e.pointerId, 落: null, 监听 };
+    const 选项 = { capture: true, signal: 监听.signal };
+    window.addEventListener('pointermove', 移动, 选项);
+    window.addEventListener('pointerup', e => 放下(e, true), 选项);
+    window.addEventListener('pointercancel', e => 放下(e), 选项);
+    window.addEventListener('blur', e => 放下(e), { signal: 监听.signal });
+    stage.addEventListener('lostpointercapture', e => { if (e.target === stage) 放下(e); }, 选项);
+  }, { signal: 生命周期.signal });
 
-  /** 每次画完：挪成了（新的一版里它的上一层变了、或排位变了）就原地收尾，砖已经在新位置。 */
-  function 摆(果) {
-    现 = { ...现, ...果 };
+  function 摆(结果) {
+    const 换项目 = 现.project !== 结果.project;
+    现 = 结果;
+    if (换项目 || (拖 && !现.vis.some(n => n.node_id === 拖.id))) {
+      if (拖) 放下({ type: 'reset' });
+      if (换项目) {
+        if (等) 结束等待(false);
+        提示.remove();
+      }
+    }
+    砖们 = new Map([...stage.querySelectorAll(':scope > .nbrick')].map(el => [el.dataset.brick, el]));
+    if (拖?.起 && !拖.队员) {
+      刷新砖(拖);
+      更新拖动(拖);
+    }
     if (!等) return;
     const n = 现.vis.find(x => x.node_id === 等.id);
-    if (!n) { const els = 等.els; 等 = null; 收(els); return; }
-    const 组 = (现.果?.组们 || []).find(g => g.上一层 === (等.落.上一层 ?? null));
-    const 到了 = (n.上一层 ?? null) === (等.落.上一层 ?? null) && (等.落.序 == null || 组?.们.indexOf(等.id) === 等.落.序);
-    if (到了) { const els = 等.els; 等 = null; 收(els); }
+    const 组 = 现.果?.组们.find(g => g.上一层 === (等.落.上一层 ?? null));
+    const 正式 = new Set(现.vis.filter(能排位).map(n => n.node_id));
+    const 序 = 组?.们.filter(id => 正式.has(id)).indexOf(等.id);
+    const 到了 = n && (n.上一层 ?? null) === (等.落.上一层 ?? null) && (等.落.序 == null || 序 === 等.落.序);
+    if (!n || 到了) { 结束等待(false); return; }
+    刷新砖(等);
+    跟手(等);
+    标(等);
   }
-  return { 摆 };
+
+  function 清理() {
+    生命周期.abort();
+    if (拖) 放下({ type: 'reset' });
+    if (等) 结束等待(false);
+    回完?.();
+    clearTimeout(提示计时);
+    提示.remove();
+  }
+  return { 摆, 清理, 拖着: () => !!(拖?.起 && !拖.队员) || !!等 };
 }

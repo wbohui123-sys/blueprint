@@ -19,12 +19,12 @@ import { 技能夹们, 自带技能夹, 专家们 } from './src/专家.js'
 import { apply as 宿主apply, 宿主api } from './src/节点插件.js'
 import { 大师们, 存大师, 删大师 } from './src/大师.js'
 import { 开始, 暂停, 开对话, 继承开对话, 送纸条 } from './src/启停.js'
-import { 换模型, 项目模型 } from './src/模型.js'
-import { 开信息库, 关信息库, 节点Of, 会话的节点, 开节点, 挪节点, 删节点, 事件们, 方案Of, 待定方案们, 确认方案, 撤方案, 待你的, 收件Of, 回收件, 记项目信息, 版本们, 重置, 切版本, 待总管的, 节点们 as 全部节点, 待定纸条们, 纸条Of } from '../defaults/src/内核/index.js'
+import { 项目模型 } from './src/模型.js'
+import { 开信息库, 关信息库, 节点Of, 会话的节点, 开节点, 挪节点, 删节点, 事件们, 方案Of, 待定方案们, 确认方案, 撤方案, 待你的, 收件Of, 回收件, 记项目信息, 记会话, 版本们, 切版本, 节点模型, 设节点模型, 待总管的, 节点们 as 全部节点, 待定纸条们, 纸条Of } from '../defaults/src/内核/index.js'
 import { 分支上下文, 存分支上下文 } from '../defaults/src/内核/分支上下文.js'
 import { 全部原话 } from '../defaults/src/记忆/流水.js'
 import { 都排完 } from '../defaults/src/会话器.js'
-import { 写子代理开关, 写选择偏好 } from '../defaults/src/外部agent/开关.js'
+import { 写子代理开关, 写子代理模型, 写选择偏好 } from '../defaults/src/外部agent/开关.js'
 import { 开工话, 继续话 } from '../defaults/src/看得到.js'
 
 async function 新项目(t) {
@@ -126,8 +126,10 @@ async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
   }
   const ctx = {
     tools: ctxTools,
+    agents,
     on: (名, fn) => { (钩子[名] ||= []).push(fn) }, get: 名 => 服务[名], root: { agents },
     effect: fn => { 收尾们.push(fn()) },
+    inject(依赖, fn) { if (依赖.every(名 => 服务[名])) fn(this) },
   }
   await 宿主apply(ctx)
   let 号 = 0
@@ -154,7 +156,7 @@ async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
     throw new Error('静不下来')
   }
   const 会话Of = 编号 => 会话们.get(节点Of(库(), 编号)?.会话)
-  return { ctx, 工具, 会话们, 新agent, 调, 会话Of, 静下来, 都调 }
+  return { ctx, 工具, 会话们, 新agent, 调, 会话Of, 静下来, 都调, 链 }
 }
 
 // N0 当它已经发过：这份测试照旧从 N1 数（11-26 起第一个节点是 N0，内核.test.js 另有一条测它）
@@ -320,6 +322,8 @@ test('继承上下文（11-23）：新节点的会话从上一层做完的那段
   const 库 = 新库(根)
   const d = await 假dsh(t, 根, { 模型们: { N1: () => ({ 说: '地图定了' }), N2: () => ({ 说: '好' }) } })
   const 母 = 开节点(库, { 类型: '普通', 名字: '地图' })
+  const 模型 = { provider: 'deepseek', model: 'deepseek-flash', reasoningEffort: 'low' }
+  设节点模型(库, 母, 模型)
   const 早 = 开节点(库, { 类型: '普通', 名字: '太早', 上一层: 母 })
   assert.equal(await 继承开对话(根, 早, 母), null, '上一层还没会话：不开')
   assert.equal(节点Of(库, 早).会话, null)
@@ -338,6 +342,14 @@ test('继承上下文（11-23）：新节点的会话从上一层做完的那段
   assert.ok(第一步.includes(`${子}「关卡」`), '第一步放它自己的开场')
   assert.ok(第一步.trim().endsWith(开工话().trim()), '送的是开工')
   assert.equal(await 继承开对话(根, 子, 母), 会话, '有会话了再调：回原来那个')
+  assert.deepEqual(a.options, 模型, '未改档的分支沿用母节点设置')
+  const 另一个分支 = 开节点(库, { 名字: '高强度关卡', 上一层: 母, 分支: true })
+  const 高档 = { ...模型, reasoningEffort: 'high' }
+  设节点模型(库, 另一个分支, 高档)
+  assert.ok(await 继承开对话(根, 另一个分支, 母))
+  assert.deepEqual(d.会话Of(另一个分支).options, 高档)
+  assert.deepEqual(d.会话Of(另一个分支).事件们.findLast(e => e.type === 'model/selection')?.data, 高档)
+  assert.deepEqual(d.会话Of(母).options, 模型)
 })
 
 test('轮尾原生分叉在原节点下面建独立节点，保留所选轮次和原生会话', async t => {
@@ -363,7 +375,7 @@ test('轮尾原生分叉在原节点下面建独立节点，保留所选轮次�
   const 子 = 会话的节点(库, 分支.session.id)
   assert.equal(子?.上一层, 母)
   assert.equal(子.类型, '普通')
-  assert.equal(子.名字, `${母}.1`)
+  assert.equal(子.名字, '地图分支1')
   assert.deepEqual(分支上下文(库, 子.编号), 跨Agent前缀)
   assert.equal(分支上下文(库, 子.编号, { 用于开场: true }), null)
   assert.equal(事件们(库, { 种类: '开节点', 节点: 子.编号 })[0].带.分支, true)
@@ -373,11 +385,11 @@ test('轮尾原生分叉在原节点下面建独立节点，保留所选轮次�
 
   const { agent: 再分支 } = await 原生分叉('session-nested-branch', 分支.session.id)
   assert.equal(会话的节点(库, 再分支.session.id)?.上一层, 子.编号, '只继承过上下文的分支也能继续分叉')
-  重置(库, 母)
+  记会话(库, 母, 'session-current-version')
   const { agent: 旧版分支 } = await 原生分叉('session-old-version-branch', 母agent.session.id)
   const 旧版后代 = 会话的节点(库, 旧版分支.session.id)
   assert.equal(旧版后代?.上一层, 母, '旧版会话仍指向原节点')
-  assert.equal(旧版后代.名字, `${母}.2`)
+  assert.equal(旧版后代.名字, '地图分支2')
   assert.deepEqual(分支上下文(库, 旧版后代.编号), 跨Agent前缀)
 
   const 原数量 = 全部节点(库).length
@@ -565,29 +577,48 @@ test('propose_nodes 的外置选项跟随本机开关和测试结果，拒绝未
     else process.env.BLUEPRINT_DATA_HOME = 原数据根
   })
   const d = await 假dsh(t, 根, { 服务们: { sessionPersistence: { root: join(存, 'sessions') } } })
-  assert.deepEqual(d.工具.get('propose_nodes').parameters.properties.nodes.items.properties.type.enum, ['普通', '专家'], '全局那份只有普通、专家')
+  assert.deepEqual(d.工具.get('propose_nodes').parameters.properties.nodes.items.properties.type.enum, ['普通'])
   const 号 = 开节点(库, { 类型: '普通', 名字: '总策划' })
   await 开对话(根, 号)
   const 工 = d.会话Of(号).局部工具.get('propose_nodes')
   assert.ok(工, '节点会话自己身上挂了一份认这个项目的')
-  const 可选 = () => 工.parameters.properties.nodes.items.properties.type.enum
-  assert.deepEqual(可选(), ['普通', '专家'], '没打开、没测过：一家都不出现')
+  const 可选 = () => 工.parameters.properties.nodes.items.properties.type?.enum
+  assert.deepEqual(可选(), ['普通'], '没打开、没测过的外置 Agent 不出现')
   assert.ok(!/codex|claude-code|\{/.test(工.description), '说明里也没有，占位都填掉了')
   const 摆 = 型 => d.调('propose_nodes', { nodes: [{ key: 'a', name: '工程师', type: 型, description: '写代码' }] }, d.会话Of(号))
   assert.match((await 摆('codex')).错, /codex 现在开不了[\s\S]*Agent 选择/)
   await mkdir(join(存, 'storages', 'blueprint_agents'), { recursive: true })
-  await writeFile(join(存, 'storages', 'blueprint_agents', '测试.json'), JSON.stringify({ codex: { 通过: true }, claudeCode: { 通过: true } }))
+  const 记录 = join(存, 'storages', 'blueprint_agents', '测试.json')
+  await writeFile(记录, JSON.stringify({ codex: { 通过: true }, claudeCode: { 通过: true }, pi: { 通过: true } }))
   await 写子代理开关('codex', true, 根)
-  assert.deepEqual(可选(), ['普通', '专家'], '历史项目开关和通过的测试都不能代替本机开启')
+  assert.deepEqual(可选(), ['普通'], '历史项目开关和通过的测试都不能代替本机开启')
   const { 创建Agent默认设置 } = await import('../defaults/src/外部agent/默认设置.js')
-  await 创建Agent默认设置(存).write({ 开关: { codex: true } })
+  const 本机 = 创建Agent默认设置(存)
+  await 本机.write({ 开关: { codex: true, pi: true } })
+  记项目信息(库, '模型', JSON.stringify({ provider: 'deepseek', model: '项目模型', reasoningEffort: 'ultra' }))
   await 写选择偏好('codex', '前端、图片', 根)
-  assert.deepEqual(可选(), ['普通', '专家', 'codex'], '打开了 codex：它进来；Claude Code 没打开不进')
-  assert.match(工.description, /type 写 普通、专家、codex 之一[\s\S]*codex 是外部的 agent[\s\S]*用户对 codex 的选择偏好：前端、图片/)
+  await 写选择偏好('pi', '整理资料', 根)
+  await 写子代理模型('pi', { model: 'deepseek/deepseek-flash', effort: 'high' }, 根)
+  assert.deepEqual(可选(), ['普通', 'codex', 'pi'])
+  assert.match(工.description, /DeepSeek Harness（type=普通.*项目模型/)
+  assert.doesNotMatch(工.description, /type=普通.*ultra/, '旧项目的思考档位不能当成新节点的默认档')
+  assert.match(工.description, /Codex（type=codex.*前端、图片/)
+  assert.match(工.description, /Pi（type=pi.*deepseek\/deepseek-flash.*high.*整理资料/)
+  assert.doesNotMatch(工.description, /Claude Code|spark|plan|大师|专家|master/)
+  assert.match((await 摆(undefined)).错, /选择 Agent.*type/)
   assert.match((await 摆('codex')).文, /摆给用户了/)
   assert.match((await 摆('claude-code')).错, /claude-code 现在开不了/)
-  await writeFile(join(存, 'storages', 'blueprint_agents', '测试.json'), JSON.stringify({ claudeCode: { 通过: true } }))
-  assert.deepEqual(可选(), ['普通', '专家'], '开关开着但检测时灯灭了（测试记录作废）：也不出现')
+  await 本机.write({ 开关: { dsh: false, pi: true } })
+  assert.deepEqual(可选(), ['pi'])
+  assert.doesNotMatch(工.description, /DeepSeek Harness|Codex/)
+  assert.match((await 摆('普通')).错, /普通 现在开不了/)
+  assert.match((await 摆(undefined)).文, /摆给用户了/)
+  assert.equal(待定方案们(库)[0].节点们[0].类型, 'pi')
+  await writeFile(记录, JSON.stringify({ claudeCode: { 通过: true } }))
+  assert.equal(可选(), undefined)
+  assert.match((await 摆('pi')).错, /没有可用 Agent/)
+  assert.match((await 摆(undefined)).错, /没有可用 Agent/)
+  assert.equal(待定方案们(库)[0].节点们[0].类型, 'pi', '校验失败时原方案仍待确认')
 })
 
 test('propose_nodes：记成待定的方案、回执说不用等；用户确认后（11-25）提的那个节点不叫醒、待回复算回了；不要就什么都不送；start_nodes 回开了哪些、哪些没有', async t => {
@@ -612,7 +643,7 @@ test('propose_nodes：记成待定的方案、回执说不用等；用户确认�
   assert.match(a.轮们[0].回执[0].文, /- 美术 → N3「美术」：\.blueprint\/节点\/N3\.md\n- boss → N4「boss 一」：\.blueprint\/节点\/N4\.md/)
   const [方] = 待定方案们(库)
   assert.deepEqual([方.号, 方.提的, 方.节点们.map(项 => [项.键, 项.类型, 项.接在 ?? null])], ['F1', 游戏, [['美术', '普通', null], ['boss', '普通', '美术']]])
-  assert.match((await d.调('propose_nodes', { nodes: [{ key: 'x', name: 'x', type: '专家', description: '' }] }, a)).错, /大师/, '验不过的退回给它')
+  assert.match((await d.调('propose_nodes', { nodes: [{ key: 'x', name: 'x', type: '专家', description: '' }] }, a)).错, /专家 现在开不了/, '验不过的退回给它')
   // 用户确认（11-25）：节点建出来（不开工）；提的那个节点这一件就完了——不叫醒、不送话，它的待回复算回了
   assert.ok(待你的(库).some(件 => 件.节点 === 游戏), '摆完停下，挂着待回复')
   const 新 = 确认方案(库, 'F1')
@@ -672,45 +703,29 @@ test('媒体工具（11-25 搬回 1.1.8）：media_catalog 列出 媒体 API 页
   assert.deepEqual(读之(果.files[0].path), PNG)
 })
 
-test('propose_nodes 的专家目录（11-25，构 179）：说明里列出每位大师（自带和用户那层，同名用用户的），用户加一张卡目录跟着变；写了没有的大师退回、报错里列能选的', async t => {
-  const 夹 = await mkdtemp(join(tmpdir(), 'bp-masters-'))
-  const 原 = process.env.BLUEPRINT_MASTERS_DIR
-  process.env.BLUEPRINT_MASTERS_DIR = 夹
-  t.after(() => { if (原 === undefined) delete process.env.BLUEPRINT_MASTERS_DIR; else process.env.BLUEPRINT_MASTERS_DIR = 原; return rm(夹, { recursive: true, force: true }) })
+test('propose_nodes 只选 Agent，已有预设节点可以提案和改名，不能给新旧节点指定预设', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
   const d = await 假dsh(t, 根)
-  const 说明 = () => String(d.工具.get('propose_nodes').description)
-  assert.match(说明(), /能选的大师[\s\S]*- plan：[\s\S]*- spark：/)
-  assert.ok(!说明().includes('{专家们}'))
-  assert.ok(!说明().includes('- PPT 大师：'))
-  存大师({ 名: 'PPT 大师', 一句: '做演示' })
-  assert.match(说明(), /- PPT 大师：做演示/, '用户加一张，目录跟着变')
-  const 号 = 开节点(库, { 类型: '专家', 专家: 'plan', 名字: 'plan' })
-  await 开对话(根, 号)
-  const a = d.会话Of(号)
-  const 错 = await d.调('propose_nodes', { nodes: [{ key: 'x', name: '画师', type: '专家', master: '不存在的大师', description: '画画' }] }, a)
-  assert.match(错.错, /没有这位大师：不存在的大师。能选的：[^。]*PPT 大师/)
-  assert.deepEqual(待定方案们(库), [])
-  const 对 = await d.调('propose_nodes', { nodes: [{ key: 'x', name: '演示', type: '专家', master: 'PPT 大师', description: '做演示' }] }, a)
-  assert.match(对.文, /摆给用户了/)
-})
-
-test('propose_nodes 改已有节点（11-25）：node 写编号、只写要改的；说明里讲了怎么改、spark 也是大师；确认了才改', async t => {
-  const 根 = await 新项目(t)
-  const 库 = 新库(根)
-  const d = await 假dsh(t, 根)
-  assert.match(String(d.工具.get('propose_nodes').description), /要改图上已有的节点[\s\S]*node 写它的编号[\s\S]*spark、plan 也是大师/)
-  const 策 = 开节点(库, { 类型: '专家', 专家: 'plan', 名字: 'plan' }), 考 = 开节点(库, { 类型: '普通', 名字: '考据', 描述: '查街', 上一层: 策 })
+  const 策 = 开节点(库, { 类型: '专家', 专家: 'plan', 名字: '策划' })
+  const 考 = 开节点(库, { 类型: '普通', 名字: '考据', 上一层: 策 })
   await 开对话(根, 策)
-  const a = d.会话Of(策)
-  const 错 = await d.调('propose_nodes', { nodes: [{ key: 'a', node: 考, master: '没这位' }] }, a)
-  assert.match(错.错, /没有这位大师：没这位/)
-  const 回 = await d.调('propose_nodes', { nodes: [{ key: 'a', node: 考, type: '专家', master: 'spark' }] }, a)
+  const 会话 = d.会话Of(策)
+  const 工 = 会话.局部工具.get('propose_nodes')
+  assert.doesNotMatch(工.description, /spark|plan|大师|专家|master/)
+  assert.ok(!Object.hasOwn(工.parameters.properties.nodes.items.properties, 'master'))
+  const 调 = nodes => d.调('propose_nodes', { nodes }, 会话)
+  for (const 项 of [{ type: '专家', master: 'spark' }, { type: 'plan' }, { type: '普通', master: '自定义岗位' },
+    { node: 考, master: 'plan' }, { node: 考, type: '专家', master: 'spark' }]) {
+    const 回 = await 调([{ key: '史料', name: '史料', type: '普通' }, { key: '校对', name: '校对', ...项 }])
+    assert.match(回.错, /只选择 Agent|现在开不了/)
+    assert.deepEqual(待定方案们(库), [])
+  }
+  const 回 = await 调([{ key: '策划', node: 策, name: '总策划' }, { key: '资料', node: 考, name: '史料' }])
   assert.match(回.文, /摆给用户了/)
-  assert.equal(节点Of(库, 考).类型, '普通', '没确认不改')
+  assert.equal(节点Of(库, 考).名字, '考据')
   确认方案(库, 待定方案们(库)[0].号)
-  assert.deepEqual([节点Of(库, 考).类型, 节点Of(库, 考).专家, 节点Of(库, 考).名字, 节点Of(库, 考).描述], ['专家', 'spark', '考据', '查街'])
+  assert.deepEqual([节点Of(库, 策).专家, 节点Of(库, 策).名字, 节点Of(库, 考).名字], ['plan', '总策划', '史料'])
 })
 
 test('propose_nodes 的简介不超过 25 个字（11-25 定 12，11-26 改 25）：超了退回去、不摆方案；25 个字照摆', async t => {
@@ -813,49 +828,47 @@ test('用户直接对节点说话：它的待回复就清掉（回的话是这�
 
 // ── 项目的模型（段二 2.8） ─────────────────────────────────────────────────
 
-test('项目的模型：新开的会话用它（开的时候带上、记一条 model/selection）；没设照默认；换模型让开着会话的 dsh 节点下一轮换，外部的、没开会话的不管', async t => {
+test('DeepSeek Harness 按节点保存档位，模型目录默认 Low 覆盖旧项目 Ultra', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
-  const 选过 = []
   const d = await 假dsh(t, 根, { 服务们: {
-    llm: { resolveCallConfig: async 选 => ({ ...选, reasoningEffort: 选.reasoningEffort ?? 'high' }) },
-    sessionController: { agents: {
-      resolveAgent: async id => (d.会话们.has(id) ? { agent: d.会话们.get(id) } : { error: new Error('没有') }),
-      selectForNextRequest: (agent, 选) => 选过.push([agent.id, 选]),
-    } },
+    llm: { resolveModelInfo: async (provider, model) => model === '待选'
+      ? { provider, model, reasoning: { efforts: [{ id: 'low' }, { id: 'high' }] } }
+      : { provider, model, reasoning: { efforts: [{ id: 'low' }, { id: 'high' }], defaultEffort: 'low' } } },
   } })
-  const 甲 = 开节点(库, { 类型: '普通', 名字: '甲' })
-  await 开对话(根, 甲)
-  assert.deepEqual(d.会话Of(甲).options, { reasoningEffort: 'high' }, '没设模型照默认；思考照节点种类（通用 high，11-24）')
+  const 甲 = 开节点(库, { 类型: '普通', 名字: '甲' }), 乙 = 开节点(库, { 类型: '普通', 名字: '乙' })
   assert.equal(项目模型(根), null)
-  assert.deepEqual(await 换模型(根), [], '没设不换')
-  记项目信息(库, '模型', JSON.stringify({ provider: 'deepseek', model: 'v4-pro' }))
-  const 乙 = 开节点(库, { 类型: '普通', 名字: '乙' })
-  await 开对话(根, 乙)
-  assert.deepEqual(d.会话Of(乙).options, { provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'high' }, '新开的带上项目模型')
-  assert.deepEqual(d.会话Of(乙).事件们.find(e => e.type === 'model/selection')?.data, { provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'high' }, '记一条 dsh 原生的 model/selection')
-  开节点(库, { 类型: '普通', 名字: '没开会话' }); 开节点(库, { 类型: 'codex', 名字: '外部' })
-  assert.deepEqual((await 换模型(根)).sort(), [甲, 乙].sort())
-  assert.deepEqual(选过.map(([id]) => id).sort(), [节点Of(库, 甲).会话, 节点Of(库, 乙).会话].sort())
-  assert.deepEqual(选过[0][1], { provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'high' }, '照 dsh 认的样子定下来')
-  选过.length = 0
-  assert.equal((await 换模型(根, { provider: 'deepseek', model: 'v4-flash', reasoningEffort: 'off' })).length, 2)
-  assert.deepEqual(选过[0][1], { provider: 'deepseek', model: 'v4-flash', reasoningEffort: 'off' }, '给了模型就用给的')
-  // DSH 0.3 由活会话直接记录选择，旧版本才调用 controller 的方法。
-  const controller = d.ctx.get('sessionController')
-  delete controller.agents.selectForNextRequest
-  for (const 号 of [甲, 乙]) {
-    const agent = d.会话Of(号)
-    agent.model = { select: 选 => agent.session.append('model/selection', 选) }
+  记项目信息(库, '模型', JSON.stringify({ provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'ultra' }))
+  for (const 号 of [甲, 乙]) await 开对话(根, 号)
+  const 跑 = (号, model = 'v4-pro') => d.链('agent/request', async () => ({
+    provider: 'deepseek', model, reasoningEffort: 'ultra', maxTokens: 512,
+  }))({ agent: d.会话Of(号) })
+  assert.deepEqual(await 跑(甲), { provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'low', maxTokens: 512 })
+  assert.deepEqual(节点模型(库, 甲), { provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'low' })
+  assert.equal(节点模型(库, 乙), null)
+  await assert.rejects(跑(乙, '待选'), /请选择此节点的思考强度/)
+  设节点模型(库, 甲, { provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'high' })
+  assert.equal((await 跑(甲)).reasoningEffort, 'high')
+  assert.equal((await 跑(甲, '待选')).model, 'v4-pro')
+})
+
+test('原生模型菜单只改 Blueprint 节点，会话外的选择仍交给原生处理', async t => {
+  const 根 = await 新项目(t)
+  const 库 = 新库(根)
+  const 保存 = []
+  const 控制器 = {
+    selectModel: async 选 => { 保存.push(['原生', 选.sessionId]); return { selected: 选 } },
+    agents: { resolveAgent: async id => ({ agent: { id } }), selectForNextRequest: (agent, 选) => { 保存.push([agent.id, 选]); } },
   }
-  const GPT = { provider: 'blueprint-magpie', model: 'codex/gpt-test', reasoningEffort: 'medium' }
-  assert.deepEqual((await 换模型(根, GPT)).sort(), [甲, 乙].sort())
-  assert.deepEqual(d.会话Of(甲).事件们.findLast(e => e.type === 'model/selection')?.data, GPT)
-  记项目信息(库, '模型', JSON.stringify({ provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'max' }))
-  const 想 = 开节点(库, { 类型: '专家', 专家: 'spark', 名字: 'spark' }), 划 = 开节点(库, { 类型: '专家', 专家: 'plan', 名字: 'plan' }), 做 = 开节点(库, { 类型: '专家', 专家: '美术设计', 名字: '美术' })
-  for (const 号 of [想, 划, 做]) await 开对话(根, 号)
-  assert.deepEqual([想, 划, 做].map(号 => d.会话Of(号).options.reasoningEffort), ['low', 'low', 'high'], 'spark、plan 默认 low，别的 high，盖过项目存的思考程度')
-  记项目信息(库, '模型', JSON.stringify({ provider: 'deepseek', model: 'v4-pro' }))
+  const d = await 假dsh(t, 根, { 服务们: { sessionController: 控制器, llm: { resolveCallConfig: async 选 => 选 } } })
+  const 号 = 开节点(库, { 类型: '普通', 名字: '概念设计' })
+  await 开对话(根, 号)
+  const sessionId = d.会话Of(号).id
+  const 选 = { provider: 'deepseek', model: 'flash', reasoningEffort: 'low' }
+  assert.deepEqual(await 控制器.selectModel({ sessionId, ...选 }), { selected: 选 })
+  assert.deepEqual(节点模型(库, 号), 选)
+  await 控制器.selectModel({ sessionId: '非蓝图对话', ...选 })
+  assert.deepEqual(保存, [[sessionId, 选], ['原生', '非蓝图对话']])
 })
 
 test('项目没选模型、也没有调用者（11-30：Claude Code 节点摆的普通节点）：新开的会话照 dsh 的默认模型，并记一条 model/selection', async t => {
@@ -864,11 +877,11 @@ test('项目没选模型、也没有调用者（11-30：Claude Code 节点摆的
   const d = await 假dsh(t, 根, { 服务们: { agentDefaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'v4-flash', reasoningEffort: 'low' }) } } })
   const 号 = 开节点(库, { 类型: '普通', 名字: '素材流水线' })
   await 开对话(根, 号)
-  assert.deepEqual(d.会话Of(号).options, { provider: 'deepseek', model: 'v4-flash', reasoningEffort: 'high' }, '带上默认模型；思考照节点种类')
-  assert.deepEqual(d.会话Of(号).事件们.find(e => e.type === 'model/selection')?.data, { provider: 'deepseek', model: 'v4-flash', reasoningEffort: 'high' })
+  assert.deepEqual(d.会话Of(号).options, { provider: 'deepseek', model: 'v4-flash' }, '会话建议只带上模型标识')
+  assert.deepEqual(d.会话Of(号).事件们.find(e => e.type === 'model/selection')?.data, { provider: 'deepseek', model: 'v4-flash' })
 })
 
-test('Magpie 模型的思考档按项目所选开新会话，没选时沿用 Magpie 的默认值', async t => {
+test('Magpie 项目设置只为新会话提供模型标识', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
   const d = await 假dsh(t, 根)
@@ -877,8 +890,9 @@ test('Magpie 模型的思考档按项目所选开新会话，没选时沿用 Mag
     记项目信息(库, '模型', JSON.stringify(选))
     const 号 = 开节点(库, { 类型: '普通', 名字: 选.model })
     await 开对话(根, 号)
-    assert.deepEqual(d.会话Of(号).options, 选)
-    assert.deepEqual(d.会话Of(号).事件们.find(e => e.type === 'model/selection')?.data, 选)
+    const 模型标识 = { provider: 选.provider, model: 选.model }
+    assert.deepEqual(d.会话Of(号).options, 模型标识)
+    assert.deepEqual(d.会话Of(号).事件们.find(e => e.type === 'model/selection')?.data, 模型标识)
   }
 })
 
@@ -890,7 +904,6 @@ test('team 节点（11-25）：它的会话打开 dsh 的智能体团队（agent
   const 队 = 开节点(库, { 类型: '专家', 专家: 'team', 名字: 'team' }), 划 = 开节点(库, { 类型: '专家', 专家: 'plan', 名字: 'plan' }), 做 = 开节点(库, { 类型: '普通', 名字: '美术' })
   for (const 号 of [队, 划, 做]) await 开对话(根, 号)
   assert.deepEqual(开过, [[节点Of(库, 队).会话, true]])
-  assert.equal(d.会话Of(队).options.reasoningEffort, 'high', 'team 照 worker 一样 high')
   const 根2 = await 新项目(t)
   const 库2 = 新库(根2)
   await 假dsh(t, 根2)
@@ -899,9 +912,9 @@ test('team 节点（11-25）：它的会话打开 dsh 的智能体团队（agent
   assert.ok(节点Of(库2, 队2).会话, '没有 agentTeams 也开得出会话')
 })
 
-// ── 重置和版本（段三） ─────────────────────────────────────────────────
+// ── 会话版本 ─────────────────────────────────────────────────
 
-test('重置：旧会话在跑就先停下；新的一版不开工，点开始才开一个干净的会话、开场照放、记成第 2 版；切版本切回去不动在跑的', async t => {
+test('切回历史会话后沿用原来的对话，版本切换不打断正在跑的 DSH 会话', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
   let 放行, 进了 = false
@@ -915,21 +928,16 @@ test('重置：旧会话在跑就先停下；新的一版不开工，点开始�
   for (let i = 0; i < 100 && !进了; i++) await 歇()
   const 旧 = d.会话Of(号)
   assert.deepEqual(版本们(库, 号).map(版 => [版.第几版, 版.会话, 版.当前]), [[1, 旧.id, true]], '开会话就是第 1 版')
-  重置(库, 号, { 描述: '只管前端' })
-  放行()
-  await d.静下来()
-  assert.ok(旧.被砍, '旧会话在跑，先停下')
-  assert.equal(旧.轮们[0].步们.length, 1, '这一步做完不再走')
-  assert.equal(节点Of(库, 号).会话 ?? null, null, '新的一版还没开')
-  await 开始(根, 号)
-  await d.静下来()
+  记会话(库, 号, null)
+  await 开对话(根, 号)
   const 新 = d.会话Of(号)
   assert.notEqual(新.id, 旧.id)
   assert.deepEqual(新.种子, [], '干净的，不带旧对话')
-  assert.ok(新.轮们[0].步们[0].includes('N1「前端」') && 新.轮们[0].步们[0].includes(开工话().trim()), '开场照放，送开工')
   assert.deepEqual(版本们(库, 号).map(版 => [版.第几版, 版.会话, 版.当前]), [[1, 旧.id, false], [2, 新.id, true]])
   // 切回第 1 版：宿主不动谁；对它开口，进的是第 1 版的会话
   切版本(库, 号, 1)
+  assert.ok(!旧.被砍)
+  放行()
   await d.静下来()
   assert.equal(节点Of(库, 号).会话, 旧.id)
   旧.followup(用户说('接着聊'))

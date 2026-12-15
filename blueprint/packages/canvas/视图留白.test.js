@@ -14,7 +14,7 @@ function workspace(initial) {
       if (!deps || next.some((value, i) => !Object.is(value, deps[i]))) { memo = fn(); deps = next; }
       return memo;
     } },
-    renderSlot: (_name, props) => props, actions: {}, seatSelection: null, hideWorkbenchToolbar: false, setSeatProject() {}, TOP: 56,
+    renderSlot: (_name, props) => props, actions: {}, 图纸分身: null, set加节点设置页() {}, hideWorkbenchToolbar: false, setSeatProject() {}, TOP: 56,
     workListSession: null, workList: { data: null }, workspaceVisible: true, projects: [], projectSnapshot: { preferences: {} }, openProject() {}, 主页蓝图们: [], 主页Ref: { current: {} }, 空白页: false,
     BlueprintViewSwitch: 'ViewSwitch', h: (type, props) => ({ type, props }), switchView() {},
   });
@@ -150,40 +150,4 @@ test('定时取景静置时，工作台开合仍即时让位，保留手动缩�
   assert.deepEqual(moves[1], [{ x: 210, y: 80, z: .98 }, true, false]);
   assert.equal(moves.length, 2);
   assert.equal(updates, 3);
-});
-
-test('从加节点切到 Agent 管理只恢复原镜头，跳过侧窗首次展开的位移', () => {
-  const source = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
-  const 切换 = source.slice(source.indexOf('const 打开Agent管理 ='), source.indexOf('const 可用 = ('));
-  const 跟随 = source.slice(source.indexOf('const 上次工作区 ='), source.indexOf('/* ── 拖动平移、滚轮平移'));
-  for (const leftSide of ['l', 'r']) {
-    const 原位 = { x: 480, y: 96, z: .85 }, record = { current: null }, moves = [], events = [];
-    const target = { current: null }, projectPath = '/p';
-    const context = vm.createContext({
-      leftOpen: false, projectPath, project: 'project', view: 'canvas',
-      React: { useRef: () => record, useLayoutEffect: fn => fn() },
-      viewportRef: { current: { getBoundingClientRect: () => ({ width: 1280 }) } }, ResizeObserver: class { observe() {} disconnect() {} },
-      cam: { current: { x: -260, y: 220, z: .85 } }, 镜头目标: target,
-      latest: { current: { 开前镜: 原位, 收了左: true, 不跟: true } },
-      自动取景Ref: { current: { manual() { events.push('manual'); } } },
-      set加在: value => events.push(['close', value]), 去左窗页签: tab => events.push(['tab', tab]),
-      图纸工作区, 跟随工作区, 移镜: (...args) => { moves.push(args); target.current = args[0]; },
-    });
-    const render = leftOpen => {
-      Object.assign(context, { leftOpen, 留白: 视图留白({ leftOpen, leftSide }) });
-      vm.runInContext('{ ' + 跟随 + ' }', context);
-    };
-    render(false);
-    vm.runInContext('{ ' + 切换 + '\n打开Agent管理(); }', context);
-    render(true);
-    assert.deepEqual(moves, [[原位, true, false, true]]);
-    assert.deepEqual(events, ['manual', ['close', null], ['tab', 'agents']]);
-    assert.equal(record.current.center, 图纸工作区(1280, 视图留白({ leftSide })).center);
-    assert.equal(context.latest.current.收了左, false);
-    assert.equal(context.latest.current.Agent开窗项目, null);
-    render(false);
-    render(true);
-    assert.deepEqual(target.current, 原位);
-    assert.equal(moves.length, 3);
-  }
 });

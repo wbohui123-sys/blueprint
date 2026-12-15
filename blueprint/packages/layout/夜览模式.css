@@ -183,7 +183,7 @@ html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-st
 html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.o-idle:not(.sel,.is-gray,.is-pending-edit,.is-pending-delete){border-color:var(--hairline)}
 html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.sel{border-color:var(--skin-focus)}
 html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .bpc-stage>.ntree.sel::after{border-color:var(--skin-focus)}
-html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc :is(.node-toggle,.node-restart):hover{background:var(--chip)}
+html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc .node-toggle:hover{background:var(--chip)}
 
 /* 工作清单与弹出控制面板沿用同一套深色层次。 */
 html[data-blueprint-night-monitor]:not([data-blueprint-soft-night]) .bpc[data-view=board]{background:var(--workspace)}
