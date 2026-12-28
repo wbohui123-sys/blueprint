@@ -7,17 +7,26 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync } from 'node:fs'
-import { appendFile, lstat, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path'
+import { appendFile, lstat, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { 完整路径, 输入目录 } from '../../defaults/src/项目路径.js'
+import nativePath, { basename, dirname, join, parse, relative, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { 开信息库, 关信息库, 信息库路径, 节点们 } from '../../defaults/src/index.js'
 import { 写子代理设置 } from '../../defaults/src/外部agent/开关.js'
 import { 初始化项目名称 } from './借来的/项目名称.js'
-import { 删除中的项目 } from './借来的/项目删除状态.js'
+import { 删除中的项目, 删除请求路径 } from './借来的/项目删除状态.js'
 import { 关闭节点终端 } from './借来的/终端.js'
 
 const 文档夹名 = '系统文档'
 const run = promisify(execFile)
+
+/** 0.4 的工作区由默认环境提供主目录，旧版直接保存路径。缺失目录不能回落到进程工作目录。 */
+export function 工作区目录(registry, workspace, api = nativePath) {
+  const path = workspace.defaultEnvironmentId == null
+    ? workspace.path
+    : registry.environments.mainDirectory(workspace.defaultEnvironmentId)
+  return 完整路径(path, api) ? api.resolve(path) : null
+}
 
 /**
  * 项目文件夹自己是一个 git 仓库（11-14）。dsh 的 workspace-changes 每轮开头对 `git rev-parse` 找到的整个工作树拍快照，连没纳入 git 的文件；
@@ -30,7 +39,7 @@ export const 项目排除 = '\n# Blueprint 建项目时写的：系统文档是�
 export async function 建项目仓库(根, { git = 'git' } = {}) {
   if (existsSync(join(根, '.git'))) return false
   try {
-    await run(git, ['init', '-q'], { cwd: 根, timeout: 15_000 })
+    await run(git, ['init', '-q'], { cwd: 根, timeout: 15_000, windowsHide: true })
     if (!existsSync(join(根, '.gitignore'))) await writeFile(join(根, '.gitignore'), 项目忽略)
     await mkdir(join(根, '.git', 'info'), { recursive: true })
     await appendFile(join(根, '.git', 'info', 'exclude'), 项目排除)
@@ -55,9 +64,16 @@ export async function 建项目(项目夹, 名字, options = {}) {
   const 根 = join(项目夹, 名字)
   if (existsSync(根)) throw new Error(`已经有一个叫「${名字}」的文件夹了（${根}）—— 换个名字`)
   await mkdir(根)
-  await 建项目仓库(根)
-  await 立项(根, 名字, options)
-  return 根
+  try {
+    await 建项目仓库(根)
+    await 立项(根, 名字, options)
+    await options.初始化?.(根)
+    return 根
+  } catch (error) {
+    关信息库(根)
+    await rm(根, { recursive: true, force: true })
+    throw error
+  }
 }
 
 /** 没给名字时的文件夹名：新项目、新项目 2、新项目 3…… */
@@ -70,14 +86,14 @@ export function 空名字(项目夹, 底 = '新项目') {
  * 已经是 Blueprint 项目的直接回；不是的只建 `系统文档/` 和信息库。回 { 根, 新立 }。
  */
 export async function 打开文件夹(路径, { 禁止们 = [], ...options } = {}) {
-  const 写的 = typeof 路径 === 'string' ? 路径.trim() : ''
+  const 写的 = 输入目录(路径)
   if (!写的 || 写的.length > 4096 || /[\x00-\x1f]/.test(写的)) throw new Error('请选择有效的文件夹路径')
-  if (!isAbsolute(写的)) throw new Error('请用文件夹的完整路径')
+  if (!完整路径(写的)) throw new Error('请用文件夹的完整路径')
   let 根
   try { 根 = await realpath(resolve(写的)) } catch { throw new Error(`找不到这个文件夹：${写的}`) }
   if (!(await stat(根)).isDirectory()) throw new Error(`${根} 不是一个文件夹`)
   const 挡 = await Promise.all([homedir(), ...禁止们].map(p => realpath(p).catch(() => resolve(p))))
-  if (根 === parse(根).root || 挡.includes(根)) throw new Error('请选择一个专门的项目文件夹，不要选根目录、家目录或 Blueprint 自己的数据目录')
+  if (根 === parse(根).root || 挡.some(path => relative(path, 根) === '')) throw new Error('请选择一个专门的项目文件夹，不要选根目录、家目录或 Blueprint 自己的数据目录')
   if (existsSync(信息库路径(根))) return { 根, 新立: false }
   for (let 上 = dirname(根); 上 !== dirname(上); 上 = dirname(上))
     if (existsSync(信息库路径(上))) throw new Error(`这个文件夹在另一个项目（${上}）里面 —— 直接打开那个项目`)
@@ -105,7 +121,7 @@ const requests = new Map()
 async function 系统回收站(root) {
   if (process.platform === 'darwin') return void await run('/usr/bin/trash', ['-s', root])
   if (process.platform === 'win32') {
-    const 脚本 = "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($env:BLUEPRINT_TRASH_PATH, 'OnlyErrorDialogs', 'SendToRecycleBin')"
+    const 脚本 = "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($env:BLUEPRINT_TRASH_PATH, 'OnlyErrorDialogs', 'SendToRecycleBin')"
     await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 脚本], { env: { ...process.env, BLUEPRINT_TRASH_PATH: root }, windowsHide: true })
     return
   }
@@ -115,9 +131,9 @@ async function 系统回收站(root) {
 /** 只删保存位置里的 Blueprint 项目文件夹（`projectRoot` 是它所在的保存位置；不在保存位置里的＝打开的已有文件夹，不删）。 */
 async function 验项目(root, projectRoot) {
   const [canonical, info] = await Promise.all([realpath(root), lstat(root)])
-  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== resolve(root)) throw new Error('只能删除完整的 Blueprint 项目目录，不能移动符号链接')
-  if (!projectRoot) throw new Error('这是打开的已有文件夹，不挪进回收站：要删，在访达里自己删')
-  if (dirname(canonical) !== await realpath(projectRoot)) throw new Error('只能删除项目目录下的完整 Blueprint 项目')
+  if (!info.isDirectory() || info.isSymbolicLink() || relative(canonical, root) !== '') throw new Error('只能删除完整的 Blueprint 项目目录，不能移动符号链接')
+  if (!projectRoot) throw new Error('这是打开的已有文件夹。如需删除，请在系统文件管理器里操作')
+  if (relative(await realpath(projectRoot), dirname(canonical)) !== '') throw new Error('只能删除项目目录下的完整 Blueprint 项目')
   const 库 = 开信息库(root)
   if (!库) throw new Error('这个文件夹不是 Blueprint 项目')
   return { 库, dev: info.dev, ino: info.ino }
@@ -129,7 +145,7 @@ function 项目Actors(agents, sessions, root, sessionIds) {
     let session = actor.session
     const seen = new Set()
     while (session && !seen.has(session.id)) {
-      if (session.header?.cwd) return resolve(session.header.cwd) === root
+      if (session.header?.cwd) return relative(root, session.header.cwd) === ''
       if (sessionIds.has(session.id)) return true
       seen.add(session.id)
       const parent = session.header?.parentSession
@@ -154,17 +170,18 @@ async function 停稳项目(ctx, root, sessionIds) {
   throw new Error('项目仍有新执行产生，请稍后重试删除')
 }
 
-/** 用户确认后停稳整个项目，再交给 macOS 原生回收站；会话日志保留。项目按文件夹认（零节点的项目没有会话）。 */
+/** 用户确认后停稳整个项目，再交给系统回收站；会话日志保留。项目按文件夹认（零节点的项目没有会话）。 */
 export function 删除项目(ctx, directory, payload, { projectRoot, beforeMove = async () => {}, trash = 系统回收站 } = {}) {
   const { projectPath, requestId } = payload || {}
-  if (!directory || !projectPath || typeof requestId !== 'string' || !requestId || requestId.length > 200)
+  if (!完整路径(directory) || !projectPath || typeof requestId !== 'string' || !requestId || requestId.length > 200)
     throw new Error('删除缺少项目目录或请求编号')
   const root = resolve(directory)
-  if (resolve(projectPath) !== root) throw new Error('项目路径对不上，请刷新后重试')
-  const key = JSON.stringify([root, requestId])
+  if (!完整路径(projectPath) || relative(root, projectPath) !== '') throw new Error('项目路径对不上，请刷新后重试')
+  const 标识 = 删除请求路径(root)
+  const key = JSON.stringify([标识, requestId])
   if (requests.has(key)) return requests.get(key)
-  if (删除中的项目.has(root)) throw new Error('项目正在移入回收站，请等待完成')
-  删除中的项目.add(root)
+  if (删除中的项目.has(标识)) throw new Error('项目正在移入回收站，请等待完成')
+  删除中的项目.add(标识)
   const task = (async () => {
     const original = await 验项目(root, projectRoot)
     const registry = ctx.get('workspaceRegistry')
@@ -177,8 +194,11 @@ export function 删除项目(ctx, directory, payload, { projectRoot, beforeMove 
     const removed = []
     try {
       for (const workspace of registry.list()) {
-        if (await realpath(workspace.path).catch(() => '') !== root) continue
-        removed.push({ path: workspace.path, title: workspace.title, sessionIds: [...workspace.sessionIds] })
+        const path = 工作区目录(registry, workspace)
+        if (!path) continue
+        const workspacePath = await realpath(path).catch(() => null)
+        if (!workspacePath || relative(root, workspacePath) !== '') continue
+        removed.push({ path, title: workspace.title, sessionIds: [...workspace.sessionIds] })
         await registry.delete(workspace.id)
       }
       关信息库(root)   // 先关掉 信息.db 的连接，再整个文件夹挪走
@@ -200,5 +220,5 @@ export function 删除项目(ctx, directory, payload, { projectRoot, beforeMove 
   })()
   requests.set(key, task)
   task.then(() => { while (requests.size > 64) requests.delete(requests.keys().next().value) }, () => requests.delete(key))
-  return task.finally(() => 删除中的项目.delete(root))
+  return task.finally(() => 删除中的项目.delete(标识))
 }

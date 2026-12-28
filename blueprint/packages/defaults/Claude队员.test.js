@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, mkdirSync, realpathSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { 开信息库, 关信息库, 开节点, 会话的队员 } from './src/index.js'
+import { 开信息库, 关信息库, 开节点, 改外部, 会话的队员 } from './src/index.js'
 import { 程序覆盖 } from './src/外部agent/程序.js'
 import { Claude说, Claude在跑, 读Claude对话, 关项目Claude, Claude队员在跑, Claude队员停, Claude队员说 } from './src/外部agent/Claude会话.js'
 
@@ -46,6 +46,7 @@ process.stdin.on('end', () => setTimeout(() => process.exit(0), 10))
   t.after(async () => { 关项目Claude(根); await 歇(50); 程序覆盖.delete('claudeCode'); if (原家 === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = 原家; 关信息库(根); for (const x of [外, 夹, 家]) rmSync(x, { recursive: true, force: true }) })
   const 库 = 开信息库(根, { 新建: true })
   const 号 = 开节点(库, { 类型: 'claude-code', 名字: '素材' })
+  改外部(库, 号, 外 => ({ ...外, 模型: { model: 'sonnet', effort: 'low' } }))
   const 调用们 = () => readFileSync(记, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
 
   await Claude说(根, 号, '带个人去找素材')

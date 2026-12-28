@@ -28,6 +28,8 @@
 .bp-skin-preview-graph::before{content:'';position:absolute;width:55%;height:1px;background:var(--skin-wire);transform:rotate(20deg)}
 .bp-skin-preview-graph i{position:relative;box-sizing:border-box;width:29%;height:16px;border:1px solid var(--skin-wire);border-left:3px solid var(--st-run-rail);background:var(--skin-surface);transform:translateY(-8px)}
 .bp-skin-preview-graph i+i{border-left-color:var(--st-wait-rail);transform:translateY(8px)}
+.bp-skin-preview-split[data-minimal] .bp-skin-preview-graph::before{transform:none;box-shadow:0 -16px var(--skin-wire),0 16px var(--skin-wire)}
+.bp-skin-preview-split[data-minimal] .bp-skin-preview-graph i{height:8px;border-left-width:1px;transform:none;box-shadow:0 -16px 0 -1px var(--skin-surface),0 -16px var(--skin-wire),0 16px 0 -1px var(--skin-surface),0 16px var(--skin-wire)}
 
 .bp-skin-card{min-width:0}
 .bp-skin-import,.bp-skin-remove{display:inline-flex;align-items:center;min-height:30px;padding:0 10px;border:1px solid var(--bp-control);background:var(--bp-surface);color:var(--bp-ink);font:inherit;cursor:pointer}

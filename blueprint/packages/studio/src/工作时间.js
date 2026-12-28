@@ -1,5 +1,6 @@
 import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
 import { resolve, join, dirname } from 'node:path'
+import { 完整路径, 目录键 } from '../../defaults/src/项目路径.js'
 
 /** 项目工作时间是所有运行区间的并集；并发不重复计时，未收尾的旧轮只算到最后记录。 */
 export function 历史工作毫秒(records, before) {
@@ -35,13 +36,14 @@ export function 历史工作毫秒(records, before) {
 /** 原生运行扣除待用户处理，外部节点采用实际进程状态；项目累计落盘，不累计离线空档。 */
 export function 接工作计时(ctx, { projectRoot, seed, send, waiting = () => false, externalProjects = () => [], now = Date.now, checkpointMs = 15000 }) {
   const states = new Map(), sessionRoots = new Map()
-  const bases = () => (typeof projectRoot === 'function' ? projectRoot() : [projectRoot]).map(resolveRoot => resolve(resolveRoot))
+  const bases = () => (typeof projectRoot === 'function' ? projectRoot() : [projectRoot]).map(root => 目录键(root))
   let disposed = false, sequence = 0
   const report = error => ctx.logger.warn(`项目工作计时：${error.message}`)
   const projectPath = cwd => {
-    if (!cwd) return null
-    const root = resolve(String(cwd))
-    return bases().some(base => dirname(root) === base) ? root : null
+    if (!完整路径(cwd)) return null
+    const root = resolve(cwd)
+    if (!bases().includes(目录键(dirname(root)))) return null
+    return root
   }
   const rootOf = agent => {
     let session = agent?.session, id = String(agent?.id || session?.id || ''), seen = new Set()
@@ -55,14 +57,22 @@ export function 接工作计时(ctx, { projectRoot, seed, send, waiting = () => 
     }
     return null
   }
-  const runningIn = root => [...ctx.agents.list()].some(agent => agent.status === 'running'
-    && !waiting(String(agent.id)) && rootOf(agent) === root)
-    || externalProjects().some(cwd => projectPath(cwd) === root)
+  const runningIn = root => {
+    const key = 目录键(root)
+    const belongs = cwd => !!cwd && 目录键(cwd) === key
+    return [...ctx.agents.list()].some(agent => agent.status === 'running'
+      && !waiting(String(agent.id)) && belongs(rootOf(agent)))
+      || externalProjects().some(cwd => belongs(projectPath(cwd)))
+  }
   const fileOf = root => join(root, '系统文档', '工作时间.json')
   const save = state => {
     const file = fileOf(state.root), temporary = file + '.tmp'
     try {
-      mkdirSync(dirname(file), { recursive: true })
+      // 会话销毁通知可能晚于移入回收站。计时只能补系统文档，不能重建已移走的项目。
+      try { mkdirSync(dirname(file)) } catch (error) {
+        if (error.code === 'ENOENT') return
+        if (error.code !== 'EEXIST') throw error
+      }
       writeFileSync(temporary, JSON.stringify({ version: 1, trackedFrom: state.trackedFrom,
         totalMs: state.totalMs, historyLoaded: state.historyLoaded }) + '\n')
       renameSync(temporary, file)
@@ -77,7 +87,8 @@ export function 接工作计时(ctx, { projectRoot, seed, send, waiting = () => 
     asOf: now(), sequence: ++sequence, known: state.historyLoaded })
   const publish = state => send({ type: 'blueprint.work-time', ...snapshot(state) })
   function get(root) {
-    if (states.has(root)) return states.get(root)
+    const key = 目录键(root)
+    if (states.has(key)) return states.get(key)
     const time = now()
     let stored = null
     try {
@@ -88,12 +99,13 @@ export function 接工作计时(ctx, { projectRoot, seed, send, waiting = () => 
     const state = { root, trackedFrom: stored?.trackedFrom ?? time, totalMs: stored?.totalMs ?? 0,
       historyLoaded: stored?.historyLoaded === true, running: runningIn(root), since: null, ready: null }
     if (state.running) state.since = time
-    states.set(root, state)
+    states.set(key, state)
     return state
   }
   function initialize(state) {
     if (state.historyLoaded) return Promise.resolve()
     state.ready ||= Promise.resolve().then(() => seed(state.root, state.trackedFrom)).then(total => {
+      if (states.get(目录键(state.root)) !== state) return
       state.totalMs += total
       state.historyLoaded = true
       settle(state)
@@ -106,7 +118,7 @@ export function 接工作计时(ctx, { projectRoot, seed, send, waiting = () => 
     if (disposed || !root) return
     const state = get(root)
     settle(state)
-    state.running = runningIn(root)
+    state.running = runningIn(state.root)
     state.since = state.running ? now() : null
     save(state)
     publish(state)
@@ -122,7 +134,7 @@ export function 接工作计时(ctx, { projectRoot, seed, send, waiting = () => 
   const safeChange = agent => { try { change(agent) } catch (error) { report(error) } }
   const refresh = id => {
     if (id !== undefined) { safeChange(ctx.agents.get(String(id)) || { id: String(id) }); return }
-    for (const root of new Set([...states.keys(), ...externalProjects().map(projectPath).filter(Boolean)])) {
+    for (const root of new Set([...Array.from(states.values(), state => state.root), ...externalProjects().map(projectPath).filter(Boolean)])) {
       try { update(root) } catch (error) { report(error) }
     }
   }
@@ -166,5 +178,9 @@ export function 接工作计时(ctx, { projectRoot, seed, send, waiting = () => 
       report(error)
       return { project: root, workedMs: 0, running: runningIn(root), asOf: now(), sequence: ++sequence, known: false }
     }
-  }, 刷新: refresh, dispose }
+  }, 刷新: refresh, forget(root) {
+    const key = 目录键(root)
+    states.delete(key)
+    for (const [id, cwd] of sessionRoots) if (目录键(cwd) === key) sessionRoots.delete(id)
+  }, dispose }
 }

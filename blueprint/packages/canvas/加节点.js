@@ -1,15 +1,15 @@
-// 加一个节点（自由蓝图设计稿第五节；工单段一 E4）：点加号——空图中间那个、根那一排旁边那个、卡上的 ➕——右边弹出一块面板（不是浮层）。
-// 自定义节点按岗位挑选，Agent 卡按执行者挑选，有可继承的母节点时可以新建对话分支。
-// 再写名字、一句话描述（卡上那一行）、几句关键信息（写进这个节点自己的文件）。建好不开工：你点开始、或直接对它说话，它才动。
+// 项目工具条、空图和卡旁的加号共用新建面板。
+// 手动新建可直接选自定义节点创建，也可选 Agent、填写名字和关键信息后创建。
+// 模板、方案、换类型和会话导入/分支沿用各自的编辑表单。
 // POST `{动作:'加节点', 上一层, 类型, 名字, 描述, 关键信息, 大师?}`（接口 2.5）。
 // 模板不在这里（11-23 用户：「模板不是在新建节点这里面的，而是一个单独的启动路径」）：在主页左边一列（首页.js），存成模板在顶栏蓝图名下拉里。
 // 11-14 到 11-21 的"加号往右长出来的小框、只填名字、先灰着等上一级定章程"那一版搬进了 `回收站/驾驶舱-2026-11-22/`。
-import { 译 } from '../../../viewer/界面语言.js';
+import { 当前语言, 译, 译境 } from '../../../viewer/界面语言.js';
 import { 外部Agent们, Agent按类型 } from '../defaults/src/外部agent/目录.js';
 import { 分支默认名称, 分支名字上限 } from '../defaults/src/内核/分支命名.js';
-import { 类型字 } from './台树.js';
+import { 类型字, 节点叫法 } from './台树.js';
 
-const 外部卡片说明 = key => ({
+const 外部卡片说明 = ({ key, 名 }) => ({
   codex: 译('交给 Codex 做：在它自己的程序里跑，用你的 ChatGPT 账号。'),
   claudeCode: 译('交给 Claude Code 做：在它自己的程序里跑，用你的 Claude 账号。'),
   antigravity: 译('在 Antigravity 中运行，可选模型和思考强度。'),
@@ -17,22 +17,18 @@ const 外部卡片说明 = key => ({
   kimiCode: 译('使用 Kimi Code 的账号和模型。'),
   miniMaxCode: 译('使用 MiniMax Code 的账号和模型。'),
   grok: 译('使用 Grok Build 的账号和模型。'),
-})[key];
+  zcode: 译('使用 ZCode 的账号和模型。'),
+  doubaoWork: 译('使用豆包工作的账号。'),
+})[key] || 译('使用 {name} 的账号和模型。', { name: 名 });
 
-/** Agent 卡直接打开建节点表单。外部 Agent 已就绪或正被编辑时才显示。 */
+/** Agent 卡：外部 Agent 已就绪或正被编辑时才显示。 */
 export function 类型选项们(选项 = null, 现在的 = null) {
   const 外置 = 外部Agent们.filter(项 => 外部可选(选项, 项.类型) || 现在的 === 项.类型);
   return [
     { 键: 'run', 类型: '普通', 名: 'dsh', 题: 'DeepSeek Harness', 说: 译('使用 DeepSeek Harness，可选模型和思考强度。'), 能: true },
-    ...外置.map(项 => ({ 键: 项.类型, 类型: 项.类型, 名: 类型字[项.类型], 题: 类型字[项.类型], 说: 外部卡片说明(项.key), 能: true })),
+    ...外置.map(项 => ({ 键: 项.类型, 类型: 项.类型, 名: 类型字[项.类型], 题: 类型字[项.类型], 说: 外部卡片说明(项), 能: true })),
   ];
 }
-/** 自定义节点列表中的两种内置预设，由 DeepSeek Harness 执行。 */
-const 内置大师 = ['spark', 'plan'];
-export const 内置们 = () => [
-  { 名: 'spark', 题: 'spark' + 译('（想清楚）'), 说: 译('还说不清要什么时开它：不动手，陪你想清楚，写成一份设计文件。') },
-  { 名: 'plan', 题: 'plan' + 译('（计划清楚）'), 说: 译('知道要什么、要分工时开它：一起排出顺序和结构，写成执行方案。') },
-];
 const 是外部 = 类型 => Object.hasOwn(Agent按类型, 类型);
 const 外部模型干净 = (类型, 选) => 是外部(类型) && (选?.model || 选?.effort)
   ? { model: 选.model || '', effort: 选.effort || '' } : null;
@@ -211,7 +207,7 @@ function 节点模型块({ 目录, 目录错, 选, set选, 继承模型, 偏档,
             g.models.map(m => h('option', { key: m.id, value: g.id + '\n' + m.id }, m.name || m.id)))))),
       h('label', null, h('span', null, 译('思考强度')),
         h('select', { value: 实际选?.reasoningEffort || '', disabled: !档们.length, onChange: e => set选({ ...实际选, reasoningEffort: e.target.value }) },
-          [h('option', { key: '__默认', value: '', disabled: 节点级 && !!档们.length }, 译(节点级 && 档们.length ? '请选择思考强度' : '模型默认')),
+          [h('option', { key: '__默认', value: '', disabled: 节点级 && !!档们.length }, 节点级 && 档们.length ? 译('请选择思考强度') : 译('模型默认')),
             ...档们.map(档 => h('option', { key: 档.id, value: 档.id, title: 档.description || undefined }, 档.name || 档.id))]))),
     说明 ? h('p', { className: 'bpc-add-note' }, 说明) : null,
     目录 && !组们.length && !目录错 ? h('button', { type: 'button', className: 'bpc-add-goto', onClick: 去API页 }, 译('去 API 页')) : null);
@@ -301,7 +297,7 @@ function 外部模型选择({ 类型, 选, set选, 可选, 分支 = false, 配�
   }, [key, 项目路径, 会话]);
   const 模型们 = (目录?.模型们 || []).filter(row => row.id);
   const 网关模型们 = 模型们.filter(row => row.来源 === 'magpie');
-  const 选项 = row => h('option', { key: row.id, value: row.id }, row.名字 || row.id);
+  const 选项 = row => h('option', { key: row.id, value: row.id }, row.名字 === '原生默认模型' ? 译('原生默认模型') : row.名字 || row.id);
   const 覆盖 = 选?.model || 选?.effort ? 选 : 继承设置;
   const 沿用 = 驱动 === 'ACP' && !目录?.设置?.model ? 继承模型 : null;
   const 选定模型 = 覆盖?.model || 沿用?.model;
@@ -348,34 +344,133 @@ function 外部模型选择({ 类型, 选, set选, 可选, 分支 = false, 配�
 }
 if (typeof globalThis !== 'undefined') (globalThis.__blueprintShared ||= {}).外部模型选择 = 外部模型选择;
 
+// 入口留在画布上，表单关闭时仍可复用。实时结果优先于预读，连续点开共用同一次检查。
+export function 创建加节点选项源(项目路径, 请求 = fetch) {
+  let 入口 = null, 在读 = null, 版本 = 0;
+  const 订阅者 = new Set();
+  async function 查询(仅入口, 次) {
+    const 参数 = new URLSearchParams({ 项目: 项目路径, 加节点: '1' });
+    if (仅入口) 参数.set('仅入口', '1');
+    const 响应 = await 请求('/studio/api/platform?' + 参数, { credentials: 'same-origin', cache: 'no-store' });
+    const 数据 = await 响应.json();
+    const 值 = 数据?.ok ? 数据.value : null;
+    if (次 === 版本 && Array.isArray(值?.外部们)) {
+      if (!仅入口) 版本++;
+      入口 = { 外部们: 值.外部们, 导入会话: 值.导入会话 };
+      for (const 通知 of 订阅者) 通知();
+    }
+    return 值;
+  }
+  return {
+    取: () => 入口,
+    订阅(fn) { 订阅者.add(fn); return () => 订阅者.delete(fn); },
+    预读() {
+      在读 = null;
+      return 查询(true, ++版本).catch(() => null);
+    },
+    读取(强制 = false) {
+      if (在读 && !强制) return 在读;
+      if (强制) 版本++;
+      const 本次 = 查询(false, 版本).finally(() => { if (在读 === 本次) 在读 = null; });
+      在读 = 本次;
+      return 本次;
+    },
+  };
+}
+
 /**
  * 右边那块面板，任何地方的加号都打开它（段二 2.5）。`目标`：{ 上一层, 名字, 次 }（null＝关着）；
  * 方案里的（段二）多一栏 `方案: { 号, 键?, 名字?, 初? }`：有键＝改那一项（初＝它现在的值），没键＝往方案里加一项；方案里的没有关键信息（节点确认后自己写它的文件）。
- * `新增()`：改方案里的一项时，面板下面那个「新增节点」。`选项们()`：问后台 { 外部们, dsh, 大师们 }（GET platform?加节点=1）；
+ * `新增()`：改方案里的一项时，面板下面那个「新增节点」。
  * `提交(要)`：发 加节点，回编号；`关()`；`建好(编号)`：建好以后（画布拿去把镜头挪过去）。
  */
 function 加节点面板(props) {
   const 草稿们 = React.useRef(new Map());
   const { 目标, 项目路径 } = props;
+  const 源 = React.useMemo(() => 创建加节点选项源(项目路径), [项目路径]);
+  const 入口 = React.useSyncExternalStore(源.订阅, 源.取);
+  React.useEffect(() => { void 源.预读(); }, [源]);
+  React.useEffect(() => {
+    if (目标) return; // 打开时由表单更新完整选项。
+    window.addEventListener('blueprint-agents-changed', 源.预读);
+    window.addEventListener('blueprint-agents-readiness-changed', 源.预读);
+    return () => {
+      window.removeEventListener('blueprint-agents-changed', 源.预读);
+      window.removeEventListener('blueprint-agents-readiness-changed', 源.预读);
+    };
+  }, [源, !!目标]);
   if (!目标) return null;
-  // 同一个加号保留草稿。每次打开仍重新读取可用 Agent 和模型。
-  const 草稿键 = !目标.方案 && !目标.换类型
+  // 同一个加号保留需要填写的表单草稿。
+  const 草稿键 = !目标.选用大师 && !目标.方案 && !目标.换类型
     ? JSON.stringify([项目路径, 目标.上一层, 目标.锚]) : null;
   const 草稿 = 草稿键 ? 草稿们.current.get(草稿键) : undefined;
   const 记草稿 = 草稿键 ? 值 => 草稿们.current.set(草稿键, 值) : null;
   const 清草稿 = () => { if (草稿键) 草稿们.current.delete(草稿键); };
-  return h(加节点表单, { ...props, key: JSON.stringify([项目路径, 目标.锚, 目标.次]), 草稿, 记草稿, 清草稿 });
+  return h(加节点表单, { ...props, key: JSON.stringify([项目路径, 目标.锚, 目标.次]), 入口, 选项们: 源.读取, 草稿, 记草稿, 清草稿 });
 }
 
-/** 两个对话按钮分别居中贴近起点的上方和下方。 */
-export function 对话操作位置(起点, 宽, 高, 右界 = Infinity, 朝下 = false) {
-  if (!起点 || !宽 || !高) return null;
-  return { 左: Math.min(起点.l + (起点.w - 宽) / 2, 右界 - 宽), 上: 朝下 ? 起点.b + 12 : 起点.t - 高 - 12 };
+/** 对话入口共用一行，居中贴在卡片下方。 */
+export const 对话操作宽 = (卡宽, 可用宽) => Math.min(可用宽, Math.max(208, 卡宽));
+export function 对话操作位置(起点, 可用宽) {
+  if (!起点) return null;
+  const 宽 = 对话操作宽(起点.w, 可用宽);
+  return { 左: 起点.l + (起点.w - 宽) / 2, 上: 起点.b + 8, 宽 };
 }
 
-function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agent管理, 新建自定义节点, 选项滚动, 建好, 新增, 改了, 读模型目录: 读模型目录Prop, 节点标志, 项目模型 = null, 项目路径 = '', 草稿, 记草稿, 清草稿 }) {
+// 所有从节点出发的新建入口都使用这两个距离和一个屏幕尺寸固定的加号。
+export const 加节点出线距 = 64;
+export const 加节点选项间距 = 56;
+const 加号宽 = 18, 加号右移 = 8;
+export function 节点加号锚点(卡) {
+  const l = 卡.r + 加号右移, t = 卡.t + (卡.h - 加号宽) / 2;
+  return { l, t, r: l + 加号宽, b: t + 加号宽, w: 加号宽, h: 加号宽 };
+}
+
+// 12px 网格间距，面板两侧各 18px 内距及边框。
+const 预设网格间距 = 12, 预设板边距 = 38;
+/** 专家选择板使用固定节点卡尺寸，宽度只取决于可用空间，最多三列。 */
+export function 预设网格尺寸(可用宽, 卡宽) {
+  const 列数 = Math.max(1, Math.min(3, Math.floor((可用宽 - 预设板边距 + 预设网格间距) / (卡宽 + 预设网格间距))));
+  return { 列数, 宽: 列数 * 卡宽 + (列数 - 1) * 预设网格间距 + 预设板边距 };
+}
+
+// 只选类型时加号居中。展开后按整组的可见宽度居中，尺寸始终从画布算，避免平移时反复改列宽。
+export function 首页加节点尺寸(画布宽, 入口宽, 标准卡宽, 预设网格, 等选择, 导入宽 = 0) {
+  const 侧宽 = Math.floor((画布宽 - 入口宽) / 2 - 12);
+  const 左伸 = 等选择 ? 0 : Math.max(0, (导入宽 - 入口宽) / 2);
+  const 卡宽 = Math.min(标准卡宽, 侧宽 - 预设板边距 - 8 - Math.ceil(左伸 / 2));
+  const 线距 = Math.min(加节点出线距, 侧宽 - 卡宽 - 左伸 / 2);
+  if (等选择) return { 卡宽, 线距, 宽: 0, 偏移: 0 };
+  const 右伸 = 线距 + 卡宽;
+  const 余宽 = Math.floor(侧宽 * 2 - 右伸);
+  const 最小宽 = Math.max(320, 卡宽 + 预设板边距);
+  const 左展 = 余宽 - 左伸 < 最小宽 + 20;
+  const 间距 = 左展 ? Math.max(左伸 + 8, Math.min(线距, 余宽 - 最小宽)) : Math.min(加节点选项间距, 余宽 - 左伸 - 最小宽);
+  const 板宽 = 余宽 - 间距 - (左展 ? 0 : 左伸);
+  const 板 = 预设网格 ? 预设网格尺寸(板宽, 卡宽) : { 宽: Math.min(440, 板宽) };
+  const 偏移 = 左展 ? (板.宽 + 间距 - 右伸) / 2 : (左伸 - 右伸 - 间距 - 板.宽) / 2;
+  return { 卡宽, 线距, 左展, 间距, 偏移, ...板 };
+}
+
+/** 起始卡、加号、候选卡列和右侧表单统一按可见画布空间布局。 */
+export function 加节点面板尺寸(可用宽, 标准卡宽, 预设网格, 等选择 = false) {
+  const 固定空位 = 加号右移 + 加号宽 + 加节点出线距 + (等选择 ? 0 : 加节点选项间距);
+  const 表单余宽 = 卡宽 => {
+    const 对话外伸 = Math.max(0, (对话操作宽(卡宽, 可用宽) - 卡宽) / 2);
+    return Math.floor(可用宽 - 2 * 卡宽 - 固定空位 - 对话外伸 - 2);
+  };
+  const 最小宽 = 卡宽 => 等选择 ? 0 : 预设网格 ? 卡宽 + 预设板边距 : 320;
+  let 卡宽 = 标准卡宽;
+  while (卡宽 > 104 && 表单余宽(卡宽) < 最小宽(卡宽)) 卡宽--;
+  const 余宽 = 表单余宽(卡宽);
+  return { 卡宽, ...(等选择 ? { 宽: 0 } : 预设网格 ? 预设网格尺寸(余宽, 卡宽) : { 宽: Math.min(440, Math.max(180, 余宽)) }) };
+}
+
+function 加节点表单({ 面板Ref, 目标, 入口, 选项们, 提交, 关, 打开Agent管理, 新建自定义节点, 打开专家商店, 重摆面板, 建好, 新增, 改了, 读模型目录: 读模型目录Prop, 节点标志, 项目模型 = null, 项目路径 = '', 草稿, 记草稿, 清草稿 }) {
   const 方案 = 目标.方案 || null, 换 = 目标.换类型 || null, 初 = 方案?.初 || 换?.初 || null;
-  const 有母节点 = 目标.上一层 != null && !方案 && !换;
+  const 直接新建 = !方案 && !换 && !目标.模板预览;
+  const 插在前面 = 目标.插在前面;
+  const 有母节点 = 目标.上一层 != null && !方案 && !换 && 插在前面 == null;
   const 同层 = 有母节点 && 目标.同层;
   const 母节点名 = 目标.名字 || 目标.上一层;
   const 母节点Agent = 是外部(目标.上一层类型) ? 目标.上一层类型 : '普通';
@@ -384,9 +479,10 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
   const 草稿张 = 草稿?.张 === 'branch' && !能分支 ? null : 草稿?.大师 ? 落在哪张(草稿.类型, 草稿.大师) : 草稿?.张;
   const [选项, set选项] = React.useState(null);
   const 选项就绪 = 选项 !== null;
-  const 能导入 = 选项?.导入会话 === true && !方案 && !换 && !目标.模板预览;
+  const 候选 = 选项 ?? 入口;
+  const 能导入 = 候选?.导入会话 === true && !方案 && !换 && !目标.模板预览;
   const [类型, set类型] = React.useState(草稿?.类型 ?? 初?.类型 ?? '普通');
-  const [挑着, set挑着] = React.useState(草稿张 === 'presets' && !!草稿.挑着), [张, set张] = React.useState(草稿张 ?? 初张);
+  const [挑着, set挑着] = React.useState(草稿张 === 'presets' && !!草稿.挑着), [张, set张] = React.useState(目标.选用大师 ? 'presets' : 草稿张 ?? (直接新建 ? null : 初张));
   const [大师, set大师] = React.useState(草稿?.大师 ?? 初?.大师 ?? null);
   const [输入名, set名字] = React.useState(草稿?.名字 ?? 初?.名字 ?? ''), [描述, set描述] = React.useState(初?.描述 ?? '');
   const [名字自动填, set名字自动填] = React.useState(草稿?.名字自动填 ?? false);
@@ -396,23 +492,40 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
   const [模型, set模型] = React.useState(草稿?.模型 ?? 初?.模型 ?? null), [模型目录, set模型目录] = React.useState(null), [模型目录错, set模型目录错] = React.useState('');
   const [分支模型, set分支模型] = React.useState(草稿?.分支模型 ?? null);
   const 外部节点值 = React.useRef(null);
+  const 外部默认请求 = React.useRef(null);
+  const 表单活着 = React.useRef(true);
+  const 读外部默认 = 型 => {
+    if (外部默认请求.current?.型 === 型) return 外部默认请求.current.结果;
+    const 请求 = { 型 };
+    外部默认请求.current = 请求;
+    请求.结果 = 读外部模型目录(Agent按类型[型].key, { 项目路径 }).catch(() => null);
+    return 请求.结果;
+  };
   const [旧会话, set旧会话] = React.useState(null);
   const [导入来源们, set导入来源们] = React.useState([]);
   const [分支来源, set分支来源] = React.useState(null);
   const 旧会话请求 = React.useRef(null);
   const 会话预览请求 = React.useRef(null);
-  React.useEffect(() => () => {
-    旧会话请求.current?.abort();
-    会话预览请求.current?.abort();
+  React.useEffect(() => {
+    表单活着.current = true;
+    return () => {
+      表单活着.current = false;
+      旧会话请求.current?.abort();
+      会话预览请求.current?.abort();
+      外部默认请求.current = null;
+    };
   }, []);
   const 分支 = 张 === 'branch';
   const 导入 = 张 === 'import';
+  const 等选择 = 直接新建 && 张 == null;
+  const 预设快建 = 直接新建 && 张 === 'presets';
+  const 预设网格 = 等选择 || 预设快建;
   const 分支名 = 译('新建对话分支');
   const 导入名 = 译('导入对话');
   const 名字 = 分支 && 名字自动填 ? 默认分支名字(目标) : 输入名;
   const 外部 = 是外部(类型);
   const 自定义节点 = 译('自定义节点');
-  const 类们 = 类型选项们(选项, 初?.类型 || null);
+  const 类们 = 类型选项们(候选, 初?.类型 || null);
   类们.unshift({ 键: 'presets', 名: '', 题: 自定义节点, 说: 译('按岗位选预设，沿用它的 Agent 和模型。'), 能: true });
   const 开会话预览 = () => {
     会话预览请求.current?.abort();
@@ -487,7 +600,11 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
   React.useEffect(() => {
     let 活 = true;
     let 选项次 = 0;
-    const 读选项 = () => { const 次 = ++选项次; return Promise.resolve(选项们?.()).then(果 => { if (活 && 次 === 选项次) set选项(果 || {}); }).catch(() => { if (活 && 次 === 选项次) set选项({}); }); };
+    const 读选项 = async 事件 => {
+      const 次 = ++选项次;
+      const 果 = await 选项们(!!事件).catch(() => null);
+      if (活 && 次 === 选项次) set选项(果 || {});
+    };
     void 读选项();
     const 读目录 = () => Promise.resolve((读模型目录Prop || 读模型目录)()).then(果 => { if (活) { set模型目录(果 || { groups: [] }); set模型目录错(''); } })
       .catch(error => { if (活) set模型目录错(error?.message || String(error)); });
@@ -510,10 +627,10 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
       if (外部 && 类型 !== 母节点Agent && !外部可选(选项, 类型)) { set类型(母节点Agent); set分支模型(null); }
       return;
     }
-    if (张 === 'run' || 张 === 'presets' || 张 === 初?.类型 || 外部可选(选项, 张)) return;
-    set张('run'); set类型('普通'); set大师(null); set挑着(false);
+    if (张 == null || 张 === 'run' || 张 === 'presets' || 张 === 初?.类型 || 外部可选(选项, 张)) return;
+    set张(直接新建 ? null : 'run'); set类型('普通'); set大师(null); set挑着(false);
     set外部模型({ model: '', effort: '' });
-  }, [选项, 张, 分支, 导入, 初?.类型, 类型, 母节点Agent, 外部]);
+  }, [选项, 张, 分支, 导入, 初?.类型, 类型, 母节点Agent, 外部, 直接新建]);
   const 自动焦点类型 = 分支 ? 'branch' : 类型;
   React.useEffect(() => { if (自动焦点类型 && (自动焦点类型 !== '专家' || 大师)) 名框.current?.focus({ preventScroll: true }); }, [自动焦点类型, 大师, 挑着, 张]);
   // 点图纸上的空白处就收起（11-22 晚用户：「点击空白处自动关闭这个界面」）：按下、松开没挪动（拖图纸不算），点在图纸里、不在面板里，
@@ -530,25 +647,66 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
     return () => { document.removeEventListener('pointerdown', 按, true); document.removeEventListener('pointerup', 松, true); };
   }, []);
   const [星, set星] = React.useState(读星);
-  // 画布用表单数据更新虚线卡，并在选项变化时重新定位。
-  React.useLayoutEffect(() => { 改了?.({ 类型: 类型 || '普通', 大师: 大师 || '', 名字: 名字.trim() }); }, [类型, 大师, 名字, 张, 类们.length, 能导入, 能分支, 选项就绪]);
+  // 虚线卡显示预计编号、当前填写的名字或选中的导入会话。
+  const 号 = 换 ? String(换.编号) : 方案 ? (初?.编号 || 译('待定')) : 预计编号(目标.节点们, 选项?.下一个编号);
+  const 导入标题 = 导入 ? 旧会话?.会话们?.find(会话 => 会话.id === 旧会话.id)?.title || '' : '';
+  const 预览类型 = 导入 ? (外部Agent们.find(Agent => Agent.key === 旧会话?.来源)?.类型 || '普通') : 类型;
+  const 预览大师 = 导入 ? '' : 大师 || '';
+  const 预览名字 = 导入 ? 导入标题 : 名字.trim();
+  React.useLayoutEffect(() => { 改了?.({ 类型: 预览类型 || '普通', 大师: 预览大师, 名字: 预览名字, 号 }); }, [预览类型, 预览大师, 预览名字, 号]);
   React.useLayoutEffect(() => {
     if (导入) return;
+    if (预设网格) { 清草稿(); return; }
     记草稿?.({ 类型, 挑着, 张, 大师, 名字: 输入名, 名字自动填, 关键信息, 模型, 外部模型, 分支模型 });
-  }, [导入, 类型, 挑着, 张, 大师, 输入名, 名字自动填, 关键信息, 模型, 外部模型, 分支模型]);
+  }, [导入, 预设网格, 类型, 挑着, 张, 大师, 输入名, 名字自动填, 关键信息, 模型, 外部模型, 分支模型]);
   const 切星 = 名 => set星(previous => { const 新 = { ...previous, [名]: !有星(previous, 名) }; 记星(新); return 新; });
-  const 预设目录 = 选项?.大师们 || [];
-  const 大师们 = 排大师([
-    ...内置们().map(({ 名, 题, 说 }) => ({ ...预设目录.find(卡 => 卡.名 === 名), 名, 题, 一句: 说, Agent: 'dsh', 系统: true })),
-    ...预设目录.filter(卡 => !内置大师.includes(卡.名)),
-  ], 星);
+  const 大师们 = 排大师(选项?.大师们, 星);
   const 所选预设 = 大师 ? 大师们.find(卡 => 卡.名 === 大师) : null;
   const 预设类型 = 预设 => 是外部(预设?.Agent) ? 预设.Agent : '专家';
   const 执行者名 = 型 => Agent按类型[型]?.名 || 'DeepSeek Harness';
   const Agent可用 = 型 => !是外部(型) || 型 === 初?.类型 || 外部可选(选项, 型);
   const 步 = 张 === 'presets' && 挑着 ? 'presets' : 'info';
+  const 提交锁 = React.useRef(false);
+  const 交新节点 = async (要, { 导入 = false, 分支 = false } = {}) => {
+    if (提交锁.current) return;
+    if (要.错) { set错(要.错); return; }
+    提交锁.current = true;
+    set忙(true); set错('');
+    const 请求 = 目标.并行目标 ? { ...要, 并行目标: 目标.并行目标, 动作: 导入 ? '导入并行会话' : 分支 ? '新建并行对话分支' : '新建并行节点' }
+      : 插在前面 != null && !方案 ? { ...要, 动作: 导入 ? '导入前置会话' : '添加前置节点', 插在前面 }
+      : 目标.独立 ? { ...要, 独立: true } : 要;
+    try { const 编号 = await 提交(请求, 目标); 清草稿(); 建好?.(编号, 请求); 关(); }
+    catch (error) { set错(error?.message || String(error)); set忙(false); 提交锁.current = false; }
+  };
+  const 取创建外部模型 = (目录, 选, 型) => {
+    const { model, effort, 档们 } = 外部模型值(目录, 选, null, 型);
+    return { model, effort: effort || (目录?.当前?.model === model ? 目录?.默认档 : '') || (档们.length === 1 ? 档们[0] : '') };
+  };
+  const 直接建 = async 预设 => {
+    if (!预设快建 || !预设 || 忙 || 提交锁.current) return;
+    const 型 = 预设类型(预设);
+    if (!Agent可用(型)) { set错(译('{name} 尚未启用或未就绪', { name: 外部名(型) })); return; }
+    let 外选 = 预设.外部模型们?.[型];
+    if (是外部(型) && (!外选?.model || !外选?.effort)) {
+      提交锁.current = true; set忙(true); set错('');
+      const 目录 = await 读外部默认(型);
+      if (!表单活着.current) return;
+      let 值 = 取创建外部模型(目录, 外选, 型);
+      if (外选?.model && !值.effort && 目录?.当前?.model !== 外选.model) {
+        const 专门目录 = await 读外部模型目录(Agent按类型[型].key, { 项目路径, model: 外选.model }).catch(() => null);
+        if (!表单活着.current) return;
+        if (专门目录?.当前?.model === 外选.model) 值 = 取创建外部模型(专门目录, 外选, 型);
+      }
+      外选 = { model: 值.model, effort: 值.effort };
+      提交锁.current = false;
+    }
+    const 要 = 加节点要(目标.上一层, { 类型: 型, 大师: 预设.名, 名字: 预设.显示名 || 预设.名, 外部模型: 外选 });
+    set类型(型); set大师(预设.名); set名字(要.名字 || '');
+    await 交新节点(要);
+  };
   const 缺分支来源 = 分支 && 分支来源?.可继承 === false;
   const 不能提交 = 忙 || 步 !== 'info' || 缺分支来源 || (分支 && 分支来源?.读着 === true)
+    || (!导入 && !选项就绪 && 外部 && 类型 !== (分支 ? 母节点Agent : 初?.类型))
     || (导入 && (!旧会话?.id || 旧会话.设置?.读着 === true));
   const 交 = async event => {
     event.preventDefault();
@@ -556,7 +714,7 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
     if (张 === 'presets' && 大师 !== 初?.大师 && (!所选预设 || 预设类型(所选预设) !== 类型)) {
       set错(译('这个预设已更新，请重新选择。')); set挑着(true); return;
     }
-    if (外部 && 类型 !== (分支 ? 母节点Agent : 初?.类型) && !外部可选(选项, 类型)) { set错(译('{name} 尚未启用或未就绪', { name: 外部名(类型) })); return; }
+    if (!导入 && 外部 && 类型 !== (分支 ? 母节点Agent : 初?.类型) && !外部可选(选项, 类型)) { set错(译('{name} 尚未启用或未就绪', { name: 外部名(类型) })); return; }
     const 必须选模型 = !导入 && !方案 && (!换 || 类型 !== 初?.类型 || 大师 !== 初?.大师);
     const 原外选 = 分支 ? 分支模型 : 外部模型;
     const 外选解析 = 外部 && 外部节点值.current?.类型 === 类型 ? 外部节点值.current : null;
@@ -569,10 +727,10 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
     const 需要外选 = 必须选模型 || (原外选?.model || '') !== (初?.外部模型?.model || '') ||
       (原外选?.effort || '') !== (初?.外部模型?.effort || '');
     if (外选解析 && 需要外选 && (!外选.model || 外选解析.待选档)) {
-      set错(译(外选.model ? '请选择思考强度' : '请选择模型')); return;
+      set错(外选.model ? 译('请选择思考强度') : 译('请选择模型')); return;
     }
     if (必须选模型 && !外部 && 模型目录 && (!内选 || (内选档?.length && !内选.reasoningEffort))) {
-      set错(译(内选 ? '请选择思考强度' : '请选择模型')); return;
+      set错(内选 ? 译('请选择思考强度') : 译('请选择模型')); return;
     }
     if (换) {
       const 要 = 换类型要(换.编号, 初, { 类型, 大师, 名字, 关键信息,
@@ -592,28 +750,39 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
         ...(外部 && (外选?.model || 外选?.effort) ? { 外部模型: 外选 } : {}),
         ...(!外部 && 内选 ? { 模型: 内选 } : {}) } : { 错: 译('要写名字') })
       : 加节点要(目标.上一层, { 类型, 大师, 名字, 描述: 方案 ? 描述 : undefined, 关键信息, 外部模型: 外选, 模型: 方案 ? null : 内选 });
-    if (要.错) { set错(要.错); return; }
-    set忙(true); set错('');
-    try { const 编号 = await 提交(要, 目标); 清草稿(); 建好?.(编号, 要); 关(); }
-    catch (error) { set错(error?.message || String(error)); set忙(false); }
+    await 交新节点(要, { 导入, 分支 });
   };
-  // 卡头上类型字后面写它建好后的编号，照图纸上节点卡的样子（常规 N3）；方案里的确认了才有号。
-  const 号 = 换 ? String(换.编号) : 方案 ? (初?.编号 || 译('待定')) : 预计编号(目标.节点们, 选项?.下一个编号);
   const 卡模型 = 类型 === '专家' ? 所选预设?.模型 : null;
+  const 前加目标 = 插在前面 == null ? null : 目标.节点们?.find(n => n.node_id === 目标.前加目标);
+  const 前加标题 = 目标.前加范围?.母们.length ? 译('添加并行母节点') : 译('新建上一层');
+  const 子数 = 目标.前加范围?.子们.length ?? 1;
+  const 前置预览 = 插在前面 == null ? '' : `${预览名字 || 译('新节点')} → ${子数 > 1 ? 译('{n} 个子节点', { n: 子数 }) : 前加目标?.名字 || 目标.名字 || 插在前面}`;
   const 题 = 换 ? { 题: 译('改节点「{name}」', { name: 初?.名字 || 换.编号 }), 位: 译('还没开工，类型也能换') }
-    : 同层 ? { 题: 译('新建同级节点'), 位: 译('母节点「{name}」', { name: 母节点名 }) } : 面板题(目标.上一层, 目标.名字, 方案);
+    : 插在前面 != null ? { 题: 前加标题 }
+    : 目标.独立 ? { 题: 译('新建独立 Agent') }
+    : 目标.并行目标 && !有母节点 ? { 题: 译('新建并行节点') }
+    : 有母节点 && 目标.母数 > 1 ? { 题: 同层 ? 译('新建并行节点') : 译('新建子节点'), 位: 译('连接 {n} 个母节点', { n: 目标.母数 }) }
+    : 同层 ? { 题: 译('新建并行节点'), 位: 译('母节点「{name}」', { name: 母节点名 }) } : 面板题(目标.上一层, 目标.名字, 方案);
   if (!换 && !方案 && 目标.上一层 == null) 题.位 = '';
   // 左边选、右边填（11-22 晚样稿乙）；11-23 起左边那一列拆出面板、变成悬浮的节点卡（见下面 return 前的说明）。面板底下：左边一句提醒（有错就换成错），右边取消、建好。
-  // 自动填进去的名字（上一位大师名、spark、plan）跟着换；spark、plan 默认就叫这个名字。
-  const 能换名 = !名字.trim() || 名字 === 大师 || 内置大师.includes(名字) || (分支 && 名字自动填);
+  const 能换名 = !名字.trim() || 名字 === 所选预设?.显示名 || 名字 === 大师 || (分支 && 名字自动填);
   const 换名 = 新 => { if (能换名) set名字(新); };
   const 挑预设 = 预设 => {
     const 型 = 预设类型(预设);
     if (!Agent可用(型)) { set错(译('{name} 尚未启用或未就绪', { name: 外部名(型) })); return; }
     set类型(型); set大师(预设.名); set挑着(false); set错('');
     set模型(null); set外部模型({ model: '', effort: '' });
-    换名(预设.名);
+    换名(预设.显示名 || 预设.名);
   };
+  const 已选用 = React.useRef(false);
+  React.useEffect(() => {
+    if (!目标.选用大师 || 已选用.current || !选项就绪) return;
+    已选用.current = true;
+    const 卡 = 大师们.find(x => x.名 === 目标.选用大师);
+    if (!卡) { set错(译('没有这位专家：{name}', { name:目标.选用大师 })); return; }
+    if (预设快建) void 直接建(卡);
+    else 挑预设(卡);
+  }, [目标.选用大师, 选项就绪]);
   const 选张 = k => {
     if (张 === k) {
       set错('');
@@ -644,7 +813,6 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
       h('span', { className: 'bpc-add-kind-say' }, x.说));
   };
   const 卡片们 = 类们.map(行);
-  if (能分支) 卡片们.splice(1, 0, h('div', { key: '节点分割线', className: 'bpc-add-kind-divider', role: 'separator' }));
   const 对话操作 = (键, 名称, 说明, 图标) => h('button', {
     type: 'button', className: 'bpc-add-conversation-action', 'data-conversation-action': 键,
     'aria-pressed': 张 === 键, title: 说明, disabled: 忙, onClick: () => 选张(键),
@@ -659,7 +827,41 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
   const 分支Agent们 = 分支 ? 类型选项们(选项 ?? { 外部们: 外部 ? [{ 键: Agent按类型[类型].executor }] : [] }, 母节点Agent) : [];
   const 导入设置 = 旧会话?.设置;
   const 导入Agent = 导入设置?.agent || 导入来源们.find(项 => 项.key === 旧会话?.来源)?.名;
-  const 右 = 导入 ? h('div', { className: 'bpc-add-step bpc-add-import' }, ...外部会话选择(h, { ...旧会话, 忙, 来源们: 导入来源们 }, {
+  React.useLayoutEffect(() => { 重摆面板?.(); }, [张, 挑着, 类们.length, 能导入, 能分支, 选项就绪, 大师们.length, 错, 忙]);
+  const 显示模型 = 设置 => [设置?.model, 设置?.reasoningEffort || 设置?.effort].filter(Boolean).join(' · ');
+  const 预设卡 = 预设 => {
+    const 亮 = 有星(星, 预设.名);
+    const 题名 = 预设.显示名 || 预设.题 || 预设.名, 简介 = (预设.原作 ? '@'+(预设.原作.author || 译('原作者'))+' · ' : 预设.改编自 ? '@'+译('我')+' · ' : '')+(预设.一句 || '');
+    const 型 = 预设类型(预设);
+    const 设置 = 显示模型(是外部(型) ? 预设.外部模型们?.[型] : 预设.模型);
+    const 未就绪 = !Agent可用(型) ? 译('{name} 尚未启用或未就绪', { name: 外部名(型) }) : '';
+    const 标志 = 节点标志?.(型);
+    return h('div', { key: 预设.名, role: 'listitem', className: 'bpc-add-preset-card' },
+      h('button', { type: 'button', className: 'bpc-add-kind bpc-add-preset-pick', disabled: 忙,
+        title: [题名, 简介, 设置, 未就绪].filter(Boolean).join('\n'), onClick: () => 直接建(预设) },
+        h('i', { className: 'bpc-add-kind-spine', 'aria-hidden': true }),
+        h('span', { className: 'bpc-add-kind-head' },
+          h('span', { className: 'bpc-add-preset-type' }, 节点叫法({ 类型: 型, 大师: 预设.名 })), h('b', null, 号)),
+        h('b', { className: 'bpc-add-kind-name' + (标志 ? ' has-agent-logo' : ''),
+          style: 标志 ? { '--node-agent-logo': `url(${标志})` } : undefined }, 题名),
+        h('span', { className: 'bpc-add-kind-say bpc-add-preset-details' },
+          简介 ? h('span', { className: 'bpc-add-preset-summary', title: 简介 }, 简介) : null,
+          未就绪 || 设置 ? h('span', { className: 'bpc-add-preset-model', title: 未就绪 || 设置 }, 未就绪 || 设置) : null)),
+      h('button', { type: 'button', className: 'bpc-add-star bpc-add-preset-star', disabled: 忙, 'aria-pressed': 亮,
+        'aria-label': 亮 ? 译('取消星标「{name}」', { name: 预设.名 }) : 译('星标「{name}」', { name: 预设.名 }),
+        title: 亮 ? 译('取消星标') : 译('星标：排到最上面'), onClick: () => 切星(预设.名) }, 亮 ? '★' : '☆'));
+  };
+  const 更多专家卡 = () => h('div', { role: 'listitem', className: 'bpc-add-preset-card', 'data-more-experts': '' },
+    h('button', { type: 'button', className: 'bpc-add-kind bpc-add-preset-pick bpc-add-preset-more', disabled: 忙,
+      onClick: 打开专家商店, title: 'Printhub' },
+      h('svg', { width: 20, height: 20, viewBox: '0 0 16 16', 'aria-hidden': true, focusable: 'false' },
+        h('path', { d: 'M3.5 8h9m-3.5-3.5L12.5 8 9 11.5', fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round', strokeLinejoin: 'round' })),
+      h('b', { className: 'bpc-add-preset-more-label' }, 译('更多专家节点'))));
+  const 右 = 预设网格 ? (预设快建 ? h('div', { className: 'bpc-add-step bpc-add-presets bpc-add-preset-picker' },
+    h('div', { className: 'bpc-add-preset-grid', role: 'list', 'aria-label': 自定义节点 },
+      ...(选项 ? 大师们.map(预设卡) : []), 更多专家卡()),
+    !选项 ? h('p', { className: 'bpc-add-note', role: 'status' }, 译('正在读取…')) : null) : null)
+    : 导入 ? h('div', { className: 'bpc-add-step bpc-add-import' }, ...外部会话选择(h, { ...旧会话, 忙, 来源们: 导入来源们 }, {
     选来源: 来源 => { set错(''); 读旧会话({ 来源, 搜索: 旧会话.搜索 }); },
     改搜索: 搜索 => { set错(''); 读旧会话({ 来源: 旧会话.来源, 搜索, 防抖: true }); },
     选会话: 选旧会话,
@@ -700,7 +902,7 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
             const 型 = 预设类型(预设), 亮 = 有星(星, 预设.名);
             return h('div', { key: 预设.名, role: 'listitem', className: 'bpc-add-master', 'data-star': 亮 ? '' : undefined },
               h('button', { type: 'button', className: 'bpc-add-master-pick', 'aria-pressed': 大师 === 预设.名, onClick: () => 挑预设(预设) },
-                h('b', null, 预设.题 || 预设.名,
+                h('b', null, 预设.显示名 || 预设.题 || 预设.名,
                   预设.系统 ? h('small', { className: 'bpc-add-system' }, 译('系统自带')) : null,
                   h('small', { className: 'bpc-add-system' }, 执行者名(型), Agent可用(型) ? '' : ' · ' + 译('未就绪'))),
                 预设.一句 ? h('span', null, 预设.一句) : null),
@@ -713,16 +915,16 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
         h('button', { type: 'button', className: 'bpc-add-back', onClick: () => { set挑着(true); set错(''); } }, 译('换一个'))) : null,
       外部 && !方案 ? h(外部模型选择, { key: 类型, 类型, 选: 外部模型, set选: set外部模型, 项目路径, 节点值Ref: 外部节点值, 继承设置: 所选预设?.外部模型们?.[类型],
         继承模型: 初?.类型 === 类型 ? 初.外部当前模型 : null, 会话: 初?.类型 === 类型 ? 初.会话 : null,
-        可选: Agent可用(类型) }) : null,
+        可选: 类型 === 初?.类型 || 外部可选(候选, 类型) }) : null,
       !外部 && !方案 ? h(节点模型块, { 目录: 模型目录, 目录错: 模型目录错, 选: 模型, set选: set模型, 节点级: true,
         继承模型: 初?.模型 || 卡模型 || 继承项目模型,
-        偏档: 类型 === '专家' && 内置大师.includes(大师) ? 'low' : 'high' }) : null,
+        偏档: 'high' }) : null,
       名字栏,
       // 卡上那一行描述不再另写（11-22 晚用户）：新建的取关键信息第一行；方案里的一项是提方案的节点写的，照旧能改。
       方案 ? h('label', null, h('span', null, 译('描述'), h('small', null, 译('一句话，写在卡上'))),
         h('input', { value: 描述, maxLength: 25, autoComplete: 'off', placeholder: 译('它管什么，比如：做每一关的地图和难度'), onChange: e => set描述(e.target.value) })) : null,
       方案 ? h('p', { className: 'bpc-add-note' }, 译('这是还没确认的方案：你点方案旁边的「确认」它才建出来，建好以后由提方案的那个节点给它写好文件、让它开工。'))
-        : h('label', { className: 'bpc-add-grow' }, h('span', null, 译('关键信息'), h('small', null, 译('它一开始就会读到'))),
+        : h('label', { className: 'bpc-add-grow' }, h('span', null, 译('节点 Prompt'), h('small', null, 译('它一开始就会读到'))),
           h('textarea', { value: 关键信息, maxLength: 4000, placeholder: 译('要做成什么样、边界在哪、交什么。几句话就行'), onChange: e => set关键信息(e.target.value),
             onKeyDown: e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } } })));
   // 11-23 用户：「把节点分开，变成一个磁块悬浮，最右侧还是一个界面……节点的设计与 blueprint 的节点完全一样」，挑了磁块样稿甲（`草稿/驾驶舱/加节点磁块样稿-2026-11-23.html`）：
@@ -730,30 +932,41 @@ function 加节点表单({ 面板Ref, 目标, 选项们, 提交, 关, 打开Agen
   // 外面这一层只管摆（画布按它定位、看点在不在它里面）；中间空着的地方点下去算点在图纸上。
   const 设置名 = 译('Agent 管理');
   return h('aside', { ref: 面板Ref, className: 'bpc-add-float', 'data-has-conversation-actions': 能导入 || 能分支 ? '' : undefined,
+    'data-preset-picker': 预设网格 ? '' : undefined,
+    'data-awaiting-choice': 等选择 ? '' : undefined,
     'data-options-ready': 选项就绪 ? '' : undefined, 'aria-label': 译('加一个节点'),
     onKeyDown: event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); 关Ref.current(); } },
     onPointerDown: event => event.stopPropagation() },
     h('div', { className: 'bpc-add-choices' },
-      能导入 ? 对话操作('import', 导入名, 译('把旧对话导入为一个节点。'), 'M8 2v7m-3-3 3 3 3-3M2.5 9.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3') : null,
-      h('div', { className: 'bpc-add-kinds', role: 'group', 'aria-label': 译('选一种'), onScroll: 选项滚动 }, 卡片们,
+      能导入 || 能分支 ? h('div', { className: 'bpc-add-conversation-actions' },
+        能导入 ? 对话操作('import', 译境('节点按钮', '导入对话'), 译('把旧对话导入为一个节点。'), 'M8 2v7m-3-3 3 3 3-3M2.5 9.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3') : null,
+        能分支 ? 对话操作('branch', 当前语言() === 'en' ? 译('分支') : 目标.母数 > 1 ? 译('从「{name}」分支', { name: 母节点名 }) : 同层 ? 译('从母节点分支') : 译('从此节点分支'),
+          译('承接「{name}」最后完成的一轮对话', { name: 母节点名 }), 'M4 3v10m0-4c0-3 2-4 4-4h4m-2.5-2.5L12 5 9.5 7.5') : null) : null,
+      h('div', { className: 'bpc-add-kinds', role: 'group', 'aria-label': 译('选一种'), onScroll: 重摆面板 }, 卡片们,
         h('button', { type: 'button', className: 'bpc-add bpc-add-agent-settings', title: 设置名, 'aria-label': 设置名,
           disabled: 忙, onClick: 打开Agent管理 },
           h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', 'aria-hidden': true, focusable: 'false' },
             h('path', { d: 'M10.6 2.2a3.4 3.4 0 0 0-3.9 4.5L2.4 11a1.3 1.3 0 0 0 1.9 1.9l4.3-4.3a3.4 3.4 0 0 0 4.5-3.9l-2 2-1.9-.5-.5-1.9Z',
               fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinejoin: 'round' })),
-          设置名)),
-      能分支 ? 对话操作('branch', 同层 ? 译('从母节点分支') : 译('从此节点分支'),
-        译('承接「{name}」最后完成的一轮对话', { name: 母节点名 }), 'M4 3v10m0-4c0-3 2-4 4-4h4m-2.5-2.5L12 5 9.5 7.5') : null),
-    h('section', { className: 'bpc-add-panel', 'data-branch': 分支 ? '' : undefined },
+          设置名))),
+    h('section', { className: 'bpc-add-panel', 'data-branch': 分支 ? '' : undefined, 'data-preset-picker': 预设网格 ? '' : undefined,
+      style: 等选择 ? { visibility: 'hidden' } : undefined, 'aria-hidden': 等选择 ? true : undefined },
     h('header', null,
-      h('strong', null, 导入 ? 导入名 : 分支 ? 分支名 : 题.题), 题.位 ? h('span', null, 题.位) : null,
+      h('strong', { title: 预设网格 ? [题.题, 题.位].filter(Boolean).join(' · ') : undefined }, 导入 ? 导入名 : 分支 ? 分支名 : 题.题),
+      题.位 ? h('span', { title: 预设网格 ? 题.位 : undefined }, 题.位) : null,
+      预设快建 ? h('button', { type: 'button', className: 'bpc-add-preset-new', disabled: 忙,
+        onClick: 新建自定义节点, title: 译('＋ 新建自定义节点') }, 译('＋ 新建自定义节点')) : null,
       h('button', { type: 'button', disabled: 忙, onClick: () => 关Ref.current(), 'aria-label': 译('关闭') }, '×')),
-    h('form', { className: 'bpc-add-body', onSubmit: 交, noValidate: true },
+    预设网格 ? h('div', { className: 'bpc-add-body' },
+      h('div', { className: 'bpc-add-side' }, 右),
+      (错 || 忙 || 前置预览) ? h('div', { className: 'bpc-add-foot' },
+        错 ? h('p', { className: 'bpc-add-error', role: 'alert' }, 错) : h('p', { className: 'bpc-add-note', role: 'status' }, 忙 ? 译('正在建…') : 前置预览)) : null)
+    : h('form', { className: 'bpc-add-body', onSubmit: 交, noValidate: true },
       h('div', { className: 'bpc-add-side' }, 右),
       h('div', { className: 'bpc-add-foot' },
-        错 ? h('p', { className: 'bpc-add-error', role: 'alert' }, 错) : h('p', { className: 'bpc-add-note' }, 导入 ? 译('导入后，发一句话就能继续。') : 换 ? 译('改好以后照旧停着，点开始它才动') : 方案 ? 译('方案确认后才建') : 译('建好先停着，点开始它才动')),
+        错 ? h('p', { className: 'bpc-add-error', role: 'alert' }, 错) : h('p', { className: 'bpc-add-note' }, 前置预览 || (导入 ? 译('导入后，发一句话就能继续。') : 换 ? 译('改好以后照旧停着，点开始它才动') : 方案 ? 译('方案确认后才建') : 译('建好先停着，点开始它才动'))),
         方案?.键 != null && 新增 ? h('button', { type: 'button', className: 'bpc-add-more', onClick: 新增 }, 译('＋ 新增节点')) : null,
         h('button', { type: 'button', disabled: 忙, onClick: () => { 清草稿(); 关(); } }, 译('取消')),
-        h('button', { type: 'submit', className: 'is-primary', disabled: 不能提交 }, 导入 ? (忙 ? 译('正在导入…') : 译('导入为新节点'))
+        h('button', { type: 'submit', className: 'is-primary', disabled: 不能提交 }, 导入 ? (忙 ? 译('正在导入…') : 插在前面 == null ? 译('导入为新节点') : 译('导入为母节点'))
           : 忙 ? (换 ? 译('正在改…') : 译('正在建…')) : 换 ? 译('改好') : 方案?.键 != null ? 译('改好') : 方案 ? 译('加进方案') : 译('建好'))))));
 }

@@ -2,14 +2,12 @@ name: 3D 游戏开发（示例）
 summary: 想做一个 3D 小游戏：先把玩法做成立，再定美术风格、做模型
 nodes:
   - key: N0
-    name: plan
-    type: 专家
-    master: plan
+    name: 游戏策划
+    type: 普通
     description: 和你弄清想做个什么样的 3D 游戏、做给谁玩、先做到哪一步，再定怎么分工
   - key: N4
     name: 故事与世界观
-    type: 专家
-    master: spark
+    type: 普通
     description: 故事大纲，任务小传
     after: N0
   - key: N2

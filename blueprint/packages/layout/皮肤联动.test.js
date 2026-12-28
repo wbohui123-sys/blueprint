@@ -312,7 +312,7 @@ test('AI 娘及旧企业皮肤退役后，保留原生外观和已导入皮肤',
     const skin = JSON.parse(JSON.stringify(sample.api.example));
     sample.dispose();
     const f = fixture({ saved: stored('character-studio', { skins: [skin] }), preference: 'dark' });
-    assert.deepEqual(f.skinOptions(), ['graphite', 'soft-workbench', skin.id]);
+    assert.deepEqual(f.skinOptions(), ['graphite', 'blueprint-minimal', 'soft-workbench', skin.id]);
     assert.equal(f.saved.skins[0].id, skin.id);
     f.dispose();
 });
@@ -381,9 +381,9 @@ test('人文日夜刷新按当前原生外观恢复，兼容旧的独立日夜�
     }
 });
 
-test('皮肤按 Blueprint、人文排列，导入皮肤接在内置皮肤后', () => {
+test('皮肤按 Blueprint、极简、人文排列，导入皮肤接在内置皮肤后', () => {
     const f = fixture();
-    const builtin = ['graphite', 'soft-workbench'];
+    const builtin = ['graphite', 'blueprint-minimal', 'soft-workbench'];
     assert.deepEqual(f.skinOptions(), builtin);
     const skin = JSON.parse(JSON.stringify(f.api.example));
     f.api.choose(skin.id, [skin]);
@@ -403,4 +403,28 @@ test('淘汰的三个内置皮肤回退到 Blueprint 并沿用日夜偏好', () 
         assert.deepEqual(f.themeWrites, []);
         f.dispose();
     }
+});
+
+test('极简仅切换图纸，明暗、刷新和切回经典都沿用原生偏好', () => {
+    const f = fixture(), classic = fixture();
+    f.api.choose('blueprint-minimal');
+    for (const dark of [false, true, false]) {
+        f.setSystemDark(dark);
+        classic.setSystemDark(dark);
+        assert.equal(f.saved.selected, dark ? 'blueprint-minimal-night' : 'blueprint-minimal');
+        assert.deepEqual(f.styles, classic.styles);
+        assert.deepEqual(f.attributes, new Set([...classic.attributes, 'data-blueprint-minimal']));
+        const restored = fixture({ saved: JSON.stringify(f.saved), darkSystem: dark });
+        assert.equal(restored.selected, f.selected);
+        assert.deepEqual(restored.attributes, f.attributes);
+        assert.throws(() => f.api.validate({ ...f.api.example, id: f.selected }), /format/);
+        restored.dispose();
+    }
+    f.clickAppearance('dark');
+    assert.equal(f.selected, 'blueprint-minimal-night');
+    f.api.choose('graphite');
+    assert.equal(f.selected, 'night-monitor');
+    assert.ok(!f.attributes.has('data-blueprint-minimal'));
+    classic.dispose();
+    f.dispose();
 });

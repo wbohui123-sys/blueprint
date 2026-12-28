@@ -21,8 +21,11 @@ let 原生库
 // 换成 Playwright 一并装的无头专用版 chrome-headless-shell：不带更新程序，也不读钥匙串。
 // 同目录的 Chrome for Testing 不行：它要读钥匙串，会弹密码框，后台没人点就一直卡住。
 const 正式版Chrome = /\/Google Chrome\.app\/Contents\/MacOS\/Google Chrome$/
-// 默认用 Playwright 一并装的无头专用版（找得到的话）；App 装配时可以用 用自带浏览器 换成它带的那一份。
-let 自带浏览器 = 找无头专用版(join(homedir(), 'Library', 'Caches', 'ms-playwright'))
+// 优先用宿主配置的 Playwright 资源；插件版也可以使用用户安装的无头专用版。
+const 默认浏览器缓存 = process.platform === 'win32'
+  ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'ms-playwright')
+  : join(homedir(), 'Library', 'Caches', 'ms-playwright')
+let 自带浏览器 = 找无头专用版(process.env.PLAYWRIGHT_BROWSERS_PATH || 默认浏览器缓存)
 const 单引号 = value => "'" + String(value).replaceAll("'", "'\\''") + "'"
 // 登录式 zsh 会重跑用户的 .zprofile（brew shellenv 把 Homebrew 排回最前），zsh 也不读 BASH_ENV；外部 run 的命令都走它（10-23）。
 // 项目工具的 zsh 改读这里：每份先照常读用户自己的同名文件，再把后台入口排回最前。
@@ -41,11 +44,15 @@ fi
 `
 
 /** 浏览器资源目录里的无头专用版；没有就是空字符串。 */
-export function 找无头专用版(目录) {
+export function 找无头专用版(目录, platform = process.platform) {
+  if (!目录 || 目录 === '0') return ''
   const 读 = path => { try { return readdirSync(path) } catch { return [] } }
-  for (const name of 读(目录).filter(name => /^chromium_headless_shell-\d+$/.test(name)).sort().reverse()) {
+  const 可执行文件 = platform === 'win32' ? 'chrome-headless-shell.exe' : 'chrome-headless-shell'
+  const 版本目录们 = 读(目录).filter(name => /^chromium_headless_shell-\d+$/.test(name))
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+  for (const name of 版本目录们) {
     for (const sub of 读(join(目录, name))) {
-      const file = join(目录, name, sub, 'chrome-headless-shell')
+      const file = join(目录, name, sub, 可执行文件)
       try { if (statSync(file).isFile()) return file } catch {}
     }
   }
@@ -56,6 +63,16 @@ export function 找无头专用版(目录) {
 export function 用自带浏览器(path) {
   自带浏览器 = path || ''
   已准备.clear()
+}
+
+/** Windows 保留原生 PowerShell 与 PATH，后台模式通过工具自己的设置传入。 */
+export function Windows后台工具环境(input) {
+  return {
+    ...input,
+    PLAYWRIGHT_MCP_HEADLESS: 'true',
+    MPLBACKEND: input.MPLBACKEND ?? 'Agg',
+    ...(自带浏览器 ? { HARNESS_CHROME: 自带浏览器, BLUEPRINT_BACKGROUND_CHROME: 自带浏览器 } : {}),
+  }
 }
 
 function zsh目录() {

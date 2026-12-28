@@ -20,6 +20,7 @@ const 是块号 = 名 => String(名).includes('/')
 /** 能放一条的时刻：键（插槽页的格键）→ 钩子的 when／match。开工、交出去前、中间（tactic）以外的都在「全程」。 */
 export const 时刻们 = Object.freeze({
   start: { when: 'start' },
+  mount: { when: 'start', how: 'mount' },
   tactic: { when: 'tactic' },
   'turn-start': { when: 'turn-start' },
   step: { when: 'step' },
@@ -34,6 +35,11 @@ export const 时刻键 = 钩 => 钩?.how === 'mount' ? 'mount'
   : 钩?.when === 'on-tool' ? `tool:${(钩.match?.tools || []).join(',')}${钩.match?.after ? ':after' : ''}`
   : 钩?.when === 'on-content' ? `content:${(钩.match?.keywords || []).join(',')}`
   : String(钩?.when ?? '')
+
+const 现行时刻 = 时刻 => {
+  if (时刻 !== 'start' && 时刻 !== 'mount') throw new Error(`旧插入点已停用：${时刻}`)
+  return 时刻们[时刻]
+}
 
 export const 是程序 = 插 => (插?.钩们 || []).some(钩 => 钩?.run !== undefined)
 const 夹里的 = (夹, 文件) => {
@@ -95,7 +101,8 @@ function 拿到项目里(根, 名) {
  * 改一条：标题、说的字（{ 文件: 文 }）；不带代码、只有一个钩子的还能改时刻、什么时候（段）。
  * 返回写到的文件夹。
  */
-export function 改条(根, 名, { 标题, 字们 = {}, 时刻, 什么时候 } = {}) {
+export function 改条(根, 名, { 标题, 字们 = {}, 时刻 } = {}) {
+  const 到 = 时刻 === undefined ? null : 现行时刻(时刻)
   const { 夹, 插 } = 拿到项目里(根, 名)
   const 路径 = join(夹, 'PLUGIN.md'), { 声明, 身 } = 拆头(readFileSync(路径, 'utf8'))
   if (标题 !== undefined) {
@@ -104,16 +111,12 @@ export function 改条(根, 名, { 标题, 字们 = {}, 时刻, 什么时候 } =
     声明.set('title', 题)
   }
   const 可改形 = !是程序(插) && (插.钩们 || []).length === 1
-  if (可改形 && (时刻 !== undefined || 什么时候 !== undefined)) {
+  if (可改形 && 到) {
     const 原 = 声明.toJS().hooks[0]
     const 钩 = { ...原 }
-    if (时刻 !== undefined) {
-      const 到 = 时刻们[String(时刻)]
-      if (!到) throw new Error(`不认识的时刻：${时刻}`)
-      if ((原.when === 'tactic') !== (到.when === 'tactic')) throw new Error('段和到点就放的不能互相挪：段要写什么时候，到点就放的是系统定时')
-      钩.when = 到.when; 钩.match = 到.match ? structuredClone(到.match) : undefined
-    }
-    if (什么时候 !== undefined && 钩.when === 'tactic') 钩.cue = String(什么时候).trim() || undefined
+    if ((原.how === 'mount') !== (到.how === 'mount')) throw new Error('Prompt 和 Skill 的插法不能互相挪')
+    钩.when = 到.when
+    delete 钩.match; delete 钩.cue; delete 钩.handback
     // 在原来那段上逐个键改，没动的键和注释留着。
     const 节 = 声明.getIn(['hooks', 0])
     for (const 键 of new Set([...Object.keys(原), ...Object.keys(钩)])) {
@@ -135,29 +138,28 @@ export function 改条(根, 名, { 标题, 字们 = {}, 时刻, 什么时候 } =
 }
 
 /** 新写一条，放在项目那一层（给了范围就放进框架那一层）。管给谁看范围，不在插件里写 kinds。返回插件名或块的编号。 */
-export function 新条(根, { 标题, 时刻, 什么时候 = '', 文字 = '', 范围 = null }) {
+export function 新条(根, { 标题, 时刻, 文字 = '', 范围 = null, 独立提示 = false }) {
   const 题 = String(标题 ?? '').trim(), 文 = String(文字 ?? '').replace(/\s+$/, '')
-  const 到 = 时刻们[String(时刻)]
   if (!题) throw new Error('要有个标题')
-  if (!到) throw new Error(`不认识的时刻：${时刻}`)
-  const 段 = 到.when === 'tactic'
-  if (!文.trim()) throw new Error(段 ? '段要写插什么：空着选择机不会挑它' : '要写放什么')
-  const 目录 = 插件们(根), 前缀 = 段 ? 'stage' : 'item'
+  const 到 = 现行时刻(时刻)
+  const 技能 = 到.how === 'mount'
+  if (!文.trim()) throw new Error('要写放什么')
+  const 技能名 = 技能 ? 题.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36).replace(/-$/, '') : ''
+  const 目录 = 插件们(根), 前缀 = 技能 ? (技能名 || 'node-skill') : 'blueprint-prompt'
   let 名 = `${前缀}-${Date.now().toString(36)}`
   for (let i = 2; 目录.has(名) || (根 && existsSync(join(项目夹(根), 名))); i++) 名 = `${前缀}-${Date.now().toString(36)}-${i}`
-  const 钩 = { when: 到.when, ...(到.match ? { match: structuredClone(到.match) } : {}), how: 'insert' }
-  if (段 && String(什么时候).trim()) 钩.cue = String(什么时候).trim()
-  钩.text = '放什么.md'
+  const 钩 = { when: 到.when, how: 到.how ?? 'insert' }
+  钩.text = 技能 ? 'SKILL.md' : '放什么.md'
   const 声明 = {
-    name: 名, title: 题, summary: 段 ? '一段，用户在插槽页写的。什么时候用由选择机选。' : '用户在插槽页写的一条。',
-    icon: 段 ? 'tactic' : 'dot', version: 1, protocol: 1, hooks: [钩],
+    name: 名, title: 题, summary: 题, icon: 'dot', version: 1, protocol: 1, hooks: [钩],
+    ...(!技能 && 独立提示 ? { standalonePrompt: true } : {}),
   }
   // 给了范围（11-16 起插槽页都给）：直接写进这个项目框架里那个范围、那个位置；返回块的编号。
   const 落处 = 范围 ? 新块夹(根, 范围, 位置Of({ 钩们: [钩] }), 名) : null
   if (!落处 && !根) throw new Error('没有项目也没给范围，不知道写到哪')
   const 夹 = 落处 ? 落处.夹 : join(项目夹(根), 名)
   mkdirSync(夹, { recursive: true })
-  writeFileSync(join(夹, '放什么.md'), `${文}\n`)
+  writeFileSync(join(夹, 钩.text), `${文}\n`)
   writeFileSync(join(夹, 'PLUGIN.md'), `---\n${stringify(声明)}---\n\n用户在插槽页新写的（${new Date().toISOString().slice(0, 10)}）。\n`)
   const 新 = 读插件(夹, '项目')
   if (新.错们.length) throw new Error(`写完读不回来：${新.错们.join('；')}`)

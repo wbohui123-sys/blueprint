@@ -11,7 +11,7 @@ const 系统 = { key: '/b/sys', path: '/b/sys', name: 'System 2', root: 'r2', bl
 const 空 = { key: '/b/空', path: '/b/空', name: '低多边形炮塔', root: '', blueprint: true, sessionIds: [], updated: Date.UTC(2026, 10, 20, 12) };
 const 普通 = { key: '/tmp/x', path: '/tmp/x', name: '普通工作区', root: '', blueprint: false, sessionIds: ['x'], updated: Date.UTC(2026, 10, 23, 12) };
 // 状态按调用顺序记：0 开没开、1 搜索、2 哪行的「…」开着、3 改名、4 错误、5 忙。
-function ui({ current = 塔防, shown = true, status = new Map() } = {}) {
+function ui({ current = 塔防, shown = true, status = new Map(), preferences = {} } = {}) {
     const slots = [], refs = [], calls = [];
     let index = 0, refIndex = 0;
     const sandbox = { ...projectData, console,
@@ -19,8 +19,9 @@ function ui({ current = 塔防, shown = true, status = new Map() } = {}) {
             useRef(initial) { const id = refIndex++; return refs[id] ||= { current: initial }; }, useEffect() {}, useLayoutEffect() {} },
         h: (type, props, ...children) => ({ type, props: props || {}, children }) };
     vm.createContext(sandbox); vm.runInContext(source, sandbox);
-    const props = { current, shown, projects: [塔防, 系统, 空, 普通], preferences: {}, status,
-        onOpen: target => calls.push(['open', target.key]), onOpenEnvironment: shown ? undefined : () => calls.push(['folder']),
+    const props = { current, shown, projects: [塔防, 系统, 空, 普通], preferences, status,
+        onHome: () => calls.push(["home"]), onNew: () => calls.push(["new"]), onAll: () => calls.push(["all"]),
+        onOpen: target => calls.push(['open', target.key]),
         onRefresh: async () => calls.push(['refresh']), rename: async (target, name) => calls.push(['rename', target.key, name]) };
     const render = () => { index = refIndex = 0; return sandbox.BlueprintSwitcher(props); };
     const all = (item, predicate, out = []) => { if (!item || typeof item !== 'object') return out; if (predicate(item)) out.push(item); for (const child of item.children?.flat(Infinity) || []) all(child, predicate, out); return out; };
@@ -38,11 +39,11 @@ test('项目列表与项目更多操作菜单都没有导入入口', () => {
     assert.deepEqual(f.all(menu, item => item.props?.role === 'menuitem').map(f.text), ['存成模板…', '重命名', '删除']);
 });
 
-test('收着时顶栏这枚钮叫「项目列表」（11-23）；当前蓝图的名字和路径在 title 里', () => {
+test('顶栏显示当前项目名，首页显示项目列表', () => {
     const f = ui();
     const closed = f.render();
     const button = f.find(closed, item => item.type === 'button');
-    assert.equal(f.text(button), '项目列表');
+    assert.equal(f.text(button), '星际塔防');
     assert.match(button.props.title, /^星际塔防 · /);
     assert.equal(button.props['aria-expanded'], false);
     assert.equal(f.find(closed, item => item.props?.className === 'bp-switcher'), undefined);
@@ -50,7 +51,7 @@ test('收着时顶栏这枚钮叫「项目列表」（11-23）；当前蓝图的
     assert.equal(home.text(home.find(home.render(), item => item.type === 'button')), '项目列表');
 });
 
-test('项目列表显示搜索框与最近使用的蓝图，底部没有操作按钮', () => {
+test('项目列表显示搜索、快捷入口与最近使用的蓝图', () => {
     const f = ui({ status: new Map([['c1', { pendingInteraction: true }], ['r2', { running: true }]]) });
     const panel = f.open();
     assert.ok(f.find(panel, item => item.props?.type === 'search'));
@@ -62,7 +63,7 @@ test('项目列表显示搜索框与最近使用的蓝图，底部没有操作�
     assert.equal(notes[0], '1 个在做'); assert.equal(notes[1], '1 件等你'); assert.match(notes[2], /11\D+20/);
     assert.equal(rows[1].props['data-current'], '', '当前这张标出来');
     const dialog = f.find(panel, item => item.props?.role === 'dialog');
-    assert.deepEqual(dialog.children.filter(Boolean).map(item => item.type), ['label', 'ul']);
+    assert.deepEqual(dialog.children.filter(Boolean).map(item => item.type), ['label', 'div', 'ul', 'div']);
 });
 
 test('搜名字或文件夹；没对上的说一句', () => {
@@ -82,16 +83,12 @@ test('点别的蓝图就换过去并收起；点当前这张只收起', () => {
     assert.equal(f.slots[0], false); assert.deepEqual(f.calls, [['open', '/b/sys']]);
 });
 
-test('首页的打开环境是项目列表旁的文字按钮，启动文件夹选择时收起列表', () => {
-    const f = ui({ shown: false });
-    const [list, open] = f.open().children;
-    assert.equal(list.props.className, 'bp-switcher-wrap');
-    assert.equal(open.type, 'button');
-    assert.deepEqual(open.children, ['打开环境']);
-    open.props.onClick();
-    assert.equal(f.slots[0], false);
-    assert.deepEqual(f.calls, [['folder']]);
-    assert.equal(ui().render().children[1], null, '项目内仅显示项目列表');
+test('首页和项目内的顶栏都只保留项目列表入口', () => {
+    for (const shown of [false, true]) {
+        const f = ui({ shown });
+        assert.deepEqual(f.all(f.render(), item => item.type === 'button').map(f.text), [shown ? '星际塔防' : '项目列表']);
+        assert.doesNotMatch(f.text(f.open()), /打开环境/);
+    }
 });
 
 test('重命名：回车存一次（之后的失焦不再存）；Esc 不存；名字没变不发', async () => {
@@ -118,4 +115,17 @@ test('重命名：回车存一次（之后的失焦不再存）；Esc 不存；�
     input().props.onBlur({ target: { value: 'System 2' } });
     await new Promise(setImmediate);
     assert.deepEqual(f.calls.filter(call => call[0] === 'rename').length, 1);
+});
+
+test('星标优先且不重复，回车选中首项，快捷入口执行后收起菜单', () => {
+    const f = ui({ preferences: { [空.key]: { starred:true } } });
+    const panel = f.open();
+    assert.deepEqual(f.all(panel, x => x.props?.className === 'bp-switcher-row').map(x => x.props.key), [空.key, 系统.key, 塔防.key]);
+    f.find(panel,x => x.props?.type === 'search').props.onKeyDown({ key:'Enter', preventDefault() {} });
+    assert.deepEqual(f.calls, [['open', 空.key]]);
+    for (const [text, action] of [['返回首页','home'], ['新建项目','new'], ['全部项目','all']]) {
+        f.find(f.open(), x => x.type === 'button' && f.text(x) === text).props.onClick();
+        assert.deepEqual(f.calls.at(-1), [action]);
+        assert.equal(f.slots[0], false);
+    }
 });

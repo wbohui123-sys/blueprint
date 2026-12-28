@@ -2,7 +2,8 @@
 /** 默认位置仅决定新项目；历史位置持续保留，项目身份仍取原生会话 cwd。 */
 import { readFileSync, realpathSync, existsSync } from 'node:fs'
 import { mkdir, open, readdir, rename, unlink, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, parse, resolve } from 'node:path'
+import { 完整路径, 目录键, 输入目录 } from '../../../defaults/src/项目路径.js'
+import { dirname, join, parse, relative, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 
@@ -11,12 +12,13 @@ export function 创建项目存储({ dataRoot, documents = join(homedir(), 'Docu
   const file = join(dataRoot, '项目存储.json'), legacyRoot = resolve(dataRoot, '项目'), suggestedRoot = resolve(documents, 'Blueprint', '项目')
   let persisted = false, state
   try {
-    state = JSON.parse(readFileSync(file, 'utf8')); persisted = true
-    if (state.version !== 1 || !Number.isSafeInteger(state.revision) || state.revision < 0 || !isAbsolute(state.defaultRoot || '')
-      || !Array.isArray(state.roots) || state.roots.some(root => typeof root !== 'string' || !isAbsolute(root))) throw new Error('格式不正确')
+    state = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); persisted = true
+    if (state.version !== 1 || !Number.isSafeInteger(state.revision) || state.revision < 0 || !完整路径(state.defaultRoot)
+      || !Array.isArray(state.roots) || state.roots.some(root => typeof root !== 'string' || !完整路径(root))) throw new Error('格式不正确')
   } catch (error) { if (error.code !== 'ENOENT') throw new Error(`项目存储设置读不出来：${error.message}`) }
   state = { version: 1, revision: 0, defaultRoot: suggestedRoot, roots: [], ...state }
-  state.roots = [...new Set([legacyRoot, ...state.roots, state.defaultRoot])]
+  const 去重 = roots => [...new Map(roots.map(root => [目录键(root), root])).values()]
+  state.roots = 去重([legacyRoot, ...state.roots, state.defaultRoot])
   const listeners = new Set(), snapshot = () => ({ ...state, roots: [...state.roots], suggestedRoot })
   let tail = Promise.resolve()
   const serial = task => { const run = tail.catch(() => {}).then(task); tail = run; return run }
@@ -50,10 +52,13 @@ export function 创建项目存储({ dataRoot, documents = join(homedir(), 'Docu
   }
   async function prepareDirectory(value) {
     if (typeof value !== 'string' || !value.trim() || value.length > 4096 || /[\x00-\x1f]/.test(value)) throw new Error('请选择有效的文件夹路径')
-    const entered = value.trim(), path = resolve(entered === '~' ? home : entered.startsWith('~/') ? join(home, entered.slice(2)) : entered)
-    if (!isAbsolute(entered) && entered !== '~' && !entered.startsWith('~/')) throw new Error('请使用文件夹的完整路径')
+    const entered = 输入目录(value)
+    const homeRelative = entered.startsWith('~/') || (process.platform === 'win32' && entered.startsWith('~\\'))
+    if (entered !== '~' && !homeRelative && !完整路径(entered))
+      throw new Error('请使用文件夹的完整路径')
+    const path = resolve(entered === '~' ? home : homeRelative ? join(home, entered.slice(2)) : entered)
     const target = canonical(path), blocked = [home, dataRoot, ...protectedRoots].map(canonical)
-    if (target === parse(target).root || blocked.includes(target)) throw new Error('请选择专门保存项目的文件夹')
+    if (target === parse(target).root || blocked.some(root => relative(root, target) === '')) throw new Error('请选择专门保存项目的文件夹')
     for (let parent = target; ; parent = dirname(parent)) {
       if (existsSync(join(parent, '系统文档', '信息.db')) || existsSync(join(parent, '系统文档', '任务.db')) || existsSync(join(parent, '系统文档', '名册.yaml'))) throw new Error('不能在已有项目内部保存新项目')
       if (dirname(parent) === parent) break
@@ -75,13 +80,13 @@ export function 创建项目存储({ dataRoot, documents = join(homedir(), 'Docu
     parentOf(directory) {
       if (!directory) return null
       const parent = dirname(canonical(directory))
-      return state.roots.find(root => { try { return canonical(root) === parent } catch { return false } }) || null
+      return state.roots.find(root => { try { return relative(canonical(root), parent) === '' } catch { return false } }) || null
     },
     setDefault(value, expectedRevision) { return serial(async () => {
       if (!Number.isSafeInteger(expectedRevision) || expectedRevision !== state.revision) throw new Error('保存位置已更新，请重新读取后再更改')
       const root = await prepare(value)
-      if (root === state.defaultRoot && persisted) { notify(); return snapshot() }
-      return save({ version: 1, revision: state.revision + 1, defaultRoot: root, roots: [...new Set([...state.roots, state.defaultRoot, root])] })
+      if (relative(root, state.defaultRoot) === '' && persisted) { notify(); return snapshot() }
+      return save({ version: 1, revision: state.revision + 1, defaultRoot: root, roots: 去重([...state.roots, state.defaultRoot, root]) })
     }) },
     status,
     prepareDefault(expectedRevision) { return serial(async () => {

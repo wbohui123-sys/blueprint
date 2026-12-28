@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, mkdirSync, realpathSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { 开信息库, 关信息库, 开节点, 队员们, 会话的队员 } from './src/index.js'
+import { 开信息库, 关信息库, 开节点, 改外部, 队员们, 会话的队员 } from './src/index.js'
 import { 程序覆盖 } from './src/外部agent/程序.js'
 import { Codex说, Codex停, Codex在跑, 关项目Codex, Codex清单, Codex队员在跑, Codex队员说, Codex会话设置, 读Codex队员对话 } from './src/外部agent/Codex会话.js'
 import { 记录夹们, 忘掉文件 } from './src/外部agent/Codex队员文件.js'
@@ -54,6 +54,7 @@ process.stdin.on('data', d => { 缓 += d; let i; while ((i = 缓.indexOf('\\n'))
   t.after(async () => { 关项目Codex(根); await 歇(50); 程序覆盖.delete('codex'); if (原家 === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = 原家; 关信息库(根); 忘掉文件(); for (const x of [外, 夹, 家]) rmSync(x, { recursive: true, force: true }) })
   const 库 = 开信息库(根, { 新建: true })
   const 号 = 开节点(库, { 类型: 'codex', 名字: '网络素材收集' })
+  改外部(库, 号, 外 => ({ ...外, 模型: { model: 'codex-fixture', effort: 'medium' } }))
   const 调用们 = () => readFileSync(记, 'utf8').trim().split('\n').map(l => JSON.parse(l))
 
   await Codex说(根, 号, '带个人去找素材', { 开场: '开场' })

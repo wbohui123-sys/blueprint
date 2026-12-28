@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-const source = readFileSync(new URL('./对话材料.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('./文件预览.js', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('./对话材料.js', import.meta.url), 'utf8');
 const 界面语言 = readFileSync(new URL('../../../viewer/界面语言.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 function helpers(extra = {}) {
   const context = { react: { createContext: () => ({}) }, URL, URLSearchParams, encodeURIComponent, Set, Map,
     window: {}, location: { href: 'http://127.0.0.1:3090/' }, ...extra };
-  vm.runInNewContext(界面语言 + '\n' + source + '\nthis.api={查询:文件查询,index:对话材料索引,group:过程材料,prose:正文材料,signature:材料变更签,read:读取对话材料,address:对话材料文件地址,open:打开对话材料};', context);
+  vm.runInNewContext(界面语言 + '\n' + source + '\nthis.api={查询:文件查询,index:对话材料索引,group:过程材料,prose:正文材料,signature:材料变更签,read:读取对话材料,address:对话材料文件地址,preview:对话材料预览,open:打开对话材料};', context);
   return context.api;
 }
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -107,12 +107,25 @@ test('刷新签按节点对象记住各自的数，同一个节点对象不再�
 
 test('打开图片沿当前记录会话，网页走原浏览器入口，危险协议不能打开', async () => {
   const resources = [], browsers = [], h = helpers();
-  const ctx = { get: () => ({ openResource: value => resources.push(value), openTab: (kind, args) => browsers.push({ kind, args }) }) };
+  const sessions = { list: { getSnapshot: () => ({ byId: { 'session-原始': { cwd: '/work' } } }) } };
+  const dock = { openResource: value => resources.push(value), openTab: (kind, args) => browsers.push({ kind, args }) };
+  const ctx = { get: key => key === 'sessions' ? sessions : dock };
   await h.open(ctx, { available: true, session: 'session-原始', path: '作品空间/诊断 图.png', kind: 'image' });
-  assert.equal(resources[0], 'dsh-resource://file/session/session-%E5%8E%9F%E5%A7%8B/%E4%BD%9C%E5%93%81%E7%A9%BA%E9%97%B4/%E8%AF%8A%E6%96%AD%20%E5%9B%BE.png');
+  assert.equal(resources[0], 'dsh-resource://file/session/session-%E5%8E%9F%E5%A7%8B//work/%E4%BD%9C%E5%93%81%E7%A9%BA%E9%97%B4/%E8%AF%8A%E6%96%AD%20%E5%9B%BE.png');
   await h.open(ctx, { available: true, url: 'https://docs.phaser.io/', kind: 'web' });
   assert.equal(browsers[0].kind, 'browser'); assert.equal(browsers[0].args.params.url, 'https://docs.phaser.io/');
   await assert.rejects(h.open(ctx, { available: true, url: 'javascript:alert(1)', kind: 'web' }), /网页地址/);
+});
+
+test('Windows 的会话文件地址与网页预览都按目录分段编码', () => {
+  const paths = [], web = helpers(), desktop = helpers({ window: { blueprintDesktop: { previewURL: (...args) => { paths.push(args); return 'http://localhost:3090/signed'; } } } });
+  const path = '素材\\Web #1\\index.html';
+  assert.equal(web.address('s', 'D:\\' + path), 'dsh-resource://file/session/s/D:/%E7%B4%A0%E6%9D%90/Web%20%231/index.html');
+  assert.equal(web.address('s', '\\\\host\\share\\readme.md'), 'dsh-resource://file/session/s///host/share/readme.md');
+  assert.equal(web.address('s', '.\\readme.md'), 'dsh-resource://file/session/s/readme.md');
+  assert.equal(web.preview('s', path), 'http://localhost:3090/studio/preview/s/%E7%B4%A0%E6%9D%90/Web%20%231/index.html');
+  assert.equal(desktop.preview('s', path), 'http://localhost:3090/signed');
+  assert.deepEqual(paths, [['s', '素材/Web #1/index.html']]);
 });
 
 test('每个文件要么在 Blueprint 里看、要么交给电脑上的应用：音视频交系统播放器，dsh 桌面版里网页文件交系统浏览器，预览栏没加载也交系统（11-22）', async () => {
@@ -157,6 +170,20 @@ test('写过又删掉的文件：dsh 回 404 才算删了，查不了的当在�
   assert.equal(问过.filter(([path]) => path === '/p/项目/在.md').length, 1, '同一路径只问一次')
   assert.ok(问过.every(([, method]) => method === 'HEAD'))
 })
+
+test('Windows 文件查询认识相对反斜杠和 UNC 绝对路径，也能查记忆夹', async () => {
+  const h = helpers(), requests = [];
+  const 查 = h.查询('D:\\Work\\蓝图\\', async url => {
+    const path = new URL(url).searchParams.get('path');
+    requests.push(path);
+    const ok = ['D:/Work/蓝图/.blueprint/memory/notes/稿.md', '//host/share/截图.png'].includes(path);
+    return { ok, status: ok ? 200 : 404 };
+  });
+  assert.equal(await 查('.\\notes\\稿.md'), true);
+  assert.equal(await 查('\\\\host\\share\\截图.png'), true);
+  assert.equal(await 查('..\\外部.png'), null);
+  assert.deepEqual(requests, ['D:/Work/蓝图/notes/稿.md', 'D:/Work/蓝图/.blueprint/memory/notes/稿.md', '//host/share/截图.png']);
+});
 
 test('外部节点对话里的卡（项目文件夹当 session、给了进文件页的回调）：「启动」的交系统打开，不进文件页；普通文件进文件页（11-26）', async () => {
   const posts = [], 预览们 = [], resources = []

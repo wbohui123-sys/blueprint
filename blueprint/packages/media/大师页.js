@@ -1,33 +1,23 @@
-    // 左窗「大师」页签（11-21，用户：「然后再 tab 上增加一个增加专家节点的预设的功能」「所有项目共用」）。
-    // 11-24 用户：「专家页也完全照 Skill 页改」——下面 11-23 的两个页签、两列节点卡、不要标题和刷新，都换成 Skill 页那样：
-    //   标题＋一句说明、右上「刷新」「新建专家」；类别一排（按带的技能落在哪个 Skill 情境）、搜索、按类筛选带数；
-    //   一行一位（名字、一句话、系统自带（只 plan、spark）／自定义），右边星标；点一行、「新建专家」换到编辑那一屏，顶上「← 专家列表」回来。
-    // 以下是 11-23 的旧说明，编辑那一屏（收藏、删除、简单／高级、保存）照旧：
-    // 11-23 用户：「这个界面改成左右两个 tab，左边是专家列表，右边是新建/修改专家」——上面两个页签：
-    //   专家列表：第一行「＋ 新建专家」，下面一行一位（名字、一句、带的技能，系统自带的标出来，右边一颗星）；点哪行都跳到右边那个页签；
-    //   新建／修改专家：右上收藏、删除，下面名称、一句话介绍、带的技能、岗位页，右下保存（11-23 用户：「新建专家是专家列表的第一行，
-    //   点击任何专家自动跳到右侧的 tab，修改专家界面右上有删除和收藏按键，右下角有保存按键，专家列表可以给专家星标」）。
-    // 星标记在本机（localStorage `blueprint.masterStars`，一列名字），加了星的排在最前面。
-    // 存在 ~/.blueprint/masters/（host 的 大师.js），后台 /studio/api/masters；系统自带的在仓库 blueprint/大师/，改它就是在用户那一层另存一张同名的。
-    // 图上加节点选「专家」时挑的就是这里的卡。
-    // 加节点时先记下新建请求，等对应的编辑页显示再打开新表单。
-    let 大师待新建 = false;
-    const 大师新建听们 = new Set();
-    const 请求新建大师 = () => {
-      大师待新建 = true;
-      for (const 听 of 大师新建听们) 听();
+    // 加节点时记下进入专家列表或新建表单的请求，等对应页面显示再处理。
+    let 大师待操作 = null;
+    const 大师操作听们 = new Set();
+    const 请求大师页 = 操作 => {
+      大师待操作 = 操作;
+      for (const 听 of 大师操作听们) 听();
     };
-    window.addEventListener("blueprint-master-create", 请求新建大师);
+    window.addEventListener("blueprint-master-create", () => 请求大师页("新建"));
+    window.addEventListener("blueprint-master-browse", () => 请求大师页("列表"));
     window.addEventListener("blueprint-open-left-tab", event => {
-      if (event?.detail?.tab === "masters" && event.detail.新建) 请求新建大师();
+      if (event?.detail?.tab !== "masters") return;
+      if (event.detail.新建) 请求大师页("新建");
+      else if (event.detail.浏览) 请求大师页("列表");
     });
     async function 大师请求(path, options) {
       const response = await fetch("/studio/api/" + path, { cache: "no-store", credentials: "same-origin", ...options });
       const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.ok) throw new Error(data?.message || 译("操作失败"));
+      if (!response.ok || !data?.ok) throw Object.assign(new Error(data?.message || 译("操作失败")), { status:response.status });
       return data;
     }
-    const 删图标 = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>';
     const 星标键 = "blueprint.masterStars";
     const 读星标 = () => { try { const v = JSON.parse(localStorage.getItem(星标键) || "[]"); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
     const 存星标 = 们 => { try { localStorage.setItem(星标键, JSON.stringify(们)); } catch {} };
@@ -36,12 +26,50 @@
       const 星 = new Set(星们);
       return [...们].map((x, i) => [x, i]).sort(([a, i], [b, j]) => Number(星.has(b.名)) - Number(星.has(a.名)) || i - j).map(([x]) => x);
     }
-    // 系统自带的只有 plan、spark（11-24 用户：「只有 spark 和 plan 是系统预设，其他的都是自定义！」）。界面自己认名字，不靠后台给的标记——后台没重开时也标对。
-    const 系统专家 = 大 => 大?.名 === "plan" || 大?.名 === "spark";
     const 空大师 = () => ({ 原名: null, 名: "", 一句: "", 技能们: [], 岗位页: "", Agent: "dsh", 模型: null, 外部模型们: {}, 系统: false, 仓库: false });
     const 大师Agent名 = 类型 => Agent管理目录.find(项 => (项.类型 || "dsh") === (类型 || "dsh"))?.名 || "DeepSeek Harness";
 
-    function 大师页({ active }) {
+    // 还没有有效名称或正在改名的内容，先以独立草稿留在本机。两个窗口不会共用一份编辑缓冲。
+    const 节点草稿前缀 = "blueprint.masterDraft.";
+    const 新节点草稿键 = () => 节点草稿前缀 + (globalThis.crypto?.randomUUID?.() || Date.now() + "-" + Math.random());
+    const 节点可改字段 = ["名", "一句", "技能们", "岗位页", "Agent", "模型", "外部模型们"];
+    const 节点有修改 = (旧, 新) => 节点可改字段.some(键 => JSON.stringify(旧[键]) !== JSON.stringify(新[键]));
+    const 可自动写 = ({ 稿, 原件, 锁定 }) => !锁定 && 稿.名.trim() && !稿.仓库 &&
+      (稿.原名 ? 稿.原名 === 稿.名.trim() && (!原件.岗位页 || 稿.岗位页.trim()) : 稿.岗位页.trim());
+    function 写节点草稿(编辑, 稿) {
+      try {
+        // 同一份未完成草稿可能被另一个窗口继续编辑，保存或丢弃时不能清掉对方的新输入。
+        if (localStorage.getItem(编辑.键) !== (编辑.记录 ?? null)) {
+          if (!稿) return true;
+          编辑.键 = 新节点草稿键();
+        }
+        if (!稿) { localStorage.removeItem(编辑.键); 编辑.记录 = null; }
+        else {
+          const 内容 = Object.fromEntries(["原名", "岗位指纹", "已有稿", "显示名", ...节点可改字段].map(k => [k,稿[k]]));
+          const 记录 = JSON.stringify({ 时间:Date.now(), 内容 });
+          localStorage.setItem(编辑.键, 记录);
+          编辑.记录 = 记录;
+        }
+        return true;
+      } catch { return false; }
+    }
+    function 读节点草稿() {
+      const 们 = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const 键 = localStorage.key(i);
+          if (!键?.startsWith(节点草稿前缀)) continue;
+          try {
+            const 记录 = localStorage.getItem(键);
+            const { 时间, 内容 } = JSON.parse(记录);
+            if (typeof 内容?.名 === "string" && typeof 内容.岗位页 === "string" && Array.isArray(内容.技能们)) 们.push({ 键, 时间, 内容, 记录 });
+          } catch {}
+        }
+      } catch {}
+      return 们.sort((a,b) => b.时间 - a.时间);
+    }
+
+    function 大师页({ active, setTab, 内嵌 = false }) {
       use界面语言(React);
       const [们, set们] = React.useState(null);
       const [技能表, set技能表] = React.useState([]);
@@ -54,25 +82,44 @@
       const [忙, set忙] = React.useState(false);
       const [话, set话] = React.useState("");
       const [星们, set星们] = React.useState(读星标);
+      const 待打开 = React.useRef("");
+      const [只看星标, set只看星标] = React.useState(false);
       const [筛选, set筛选] = React.useState("all");
+      const [回收, set回收] = React.useState([]);
+      const [待删, set待删] = React.useState("");
+      const [命名, set命名] = React.useState(null);
+      const 在回收站 = 筛选 === "trash";
       const [搜索, set搜索] = React.useState("");
       const [情境, set情境] = React.useState("all");
       const [刷新, set刷新] = React.useState(0);
       const [读取中, set读取中] = React.useState(false);
+      const 互动Of = 用作品互动(React,'node');
+      use核对审核(React, 'node', active && 页 === "列表" ? 们 : null, () => set刷新(n => n+1));
+      React.useEffect(() => { set待删(""); set命名(null); }, [active, 页, 搜索, 情境, 筛选, 只看星标]);
       const 切星 = 名 => set星们(们 => { const 新 = 们.includes(名) ? 们.filter(x => x !== 名) : [...们, 名]; 存星标(新); return 新; });
       React.useEffect(() => {
         if (!active) return;
         const 请求 = new AbortController();
         set错(""); set读取中(true);
-        大师请求("masters", { signal: 请求.signal }).then(
-          data => { if (!请求.signal.aborted) set们(data.value.大师们); },
+        大师请求(在回收站 ? "masters?trash=1" : "masters", { signal: 请求.signal }).then(
+          data => {
+            if (请求.signal.aborted) return;
+            set们(data.value.大师们); set回收(data.value.回收站 || []);
+            if (待打开.current) {
+              const 待编辑 = 待打开.current;
+              const 目标 = data.value.大师们.find(x => x.名 === 待编辑);
+              待打开.current = "";
+              if (目标) 选(目标);
+              else set话(译("没有这位专家：{name}", { name: 待编辑 }));
+            }
+          },
           error => { if (!请求.signal.aborted) set错(error.message); }).finally(() => { if (!请求.signal.aborted) set读取中(false); });
         大师请求("skills", { signal: 请求.signal }).then(
           data => { if (!请求.signal.aborted) // 封藏的也列：带上的技能开工时整份读进去，和 Skill 页开没开无关（11-24 用户：「里面只能选一个 audio 为什么？」）。
             set技能表((data.行们 || []).map(row => ({ 名: row.名, 说: row.说 || "" })).sort((a, b) => a.名.localeCompare(b.名))); },
           () => {});
         return () => 请求.abort();
-      }, [active, 刷新]);
+      }, [active, 刷新, 在回收站]);
       React.useEffect(() => {
         if (!active || 页 !== "编辑") return;
         const 请求 = new AbortController();
@@ -91,41 +138,200 @@
           window.removeEventListener("blueprint-agents-readiness-changed", 读);
         };
       }, [active, 页]);
-      // 从图纸的加节点面板点「新建大师」过来：到右边那个页签，开一张新的。
+      // 从图纸进入：更多专家打开列表，新建自定义节点打开空表单。
       React.useEffect(() => {
         if (!active) return;
-        const 开新的 = () => { if (!大师待新建) return; 大师待新建 = false; 新建(); };
-        大师新建听们.add(开新的);
-        开新的();
-        return () => { 大师新建听们.delete(开新的); };
+        const 打开 = () => {
+          const 操作 = 大师待操作;
+          if (!操作) return;
+          大师待操作 = null;
+          待打开.current = 操作.编辑 || "";
+          if (当前.current) { void 存(当前.current, true); 当前.current = null; }
+          if (操作 === "新建") 新建();
+          else { if (操作.编辑) {set筛选('all');set刷新(n=>n+1);} set话(""); set看插槽(false); set挑(false); set页("列表"); }
+        };
+        大师操作听们.add(打开);
+        打开();
+        return () => { 大师操作听们.delete(打开); };
       }, [active]);
 
-      const 选 = 大 => { set话(""); set看插槽(false); set挑(false); set稿({ ...空大师(), ...大, 原名: 大.名 }); set页("编辑"); };
-      const 新建 = () => { set话(""); set看插槽(false); set挑(false); set稿(空大师()); set页("编辑"); };
-      const 改 = (键, 值) => set稿(当前 => ({ ...当前, [键]: 值 }));
-      async function 存() {
-        if (!稿.名.trim()) { set话(译("要写名称")); return; }
-        set忙(true); set话("");
-        try {
-          const { 原名, 名, 一句, 技能们, 岗位页, Agent, 模型, 外部模型们 } = 稿;
-          const data = await 大师请求("masters", { method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ 动作: "存", 原名, 名, 一句, 技能们, 岗位页, Agent, 模型, 外部模型们 }) });
-          set们(data.value.大师们);
-          set稿({ ...空大师(), ...data.value.大师, 原名: data.value.大师.名 });
-          set话(译("已保存"));
-          window.dispatchEvent(new Event("blueprint-masters-changed"));
-        } catch (error) { set话(error.message); } finally { set忙(false); }
+      const 当前 = React.useRef(null);
+      const [草稿们, set草稿们] = React.useState(读节点草稿);
+      const [冲突, set冲突] = React.useState(false);
+      const 同步草稿 = () => set草稿们(读节点草稿());
+      const 草稿状态 = 编辑 => {
+        if (!编辑.落盘) return 译("草稿未能写入本机，请保存后再离开");
+        if (编辑.稿.原名 && 编辑.稿.名.trim() !== 编辑.稿.原名) return 译("草稿已保留，保存后改名");
+        return 译("草稿已保存");
+      };
+      // 计时器、请求和草稿都跟随本次打开的节点，不能把迟到的响应填进下一张卡。
+      const 打开编辑 = (大, 草稿) => {
+        const 原件 = 大 ? { ...空大师(), ...大, 原名:大.名 } : 空大师();
+        const 内容 = 草稿 ? { ...原件, ...草稿.内容 } : 原件;
+        const 锁定 = !!草稿 && !!内容.原名 && (!大 || 内容.岗位指纹 !== 大.岗位指纹);
+        当前.current = { 键:草稿?.键 || 新节点草稿键(), 记录:草稿?.记录, 原件, 稿:内容, 锁定, 落盘:true };
+        set话(锁定 ? 译("节点已在别处修改，本机草稿已保留") : 大?.原作 ? 译("修改会保存为你的私人作品") : "");
+        set冲突(锁定); set看插槽(false); set挑(false); set稿(内容); set页("编辑");
+      };
+      const 选 = 大 => 打开编辑(大, 读节点草稿().find(x => x.内容.原名 === 大.名 && x.内容.岗位指纹 === 大.岗位指纹));
+      const 新建 = () => 打开编辑();
+      const 记草稿 = 编辑 => {
+        const 有改动 = 编辑.正在写 || 编辑.锁定 || 节点有修改(编辑.原件, 编辑.稿);
+        编辑.落盘 = 写节点草稿(编辑, 有改动 ? 编辑.稿 : null) || !有改动;
+        if (当前.current !== 编辑) 同步草稿();
+      };
+      const 变更 = 更新 => {
+        const 编辑 = 当前.current;
+        编辑.稿 = 更新(编辑.稿);
+        set稿(编辑.稿);
+        记草稿(编辑);
+        if (!编辑.锁定) set话(可自动写(编辑) && 编辑.落盘 ? "" : 草稿状态(编辑));
+        if (编辑.定时) clearTimeout(编辑.定时);
+        if (typeof setTimeout === 'function' && 可自动写(编辑)) {
+          编辑.定时 = setTimeout(() => void 存(编辑, true), 1200);
+        }
+      };
+      const 改 = (键, 值) => 变更(当前 => ({ ...当前, [键]: 值 }));
+      const 停表 = 编辑 => {
+        if (编辑.定时) clearTimeout(编辑.定时);
+        编辑.定时 = null;
+      };
+      async function 存(编辑 = 当前.current, 自动 = false) {
+        if (!编辑) return true;
+        停表(编辑);
+        while (编辑.正在写) if (!await 编辑.正在写) return false;
+        if (编辑.锁定) return false;
+        if (自动 && !可自动写(编辑)) return false;
+        if (编辑.写插槽) { try { await 编辑.写插槽; } catch { return false; } }
+        const 本次 = 编辑.稿;
+        const { 原名, 名, 一句, 技能们, 岗位页, Agent, 模型, 外部模型们, 岗位指纹 } = 本次;
+        const 在看 = () => 当前.current === 编辑;
+        if (!名.trim()) { if (在看()) set话(译("要写名称")); return false; }
+        if (原名 && !节点有修改(编辑.原件, 本次)) return true;
+        if (在看()) { if (!自动) set忙(true); set话(译("保存中…")); }
+        编辑.正在写 = (async () => {
+          try {
+            const data = await 大师请求("masters", { method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ 动作: "存", 原名, 名, 一句, 技能们, 岗位页, Agent, 模型, 外部模型们, 基于:岗位指纹, ...(!原名 ? {独立新建:true} : {}), 已有稿:本次.已有稿 || 编辑.原件.已有稿, 自动 }) });
+            const 新名 = data.value.大师.名;
+            const 首次创作 = 编辑.原件.原作 && 新名 !== 原名;
+            if (!首次创作 && 原名 && 原名 !== 新名) set星们(旧星 => {
+              if (!旧星.includes(原名)) return 旧星;
+              const 新星 = [...new Set(旧星.map(名称 => 名称 === 原名 ? 新名 : 名称))];
+              存星标(新星);
+              return 新星;
+            });
+            编辑.原件 = { ...空大师(), ...data.value.大师, 原名:新名 };
+            // 自动写入时不重排正在输入的空白符和光标。若有新输入，只接纳服务器的名称和基线。
+            const 有新输入 = 编辑.稿 !== 本次;
+            if (有新输入 || 自动) {
+              编辑.稿 = { ...编辑.稿, 显示名:编辑.原件.显示名, 原作:编辑.原件.原作, 改编自:编辑.原件.改编自, 原名:新名, 岗位指纹:编辑.原件.岗位指纹 };
+              if (编辑.稿.名 === 名) 编辑.稿.名 = 新名;
+              if (!有新输入) 编辑.原件 = 编辑.稿;
+            } else 编辑.稿 = 编辑.原件;
+            set们(data.value.大师们);
+            if (在看()) { set稿(编辑.稿); set话(有新输入 ? "" : 首次创作 ? 译("已保存到我的创作") : 自动 ? 译("已自动保存") : 译("已保存")); }
+            window.dispatchEvent(new Event("blueprint-masters-changed"));
+            return true;
+          } catch (error) {
+            if (error.status === 409) 编辑.锁定 = true;
+            if (在看()) { set冲突(!!编辑.锁定); set话(error.message); }
+            return false;
+          } finally {
+            编辑.正在写 = null;
+            记草稿(编辑);
+            if (!自动) set忙(false);
+          }
+        })();
+        return 编辑.正在写;
       }
-      /** 删一位专家：编辑那一屏右上的「删除」和列表每行星标右边的删除键（11-25 用户：「专家页，收藏按钮右边加删除键」）共用。
-          plan、spark 删不了；随 Blueprint 带的其余几位删了是在这台电脑上藏起来（后台记一张藏单），再存一张同名的就又出来。 */
+      async function 确保保存() {
+        const 编辑 = 当前.current;
+        if (!编辑 || 编辑.稿.原名 !== 编辑.稿.名.trim()) throw new Error(译("请先保存修改"));
+        if (编辑.写插槽) await 编辑.写插槽;
+        if (!await 存(编辑) || 编辑 !== 当前.current || 节点有修改(编辑.原件, 编辑.稿))
+          throw new Error(译("请先保存修改"));
+      }
+      async function 已恢复() {
+        const 编辑 = 当前.current;
+        const data = await 大师请求("masters");
+        set们(data.value.大师们);
+        if (编辑 && 编辑 === 当前.current) {
+          const 恢复后 = data.value.大师们.find(x => x.名 === 编辑.稿.原名);
+          if (恢复后) 打开编辑(恢复后);
+        }
+        window.dispatchEvent(new Event("blueprint-masters-changed"));
+      }
+      async function 保留为副本() {
+        const 编辑 = 当前.current;
+        set忙(true);
+        try {
+          // 通过既有副本入口保留插槽和受保护的来源标记。
+          const { name } = await 版本请求("node", 编辑.稿.原名, "copy", { newName:新副本名(编辑.稿.原名,们) });
+          const { value } = await 大师请求("masters");
+          set们(value.大师们);
+          const 大 = value.大师们.find(x => x.名 === name);
+          if (!大 || 当前.current !== 编辑) return;
+          编辑.原件 = { ...空大师(), ...大, 原名:name };
+          编辑.稿 = { ...编辑.稿, 名:name, 原名:name, 岗位指纹:大.岗位指纹 };
+          编辑.锁定 = false;
+          set稿(编辑.稿); set冲突(false); 记草稿(编辑);
+          await 存(编辑);
+        } catch (error) { set话(error.message); }
+        finally { set忙(false); }
+      }
+      const 返回列表 = () => {
+        const 编辑 = 当前.current;
+        if (编辑 && !编辑.落盘 && !window.confirm(译("放弃未保存的修改？"))) return;
+        if (编辑) void 存(编辑, true);
+        当前.current = null; set话(""); set看插槽(false); set页("列表"); 同步草稿();
+      };
+      React.useEffect(() => {
+        if (!active || 页 !== "编辑") return;
+        const 刷写 = () => { if (当前.current?.定时) void 存(当前.current, true); };
+        const 快捷键 = e => {
+          if (e.defaultPrevented || e.isComposing || !(e.metaKey || e.ctrlKey) || e.key?.toLowerCase() !== "s" || e.altKey || e.shiftKey) return;
+          e.preventDefault(); e.stopPropagation(); void 存();
+        };
+        window.addEventListener("pagehide", 刷写);
+        window.addEventListener("keydown", 快捷键);
+        return () => {
+          window.removeEventListener("pagehide", 刷写);
+          window.removeEventListener("keydown", 快捷键);
+          刷写();
+        };
+      }, [active, 页]);
+      React.useEffect(() => {
+        if (active && 页 === "列表") 同步草稿();
+      }, [active, 页]);
+      const 副本已创建 = name => {
+        set筛选("mine"); set只看星标(false); set情境("all"); set搜索("");
+        set话(译("已创建「{name}」", { name }));
+        set刷新(n => n+1);
+        window.dispatchEvent(new Event("blueprint-masters-changed"));
+      };
+      async function 恢复回收节点(大) {
+        if (忙) return;
+        set忙(true); set话(""); set错("");
+        try {
+          const data = await 大师请求("masters", { method:"POST", headers:{ "Content-Type":"application/json" },
+              body:JSON.stringify({ 动作:"恢复", 回收键:大.回收键 }) });
+          set们(data.value.大师们); set回收(data.value.回收站); set话(译("已恢复「{name}」", { name:大.名 }));
+          window.dispatchEvent(new Event("blueprint-masters-changed"));
+        } catch (error) { set话(error.message); }
+        finally { set忙(false); set刷新(n => n+1); }
+      }
       async function 删专家(名) {
-        if (!名 || !window.confirm(译("删掉自定义节点「{name}」？已经加在图上的节点留着，但开工时找不到这张卡了。", { name: 名 }))) return;
-        set忙(true); set话("");
+        if (!名 || (页 === "编辑" && !window.confirm(译("删掉自定义节点「{name}」？已经加在图上的节点留着，但开工时找不到这张卡了。", { name: 名 })))) return;
+        set待删(""); set忙(true); set话("");
         try {
           const data = await 大师请求("masters", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ 动作: "删", 名 }) });
-          set们(data.value.大师们);
+          set们(data.value.大师们); set话(译("「{name}」已移入回收站", { name: 名 }));
           window.dispatchEvent(new Event("blueprint-masters-changed"));
-          if (页 === "编辑" && 稿?.原名 === 名) { set稿(空大师()); set页("列表"); }
+          if (页 === "编辑" && 稿?.原名 === 名) {
+            if (当前.current) 停表(当前.current);
+            当前.current = null; set稿(空大师()); set页("列表");
+          }
           set星们(们 => { if (!们.includes(名)) return 们; const 新 = 们.filter(x => x !== 名); 存星标(新); return 新; });
         } catch (error) { set话(error.message); } finally { set忙(false); }
       }
@@ -133,120 +339,144 @@
 
       const 挑词小 = 挑词.trim().toLocaleLowerCase();
       const 可加技能 = 技能表.filter(row => !稿.技能们.includes(row.名) && (!挑词小 || (row.名 + " " + row.说).toLocaleLowerCase().includes(挑词小)));
-      const 类之 = { star: 大 => 星们.includes(大.名), system: 大 => 系统专家(大), mine: 大 => !系统专家(大) };
-      const 过滤项 = () => [["all", 译("全部"), 范围.length], ["star", 译("星标")], ["system", 译("系统自带")], ["mine", 译("自定义")]]
-        .map(([key, label, count]) => [key, label, count ?? 范围.filter(类之[key]).length]);
+      const 来源 = 大 => 大.回收键 ? "trash" : 大.自带 ? "system" : (大.原作 || 大.商店版本 && !大.改编自) ? "store" : "mine";
+      const 类名 = { all: 译("全部"), mine: 译("我的创作"), favorites:译("我的收藏"), recent:译("最近使用"), published:译("已发布"), changes:译("有未发布修改"), updates:译("有可用更新"), store: 译("来自 Printhub"), system: 译("系统自带"), trash: 译("回收站") };
       const 搜词 = 搜索.trim().toLocaleLowerCase();
-      const 当前情境 = 技能情境.find(type => type.id === 情境);
-      const 范围 = 当前情境 ? (们 || []).filter(大 => (大.技能们 || []).some(名 => 当前情境.skills.includes(名))) : (们 || []);
-      const 可见 = 排专家(范围, 星们).filter(大 => (筛选 === "all" || 类之[筛选](大))
-        && (!搜词 || [大.名, 大.一句, 大师Agent名(大.Agent), ...(大.技能们 || [])].some(text => text?.toLocaleLowerCase().includes(搜词))));
-      const 列表 = h("div", { className: "bps-page bp-sk-page bp-ms-page" },
-        h("header", { className: "bp-sk-top" },
-          h("div", { className: "bp-sk-heading" },
-            h("div", null,
-              h("h2", null, 译("自定义节点")),  // 11-30 用户：「新建自定义节点／自定义节点/新建自定义节点」
-              h("p", { className: "bps-lede" }, 译("新建节点预设，用于新建节点时快速选择节点类型"))),
-            h("div", { className: "bp-sk-actions" },
-              h("button", { type: "button", disabled: 读取中, onClick: () => set刷新(n => n + 1) }, 读取中 ? 译("正在读取…") : 译("刷新")),
-              h("button", { type: "button", className: "bp-sk-primary", onClick: 新建 }, 译("新建")))),  // 11-30 用户：「新建两个字」
-          们 && h("div", { className: "bp-sk-scenarios", role: "group", "aria-label": 译("任务类型") },
-            [{ id: "all", name: 译("全部情境") }, ...技能情境].map(type =>
-              h("button", { key: type.id, type: "button", "aria-pressed": 情境 === type.id,
-                onClick: () => { set情境(type.id); set筛选("all"); } }, type.name))),
-          当前情境 && h("p", { className: "bps-lede" }, 译("带着这类 Skill 的自定义节点：") + 当前情境.description),
-          们 && h("input", { type: "search", className: "bp-sk-search", value: 搜索,
-            "aria-label": 译("搜索自定义节点"), placeholder: 译("搜索名称、介绍或技能"), onChange: event => set搜索(event.target.value) }),
-          们 && h("div", { className: "bp-sk-filters", role: "group", "aria-label": 译("按类筛选") },
-            过滤项().map(([key, label, count]) => h("button", { key, type: "button", "aria-pressed": 筛选 === key,
-              onClick: () => set筛选(key) }, label, h("span", null, count))))),
-        错 && h("p", { className: "bps-error", role: "alert" }, 错),
-        !们 && !错 && h("p", { className: "bps-lede", role: "status" }, 译("正在读取…")),
-        们 && h("div", { className: "bp-sk-results", "aria-busy": 读取中 },
-          可见.length ? h("ul", { className: "bp-sk-list" }, 可见.map(大 => {
-            const 亮 = 星们.includes(大.名);
-            const 模型 = (大.Agent || "dsh") === "dsh" ? 大.模型 : 大.外部模型们?.[大.Agent];
-            return h("li", { className: "bp-sk-item bp-ms-item", key: 大.名, "data-star": 亮 ? "" : undefined },
-              h("div", { className: "bp-sk-line" },
-                // 11-24 用户：「点击专家之后直接跳转修改界面，把修改按键删掉，把现在点一下出来这个半拉的东西的结构删掉」。
-                h("button", { type: "button", className: "bp-sk-row", "aria-label": 译("修改") + " · " + 大.名, onClick: () => 选(大) },
-                  h("span", { className: "bp-sk-copy" }, h("strong", null, 大.名), h("span", null, 大.一句 || 译("还没写介绍"))),
-                  // 这一类节点用的模型（12-04）：设了才写，没设就是跟项目。
-                  h("span", { className: "bp-ms-model" }, 大师Agent名(大.Agent),
-                    模型?.model ? h("small", { title: 译("用它开的节点默认用这个模型") }, 模型.model) : null),
-                  h("span", { className: "bp-ms-kind" }, 系统专家(大) ? 大.名 + " · " + 译("系统自带") : 译("自定义")),
-                  h("span", { className: "bp-sk-chevron", "aria-hidden": true })),
-                h("div", { className: "bp-ms-acts" },
-                  h("button", { type: "button", className: "bp-ms-star", "aria-pressed": 亮, title: 亮 ? 译("取消星标") : 译("加星标"),
-                    "aria-label": (亮 ? 译("取消星标") : 译("加星标")) + " " + 大.名, onClick: () => 切星(大.名) }, 亮 ? "★" : "☆"),
-                  // 星标右边的删除键（11-25）：plan、spark 删不了，键灰着。
-                  (() => { const 锁 = 系统专家(大);
-                    return h("button", { type: "button", className: "bp-ms-del", disabled: 忙 || 锁, title: 锁 ? 译("系统自带的删不了") : 译("删除"),
-                      "aria-label": 译("删除") + " " + 大.名, onClick: () => void 删专家(大.名), dangerouslySetInnerHTML: { __html: 删图标 } }); })())));
-          })) : h("p", { className: "bp-sk-empty", role: "status" }, 搜词 ? 译("没有匹配的自定义节点") : 译("这一类没有自定义节点")),
-          // 列表这一屏删专家失败的话写在列表下面。
-          话 && h("p", { className: "bp-ms-note", role: "status" }, 话)));
+      const 分类 = 大 => [...new Set([...(大.商店分类 || []), ...技能情境.filter(type =>
+        (大.技能们 || []).some(名 => type.skills.includes(名))).map(type => type.id)])];
+      const 书架 = use作品书架(React,h,'node',active && 页 === '列表' && !在回收站 ? 们 : null,筛选,互动Of);
+      const 作品 = 书架.rows;
+      const 范围 = (在回收站 ? 回收 : 筛选==='recent' ? 作品 : 排专家(作品, 星们)).filter(大 => (在回收站 || 情境 === "all" || 分类(大).some(名 => 节点商店情境Of(名)?.id === 情境))
+        && (在回收站 || !只看星标 || 星们.includes(大.名))
+        && (!搜词 || [大.显示名,大.原作?.author,大.名, 大.一句, 大师Agent名(大.Agent), ...(大.技能们 || []), ...分类(大).map(节点商店情境字)]
+          .some(text => text?.toLocaleLowerCase().includes(搜词))));
+      const 可见 = 范围.filter(大 => ["all","recent","favorites"].includes(筛选) || 来源(大) === 筛选 ||
+        (筛选 === "published" && (大.已公开 || 大.待审核)) || (筛选 === "changes" && 大.有未发布修改) || (筛选 === "updates" && 大.有更新));
+      const 封面们 = use个人封面(React, "node", active && 页 === "列表" && !在回收站 ? 们 : null);
+      const 列表 = 页 === "列表" && 节点列表框({ 本机: true, setTab, 内嵌, 新建, 刷新: () => set刷新(n => n + 1), 读取中, 就绪: !!们,
+        情境, set情境, 搜索, set搜索,
+        分区: h('nav',{className:'bp-market-tabs'},['all','mine','favorites','recent'].map(key=>h('button',{
+          type:'button',key,'aria-pressed':筛选===key,onClick:()=>{set筛选(key);set情境('all');set只看星标(false);}
+        },类名[key])),h('span',{className:'bp-market-count'},译('{n} 个节点',{n:可见.length}))),
+        控件: h("div", { className: "bp-market-actions" },
+          !在回收站 && h('select',{value:情境,'aria-label':译('任务类型'),onChange:e=>set情境(e.target.value)},
+            h('option',{value:'all'},译('全部情境')),技能情境.map(t=>h('option',{key:t.id,value:t.id},t.name))),
+          h("select", { value: 筛选, "aria-label": 译("按类筛选"), onChange: event => set筛选(event.target.value) },
+            Object.entries(类名).filter(([key])=>key===筛选 || !['mine','favorites','recent'].includes(key)).map(([key, label]) => h("option", { key, value:key }, label))),
+          !在回收站 && 商店收藏筛选(h, 只看星标, set只看星标)),
+        提示: h(React.Fragment,null,书架.夹栏,
+          错 ? h("p", { className: "bps-error", role: "alert" }, 错) : 话 && h("p", { className: "bp-ms-note", role: "status" }, 话),
+          ['all','mine'].includes(筛选) && !!草稿们.length && h("div",{ className:"bp-ms-drafts" }, 草稿们.map(({ 键, 内容, 时间, 记录 }) =>
+            h("div", { key:键 }, h("button",{ type:"button", disabled:忙 || 读取中,
+              onClick:() => 打开编辑(们?.find(x=>x.名 === 内容.原名), { 键,内容,记录 }) },
+              译("继续编辑草稿 · {name}", { name:内容.名 || 内容.原名 || 译("未命名节点") })),
+              h("time", null, new Date(时间).toLocaleString()),
+              h("button", { type:"button", "aria-label":译("丢弃草稿"), title:译("丢弃草稿"),
+                onClick:() => { if (window.confirm(译("丢弃这份本机草稿？"))) { 写节点草稿({键,记录},null); 同步草稿(); } } }, "×"))))),
+        空白: 搜词 ? 译("没有匹配的自定义节点") : 译("这一类没有自定义节点"),
+        卡片: 可见.map(大 => {
+          if (大.引用) return 书架.卡(大,节点封面结构(大.市场 || {name:大.显示名,categories:分类(大),skills:大.技能们}),个人作品封面(大,封面们),
+            名=>window.dispatchEvent(new CustomEvent('blueprint-use-master',{detail:{名}})),async 名=>{
+              const 项们=(await 大师请求('masters')).value.大师们;
+              const 项=项们.find(x=>x.名===名);
+              if (!项) throw new Error(译('找不到节点'));
+              set们(项们);选(项);
+            });
+          const 亮 = 星们.includes(大.名), 锁 = 来源(大) === "system" || 大.名 === "图纸大师";
+          const 模型 = (大.Agent || "dsh") === "dsh" ? 大.模型 : 大.外部模型们?.[大.Agent];
+          const 星名 = 亮 ? 译("取消星标") : 译("加星标");
+          const row = { name:大.显示名 || 大.名, categories:分类(大), skills:大.技能们 };
+          const 编辑 = !在回收站 && !锁 && (() => 选(大));
+          return 个人作品卡(h, {
+            资源:大, 类型:"node", 刷新:() => set刷新(n=>n+1), 互动:互动Of(大),
+            键:大.回收键 || 大.名, 名:大.名, 禁用:忙 || 读取中, 分类:节点商店情境名[row.categories[0]] || row.categories[0],
+            结构:节点封面结构(row), 封面:个人作品封面(大,封面们), 简介:大.一句 || 译("还没写介绍"),
+            配置:[大师Agent名(大.Agent), 模型?.model, ...(大.技能们 || [])].filter(Boolean).join(" · "),
+            来源:类名[来源(大)],
+            标签:译("修改") + " · " + (大.显示名 || 大.名), 打开:编辑, 修改:编辑,
+            星标:筛选==='favorites' ? 书架.星(大) : !在回收站 && { "aria-pressed":亮, title:星名, "aria-label":星名 + " " + 大.名, onClick:() => 切星(大.名) },
+            可发布:!在回收站 && !锁 && !大.受保护,
+            使用:() => window.dispatchEvent(new CustomEvent("blueprint-use-master", { detail:{ 名:大.名 } })),
+            副本:() => set命名({ 原名:大.名 }), 删除:!锁 && (() => set待删(大.名)),
+            恢复:在回收站 && (() => 恢复回收节点(大)),
+          });
+        }) });
       const 插槽页 = globalThis.__blueprintShared?.专家插槽页;
       const 用dsh = 稿.Agent === "dsh";
       const 可配插槽 = 用dsh && 稿.原名 && 稿.名.trim() === 稿.原名 && (们?.find(大 => 大.名 === 稿.原名)?.Agent || "dsh") === "dsh";
       const 显示插槽 = 看插槽 && !!可配插槽;
-      const 高级 = 插槽页 ? h("div", { className: "bp-ms-adv" }, h(插槽页, { key: 稿.原名, 大师: 稿.原名, active, 岗位: { 文: 稿.岗位页, 技能们: 稿.技能们, 改: v => 改("岗位页", v), 存, 忙 } }))
+      const 所编辑 = 当前.current;
+      const 写插槽 = 请求 => {
+        if (!所编辑) return;
+        所编辑.写插槽 = 请求;
+        const 结束 = () => { if (所编辑.写插槽 === 请求) 所编辑.写插槽 = null; };
+        请求.then(回 => {
+          结束();
+          if (回?.私人稿 && 所编辑 === 当前.current) {
+            const 大 = 回.私人稿;
+            所编辑.原件 = {...空大师(),...大,原名:大.名};
+            const 未保存 = Object.fromEntries(节点可改字段.filter(k=>k!=='名').map(k=>[k,所编辑.稿[k]]));
+            所编辑.稿 = {...所编辑.原件,...未保存};
+            set稿(所编辑.稿); 记草稿(所编辑); set话(译("已保存到我的创作"));
+          }
+          set刷新(n => n + 1);
+          window.dispatchEvent(new Event("blueprint-masters-changed"));
+        }, error => { 结束(); if (所编辑 === 当前.current) set话(error.message); });
+      };
+      const 高级 = 插槽页 ? h("div", { className: "bp-ms-adv" }, h(插槽页, { key: 稿.原名, 大师: 稿.原名, active, 写插槽,
+        岗位: { 文: 稿.岗位页, 技能们: 稿.技能们, 改: v => 改("岗位页", v), 存, 忙 } }))
         : h("p", { className: "bp-ms-note" }, 译("插槽页还没加载，重开 Blueprint 后再打开。"));
       const 可运行 = 项 => !Agent状态 || (项.类型 ? Agent状态.开关?.[项.key] === true && Agent状态.就绪?.[项.key] === true : Agent状态.开关?.dsh !== false);
       const 当前Agent = Agent管理目录.find(项 => (项.类型 || "dsh") === 稿.Agent);
       const DSH模型 = globalThis.__blueprintShared?.模型挑选, 外部模型 = globalThis.__blueprintShared?.外部模型选择;
       const 外部所选 = 稿.外部模型们?.[稿.Agent];
-      const 改外部模型 = 值 => set稿(当前 => ({ ...当前, 外部模型们: { ...当前.外部模型们, [稿.Agent]: 值 } }));
+      const 改外部模型 = 值 => 变更(当前 => ({ ...当前, 外部模型们: { ...当前.外部模型们, [稿.Agent]: 值 } }));
       const Agent标题 = 译("执行 Agent");
-      const Agent栏 = 系统专家({ 名: 稿.名.trim() })
-        ? h("div", { className: "bp-ms-field bp-ms-agent" }, h("span", null, Agent标题),
-            h("details", { className: "bp-ms-fixed-agent" },
-              h("summary", { "aria-label": 译("执行 Agent：{name}，查看说明", { name: 大师Agent名("dsh") }) },
-                h("span", null, 大师Agent名("dsh")), h("span", { "aria-hidden": true }, "ⓘ")),
-              h("p", { className: "bp-ms-note" }, 译("{name} 是 Blueprint 内置节点，固定使用 DeepSeek Harness。", { name: 稿.名.trim() }))))
-        : h("div", { className: "bp-ms-field bp-ms-agent" },
+      const Agent栏 = h("div", { className: "bp-ms-field bp-ms-agent" },
             h("label", null, h("span", null, Agent标题),
               h("select", { value: 稿.Agent, onChange: event => { 改("Agent", event.target.value); set挑(false); set看插槽(false); set话(""); } }, Agent管理目录.map(项 =>
                 h("option", { key: 项.key, value: 项.类型 || "dsh" }, 项.名 + (可运行(项) ? "" : " · " + 译("未就绪")))))),
             当前Agent && !可运行(当前Agent) ? h("button", { type: "button", className: "bp-ms-link", onClick: () =>
-              window.dispatchEvent(new CustomEvent("blueprint-open-left-tab", { detail: { tab: "agents" } })) }, 译("去 Agent 管理")) : null);
+              window.dispatchEvent(new CustomEvent("blueprint-open-left-tab", { detail: { tab: "agents", 临时: true } })) }, 译("去 Agent 管理")) : null);
       const 模型栏 = h("div", { className: "bp-ms-field bp-ms-model-field" },
-        用dsh && DSH模型 ? h(DSH模型, { 选: 稿.模型, set选: v => 改("模型", v), 偏档: 系统专家(稿) ? "low" : "high",
-          说: 译("跟项目：用它开的节点照项目的模型") })
+        用dsh && DSH模型 ? h(DSH模型, { 选: 稿.模型, set选: v => 改("模型", v), 说: 译("跟项目：用它开的节点照项目的模型") })
           : !用dsh && 外部模型 ? h(外部模型, { key: 稿.Agent, 类型: 稿.Agent, 选: 外部所选, set选: 改外部模型,
             可选: !忙 && (!当前Agent || 可运行(当前Agent)), 配置预设: true })
             : h("p", { className: "bp-ms-note" }, 译("模型挑选还没加载，重开 Blueprint 后再打开。")),
         !用dsh ? (外部所选 ? h("button", { type: "button", className: "bp-ms-link", onClick: () => 改外部模型(null) }, 译("恢复为 Agent 默认"))
           : h("p", { className: "bp-ms-note" }, 译("跟随 Agent 的模型设置"))) : null);
-      const 编辑 = h("div", { className: "bps-page bp-sk-page bp-ms-page" },
+      const 原稿 = 们?.find(x => x.名 === 稿.原名);
+      const 有修改 = !!当前.current && 节点有修改(当前.current.原件, 稿);
+      const 编辑 = h("div", { className: "bps-page bp-sk-page bp-ms-page", 'data-resource-detail': 内嵌 ? '' : undefined },
         h("header", { className: "bp-sk-top" },
-          h("button", { type: "button", className: "bp-ms-back", disabled: 忙, onClick: () => {
-            if (显示插槽) set看插槽(false); else { set话(""); set页("列表"); }
-          } }, 显示插槽 ? 译("← 返回节点设置") : 译("← 自定义节点列表")),
+          h("button", { type: "button", className: "bp-ms-back" , disabled: 忙, onClick: () => {
+            if (显示插槽) set看插槽(false);
+            else 返回列表();
+          } }, 显示插槽 ? 译("← 返回节点设置") : "← " + 译("我的节点")),
           h("div", { className: "bp-sk-heading" },
-            h("h2", null, 显示插槽 ? 译("高级插槽") : 稿.原名 ? 译("修改「{name}」", { name: 稿.原名 }) : 译("新建自定义节点")),
+            h("h2", null, 显示插槽 ? 译("高级插槽") : 稿.原名 ? 译("修改「{name}」", { name: 稿.显示名 || 稿.原名 }) : 译("新建自定义节点")),
             !显示插槽 && (用dsh || 稿.原名) ? h("div", { className: "bp-sk-actions bp-ms-edit-acts" },
-              用dsh ? h("button", { type: "button", className: "bp-ms-slot-entry", disabled: 忙,
+              用dsh ? h("button", { type: "button", className: "bp-ms-slot-entry" , disabled: 忙,
                 "aria-expanded": 可配插槽 ? undefined : 看插槽, onClick: () => set看插槽(可配插槽 ? true : !看插槽) },
                 译("高级插槽"), h("span", { className: "bp-sk-chevron", "aria-hidden": true })) : null,
               稿.原名 ? h("button", { type: "button", "aria-pressed": 星们.includes(稿.原名), onClick: () => 切星(稿.原名) }, 星们.includes(稿.原名) ? 译("★ 已收藏") : 译("☆ 收藏")) : null,
-              稿.原名 && !系统专家(稿) ? h("button", { type: "button", className: "bp-ms-danger", disabled: 忙, onClick: () => void 删() }, 译("删除")) : null) : null),
+              稿.原名 && !稿.原作 && !稿.仓库 ? h("button", { type: "button", className: "bp-ms-danger", disabled: 忙, onClick: () => void 删() }, 译("删除")) : null) : null),
           用dsh && 看插槽 && !可配插槽 ? h("p", { className: "bp-ms-note", role: "status" }, 译("保存后进入高级插槽")) : null),
         h("section", { className: "bp-sk-results bp-ms-edit", inert: 忙 || undefined },
         ...(显示插槽 ? [高级] : [
         h("div", { className: "bp-ms-runtime" }, Agent栏, 模型栏),
         用dsh && 稿.仓库 && 稿.原名 && 稿.名.trim() && 稿.名.trim() !== 稿.原名 ? h("p", { className: "bp-ms-note" }, 译("改了名字会另存成一个新的自定义节点；「{name}」名下的插槽不会跟过去。", { name: 稿.原名 })) : null,
         h("label", null, h("span", null, 译("名称")),
-          h("input", { value: 稿.名, maxLength: 40, placeholder: 译("比如：PPT 制作"), onChange: event => {
+          h("input", { value: 稿.名 === 稿.原名 ? 稿.显示名 || 稿.名 : 稿.名, maxLength: 40, placeholder: 译("比如：PPT 制作"), onChange: event => {
             const 名 = event.target.value;
-            set稿(当前 => ({ ...当前, 名, ...(系统专家({ 名: 名.trim() }) ? { Agent: "dsh" } : {}) }));
+            改("名", 名 === 稿.显示名 ? 稿.原名 : 名);
           } })),
         h("label", null, h("span", null, 译("一句话介绍：什么时候选它、它做什么（加节点时看到的就是这句）")),
           h("textarea", { rows: 3, value: 稿.一句, maxLength: 600, placeholder: 译("比如：做演示文稿，大纲、版式、成品 .pptx。要出 PPT 的活交给它。"), onChange: event => 改("一句", event.target.value) })),
         h("label", { className: "bp-ms-grow" }, h("span", null, 译("岗位页")),
-          h("textarea", { rows: 6, value: 稿.岗位页, placeholder: 译("它是谁、怎么干活、交什么样的东西。"), onChange: event => 改("岗位页", event.target.value) })),
+          h("textarea", { rows: 6, maxLength:20000, value: 稿.岗位页, placeholder: 译("它是谁、怎么干活、交什么样的东西。"), onChange: event => 改("岗位页", event.target.value) })),
         // 带的技能一块一块摆，学插槽页（11-24 用户：「设计应该学丙，但是是在简单页」）：点「＋」在下面列出全部技能，点一行带上；块上的 × 拿掉。
-        用dsh ? h("div", { className: "bp-ms-field" }, h("span", null, 译("带的技能（开工时整份读进去）")),
+        用dsh ? h("div", { className: "bp-ms-field" }, h("span", null, 译("带的技能")),
           h("div", { className: "bp-ms-blocks" },
             稿.技能们.map(名 => h("span", { key: 名, className: "bp-ms-block", title: 技能表.find(row => row.名 === 名)?.说 || 名 }, 名,
               h("button", { type: "button", "aria-label": 译("拿掉 {name}", { name: 名 }), onClick: () => 改("技能们", 稿.技能们.filter(x => x !== 名)) }, "×"))),
@@ -258,7 +488,16 @@
               : h("p", { className: "bp-ms-note" }, 技能表.length ? 译("没有匹配的技能") : 译("还没有技能，去 Skill 页加")))) : null])),
         !显示插槽 || 话 ? h("footer", { className: "bp-ms-foot" },
           话 ? h("p", { className: "bp-ms-note", role: "status" }, 话) : null,
-          !显示插槽 ? h("button", { type: "button", className: "bp-sk-primary", disabled: 忙, onClick: () => void 存() }, 忙 ? 译("保存中…") : 译("保存")) : null) : null);
+          active && !显示插槽 && 原稿 && !原稿.原作 && !原稿.自带 && !原稿.受保护 && 稿.原名 !== "图纸大师" ? h(版本操作栏, {
+            key: 稿.原名, React, kind: "node", name: 稿.原名, disabled: 忙, dirty: () => 有修改, revision:原稿.岗位指纹, ensureSaved:确保保存, onRestored:已恢复,
+            changed: () => set刷新(n => n+1)
+          }) : null,
+          冲突 && 稿.原名 && h("button", { type:"button", disabled:忙, onClick:保留为副本 }, 译("另存为副本")),
+          !显示插槽 ? h("button", { type: "button", className: "bp-sk-primary", disabled: 忙 || 冲突, onClick: () => void 存() }, 忙 ? 译("保存中…") : 译("保存")) : null) : null);
 
-      return 页 === "列表" ? 列表 : 编辑;
+      return 页 === "列表" ? h(React.Fragment, null, 列表,
+        active && 待删 && h(资源回收确认框, { React, 名:们?.find(x=>x.名===待删)?.显示名 || 待删, 禁用:忙 || 读取中,
+          关闭:() => set待删(""), 确认:() => 删专家(待删) }),
+        active && 命名 && h(资源命名框, { kind:"node", ...命名, 列表:们,
+          关闭:() => set命名(null), 完成:副本已创建 })) : 编辑;
     }

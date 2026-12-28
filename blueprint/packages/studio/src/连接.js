@@ -1,4 +1,5 @@
 /** Studio 的 API 连接管理：配置与 Key 仍由 dsh 的 settings / credentials 服务持久化。 */
+import { 会员管理 } from './会员媒体.js'
 import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -474,7 +475,7 @@ export function createConnectionManager(ctx, { projectRoot, fetch: fetcher = glo
     const 有 = (await list()).providers.find(r => r.id === 定.id && r.kind !== 'media')
     return discover({ ...(有 && !String(body.apiKey || '').trim() ? { existing: true } : {}), id: 定.id, baseURL: 定.baseURL, api: 定.api, apiKey: body.apiKey || '' })
   }
-  return { list, save, remove, discover, test, setDefault, modelCatalog, quick, quickModels }
+  return { list, save, remove, discover, test, setDefault, modelCatalog, quick, quickModels, membership: 会员管理(ctx) }
 }
 
 /** 管理配置的浏览器请求只接受同源 JSON，不借用 Agent 的工具和权限。 */
@@ -488,7 +489,7 @@ export function validateConnectionRequest(req) {
   if (req.method === 'POST' && !String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) throw new Error('API 管理请求须使用 JSON')
 }
 export function connectionHandler(manager, json) {
-  const methods = { save: manager.save, delete: manager.remove, discover: manager.discover, test: manager.test, default: manager.setDefault, quick: manager.quick, 'quick-models': manager.quickModels }
+  const methods = { membership: manager.membership, save: manager.save, delete: manager.remove, discover: manager.discover, test: manager.test, default: manager.setDefault, quick: manager.quick, 'quick-models': manager.quickModels }
   return async (req, res, rel) => {
     let secret = ''
     try {

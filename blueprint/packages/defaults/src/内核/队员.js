@@ -48,11 +48,15 @@ export function 永久删除队员(库, 编号) {
 }
 
 /** 图上该画的队员：没删的、父还在（父是节点就看节点在不在，父是队员就看那个队员该不该画）。按开出来的先后。`父` 给了只要这一个的。 */
-export function 队员们(库, 父 = null) {
+export function 队员们(库, 父 = null, 节点表 = null) {
   const 全 = 库.prepare('SELECT * FROM "队员" WHERE "删了" = 0 ORDER BY "rowid"').all().map(行成队员)
   const 按号 = new Map(全.map(员 => [员.编号, 员]))
   // 父是节点的，还要是那个节点现在这一版开的（版空的以前记的照旧画）。
-  const 这一版 = 员 => { if (是队员号(员.父)) return true; const 节 = 节点Of(库, 员.父); return !!节 && (!员.版 || 员.版 === 现在的会话(节)) }
+  const 这一版 = 员 => {
+    if (是队员号(员.父)) return true
+    const 节 = 节点表 ? 节点表.get(员.父) : 节点Of(库, 员.父)
+    return !!节 && (!员.版 || 员.版 === 现在的会话(节))
+  }
   const 在 = (员, 深 = 0) => 深 < 20 && 这一版(员) && (!是队员号(员.父) || (按号.has(员.父) && 在(按号.get(员.父), 深 + 1)))
   return 全.filter(员 => 在(员) && (父 === null || 员.父 === String(父)))
 }

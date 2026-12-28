@@ -29,6 +29,8 @@ test('Codex 临时状态目录支持 Windows 的 TEMP 和 TMP，优先沿用沙�
   assert.equal(外部环境('codex', { TMPDIR: '', TMP: env.TMP }).CODEX_SQLITE_HOME, join(env.TMP, 'codex-state'))
   const TMPDIR = join(根, '沙箱指定临时目录')
   assert.equal(外部环境('codex', { ...env, TMPDIR }).CODEX_SQLITE_HOME, join(TMPDIR, 'codex-state'))
+  assert.equal(外部环境('claudeCode', env).CLAUDE_CODE_TMPDIR, env.TEMP)
+  assert.equal(外部环境('claudeCode', { ...env, TMPDIR }).CLAUDE_CODE_TMPDIR, TMPDIR)
 })
 
 /** 一个项目：放在临时目录的下一层（项目的上一级是护住的，假程序、临时目录不能和它并排）。 */

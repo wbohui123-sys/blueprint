@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { 开信息库, 关信息库, 节点Of, 开节点, 待你的, 改外部 } from './src/index.js'
+import { 开信息库, 关信息库, 节点Of, 开节点, 待你的, 改外部, 开场段 } from './src/index.js'
 import { 程序覆盖 } from './src/外部agent/程序.js'
 import { 写子代理设置 } from './src/外部agent/开关.js'
 import { 查Magpie } from './src/外部agent/Magpie.js'
@@ -171,13 +171,14 @@ test('Magpie 网关在同一端口重启后恢复目录，Claude 节点可接回
 
 test('Claude Code 会话：第一次带开场、之后 --resume 只送用户的话；做完程序就退；挂收件（有问号待回答、没有待确认）；对话记录', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
   const { 根, 库, 号, 调用们, 话们 } = 搭(t, [{ say: '模块拆好了。' }, { say: '要不要把接口也改了？' }])
-  assert.equal(await Claude说(根, 号, '先拆模块', { 开场: '你是图上的「架构」。' }), 'start')
+  const 开场 = 开场段(根, 号)
+  assert.equal(await Claude说(根, 号, '先拆模块', { 开场 }), 'start')
   const 程序 = Claude清单().find(x => x.根 === 根)
   assert.ok(程序?.pid && 程序.起于 > 0, '在做的时候当前运行里有它')
   await 等到(() => !Claude在跑(根, 号) && 节点Of(库, 号).外部?.state === 'done', '第一轮做完')
   await 等到(() => { try { process.kill(程序.pid, 0); return false } catch { return true } }, '程序退了')
   assert.equal(调用们()[0].type, 'control_request', '先 initialize')
-  assert.equal(话们()[0].message.content[0].text, '你是图上的「架构」。\n\n先拆模块')
+  assert.equal(话们()[0].message.content[0].text, 开场 + '\n\n先拆模块')
   assert.ok(!话们()[0].argv.includes('--resume') && 话们()[0].argv.includes('--input-format'))
   assert.equal(节点Of(库, 号).外部.会话, 'S1', '会话号记下')
   assert.deepEqual(待你的(库).map(件 => 件.类), ['定'])
@@ -202,9 +203,10 @@ test('Claude Code 会话：在做的时候说话送进这一轮；暂停打断�
   const { 根, 库, 号, 话们 } = 搭(t, [{ hang: true }])
   await Claude说(根, 号, '做一版', { 开场: '开场' })
   await 等到(() => 节点Of(库, 号).外部?.会话 === 'S1', '起来了')
+  开节点(库, { 名字: '模块验收', 上一层: 号 })
   assert.equal(await Claude说(根, 号, '顺便加注释'), 'steer')
   await 等到(() => 节点Of(库, 号).外部?.state === 'done' && !Claude在跑(根, 号), '插话后做完')
-  assert.equal(话们()[1].message.content[0].text, '顺便加注释')
+  assert.match(话们()[1].message.content[0].text, /直接下游 [^\n]*模块验收[^\n]*\n\n顺便加注释$/)
   assert.equal(话们().length, 2, '插话送进同一个程序，没有另起')
   await Claude说(根, 号, '再做一版')
   await 等到(() => Claude在跑(根, 号) && 节点Of(库, 号).外部?.state === 'running', '第三句开工')
@@ -220,8 +222,9 @@ test('Claude Code 会话：在做的时候说话送进这一轮；暂停打断�
 test('Claude Code 会话：记着的会话接不上（被删了），忘掉它、带上开场开一条新的', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
   const { 根, 库, 号, 话们 } = 搭(t, [{ say: '好了。' }])
   改外部(库, 号, e => ({ ...e, 会话: '丢了', state: 'done' }))
-  await Claude说(根, 号, '接着做', { 开场: '开场' })
+  const 开场 = 开场段(根, 号)
+  await Claude说(根, 号, '接着做', { 开场 })
   await 等到(() => 节点Of(库, 号).外部?.会话 === 'S1' && 节点Of(库, 号).外部?.state === 'done', '新开的会话做完')
-  assert.equal(话们().at(-1).message.content[0].text, '开场\n\n接着做')
+  assert.equal(话们().at(-1).message.content[0].text, 开场 + '\n\n接着做')
   assert.ok(!话们().at(-1).argv.includes('--resume'))
 })

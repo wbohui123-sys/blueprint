@@ -7,6 +7,7 @@ import { accessSync, constants, statSync, readdirSync } from 'node:fs'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { homedir } from 'node:os'
 import { Service } from '@deepseek-ai/cordis'
+import { Windows环境变量, Windows路径段 } from '../../defaults/src/外部agent/Windows程序.js'
 import { 译 } from './界面语言.js'
 import { 开终端跑 } from './借来的/开终端.js'
 
@@ -78,16 +79,21 @@ function 展开(base, 段) {
  * Windows：照 PATHEXT 认 .exe／.cmd，另看 winget 放命令的 Links 目录；给了 位置们 再到装好的位置去找。
  */
 export function 找命令(command, 环境 = process.env, { platform = process.platform, 位置们 = [] } = {}) {
-  const home = 环境.USERPROFILE || 环境.HOME || homedir()
   if (platform === 'win32') {
-    const 本地 = 环境.LOCALAPPDATA || join(home, 'AppData', 'Local')
-    const dirs = [...(环境.PATH || 环境.Path || '').split(delimiter), join(本地, 'Microsoft', 'WinGet', 'Links'), join(本地, 'Microsoft', 'WindowsApps'), join(home, '.local', 'bin')]
-    const 后缀们 = /\.[a-z0-9]+$/i.test(command) ? [''] : (环境.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
+    const 取 = 名 => Windows环境变量(环境, 名)
+    const home = 取('USERPROFILE') || 取('HOME') || homedir()
+    const 本地 = 取('LOCALAPPDATA') || join(home, 'AppData', 'Local')
+    const ProgramFiles = [取('ProgramW6432'), 取('ProgramFiles') || 'C:\\Program Files', 取('ProgramFiles(x86)')].filter(Boolean)
+    const dirs = [...(取('PATH') || '').split(delimiter).map(Windows路径段),
+      join(本地, 'Microsoft', 'WinGet', 'Links'), ...ProgramFiles.map(dir => join(dir, 'WinGet', 'Links')),
+      join(本地, 'Microsoft', 'WindowsApps'), join(home, '.local', 'bin')]
+    const 后缀们 = /\.[a-z0-9]+$/i.test(command) ? [''] : (取('PATHEXT') || '.COM;.EXE;.BAT;.CMD').split(';').map(后缀 => 后缀.trim()).filter(Boolean)
     for (const dir of new Set(dirs.filter(isAbsolute))) for (const 后缀 of 后缀们) { const path = join(dir, command + 后缀); if (能执行(path, platform)) return path }
-    const 根 = { ProgramFiles: 环境.ProgramFiles || 'C:\\Program Files', LOCALAPPDATA: 本地, WinGetPackages: join(本地, 'Microsoft', 'WinGet', 'Packages') }
-    for (const 位 of 位置们) for (const path of 展开(根[位.在], 位.段)) if (能执行(path, platform)) return path
+    const 根 = { ProgramFiles, LOCALAPPDATA: [本地], WinGetPackages: [join(本地, 'Microsoft', 'WinGet', 'Packages'), ...ProgramFiles.map(dir => join(dir, 'WinGet', 'Packages'))] }
+    for (const 位 of 位置们) for (const dir of new Set(根[位.在])) for (const path of 展开(dir, 位.段)) if (能执行(path, platform)) return path
     return null
   }
+  const home = 环境.USERPROFILE || 环境.HOME || homedir()
   const dirs = [...(环境.PATH || '').split(delimiter), '/opt/homebrew/bin', '/usr/local/bin', join(home, '.local/bin'), join(home, '.npm-global/bin')]
   for (const dir of new Set(dirs.filter(isAbsolute))) {
     const path = join(dir, command)

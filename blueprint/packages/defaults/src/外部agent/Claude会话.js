@@ -17,17 +17,19 @@
  * 卡上暂停一个队员送 stop_task；开始、说话照 Claude Code 原本的规矩只能经带它的节点：把话送给带队的，由它接着安排。
  */
 import { spawn } from 'node:child_process'
+import { 关进程树 } from './关进程树.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { 开信息库 } from '../内核/库.js'
-import { 节点Of, 改外部, 记看到结构 } from '../内核/节点.js'
+import { 节点Of, 改外部 } from '../内核/节点.js'
 import { 待你的, 放收件, 改收件类 } from '../内核/收件.js'
 import { 隔离命令 } from '../隔离.js'
 import { 喊 } from '../会话事件.js'
 import { 安全名, 安全Agent模型名, 启动参数Of, 执行者们 } from './开关.js'
 import { 程序位置, 干净环境, 外部范围, 外部环境, 加载ClaudeSDK } from './程序.js'
 import { JSON行连接 } from './ACP连接.js'
+import { ClaudeWindows进程 } from './ClaudeWindows沙箱.js'
 import { Claude的分工MCP参数 } from './分工MCP.js'
 import { 记对话, 读对话 } from './Codex会话.js'
 import { 分类 } from './外部worker.js'
@@ -36,7 +38,7 @@ import { 记队员, 记队员结束 } from '../内核/队员.js'
 import { 回纸条们 } from '../内核/纸条.js'
 import { 记一轮 } from '../记忆/流水.js'
 import { 记快照 } from '../快照.js'
-import { 结构变了话 } from '../看得到.js'
+import { 准备节点关系 } from '../看得到.js'
 import { 外置节点选项, 完成节点选项, 记外置节点选项 } from './节点模型.js'
 import { MagpieClaude环境, Magpie模型ID, Magpie运行模型, Magpie模型档 } from './Magpie.js'
 import { 建原生运行进度, 接正文分片, 原生运行现场 } from './原生运行进度.js'
@@ -74,12 +76,13 @@ export async function Claude分叉(根, 母, 轮, 名字, { 末句, 用最新 } 
   return { 会话: sessionId, 末锚: 新.at(-1).uuid, 锚点: new Map(旧.slice(0, 截 + 1).map((m, i) => [m.uuid, 新[i].uuid])) }
 }
 
-function Claude命令(根, 编号, 参数) {
+function Claude命令(根, 编号, 参数, { 保存会话 = true } = {}) {
   const where = 程序位置('claudeCode'), 范围 = 外部范围(根, { 编号 }, 'claudeCode')
   范围.写 = [...范围.写, process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')]
   const argv = [...where.命令, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
     '--setting-sources', 'project', '--strict-mcp-config', ...参数]
   const spec = 隔离命令({ argv, cwd: 范围.根, env: 干净环境() }, 范围)
+  if (process.platform === 'win32') return ClaudeWindows进程(spec, 范围, { 保存会话 })
   spec.env = 外部环境('claudeCode', spec.env)
   return spec
 }
@@ -91,10 +94,10 @@ const Claude实际 = applied => typeof applied?.model === 'string' && applied.mo
 /** 仅初始化并读程序实际应用的设置，不发送用户消息。 */
 export async function 查Claude模型({ 根, 设置 } = {}) {
   const 临时 = await mkdtemp(join(tmpdir(), 'Blueprint-Claude模型-'))
-  let 线
+  let 线, spec
   try {
-    const spec = Claude命令(根 || 临时, null, ['--no-session-persistence', ...启动参数Of('claudeCode', 设置)])
-    Object.assign(spec.env, { TMPDIR: 临时, TMP: 临时, TEMP: 临时, CLAUDE_CODE_TMPDIR: 临时 })
+    spec = Claude命令(根 || 临时, null, ['--no-session-persistence', ...启动参数Of('claudeCode', 设置)], { 保存会话: false })
+    if (process.platform !== 'win32') Object.assign(spec.env, { TMPDIR: 临时, TMP: 临时, TEMP: 临时, CLAUDE_CODE_TMPDIR: 临时 })
     spec.env = await MagpieClaude环境(设置?.model, spec.env)
     线 = JSON行连接(spec, 'Claude Code', (m, 回) => {
       if (m.type !== 'control_response') return
@@ -119,7 +122,8 @@ export async function 查Claude模型({ 根, 设置 } = {}) {
     }
     return { 模型们: [...模型们.values()], 当前 }
   } finally {
-    线?.关()
+    if (线) await 线.关()
+    else spec?.退出后?.()
     await rm(临时, { recursive: true, force: true })
   }
 }
@@ -129,9 +133,19 @@ async function 起程序(根, 编号, 会话号, 模型) {
   const spec = Claude命令(根, 编号, ['--include-partial-messages', '--permission-mode', 'bypassPermissions', ...Claude的分工MCP参数(根, 编号),
     '--disable-slash-commands', '--tools', 'Bash,Read,Edit,Write,Glob,Grep,Agent', '--forward-subagent-text', ...启动参数Of('claudeCode', 模型),
     ...(会话号 ? ['--resume', 会话号] : [])])
-  const env = await MagpieClaude环境(模型.model, spec.env)
-  const child = spawn(spec.argv[0], spec.argv.slice(1), { cwd: spec.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
-  await new Promise((ok, bad) => { child.once('spawn', ok); child.once('error', bad) })
+  let child
+  try {
+    const env = await MagpieClaude环境(模型.model, spec.env)
+    child = spawn(spec.argv[0], spec.argv.slice(1), { cwd: spec.cwd, env, stdio: ['pipe', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32', windowsHide: true })
+    await new Promise((ok, bad) => { child.once('spawn', ok); child.once('error', bad) })
+  } catch (error) {
+    spec.退出后?.()
+    throw error
+  }
+  if (spec.退出后) child.once('close', () => {
+    try { spec.退出后() } catch (error) { 喊(`Claude Code 节点 ${编号} 清理临时目录出错`, error) }
+  })
   const 会 = { 根, 编号, child, 空间: spec.cwd, 会话号, 收口: false, 后话: [], 最后说: '', 末果: null, 停因: null, 错尾: '', 用了: new Map(),
     起于: Date.now(), 队: Promise.resolve(), 号: 0, 子们: new Map(), 开子的: new Map(), 实际: null,
     Magpie模型: Magpie模型ID(模型.model) ? 模型.model : '', 进度: 建原生运行进度(), 流消息: '' }
@@ -149,7 +163,23 @@ async function 起程序(根, 编号, 会话号, 模型) {
 }
 
 const 写 = (会, 行) => { try { 会.child.stdin.write(JSON.stringify(行) + '\n'); return true } catch { return false } }
-const 送话 = (会, 文) => 写(会, { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 文 }] }, parent_tool_use_id: null, session_id: 会.会话号 || '' })
+
+async function 送话(会, 文, 开场 = '') {
+  const 会话 = 会.会话号
+  const 关系 = 准备节点关系(会.根, 会.编号, { 开场, 会话 })
+  const 文本 = [开场, 关系.更新, 文].filter(Boolean).join('\n\n')
+  const 行 = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 文本 }] }, parent_tool_use_id: null, session_id: 会话 || '' }
+  const 送了 = await new Promise(回 => {
+    try { 会.child.stdin.write(JSON.stringify(行) + '\n', 错 => 回(!错)) }
+    catch { 回(false) }
+  })
+  if (送了 && (开场 || 关系.更新)) {
+    const 线程 = 会.会话号 || 会话
+    if (线程) 关系.已送(线程)
+    else 会.关系待记 = 关系.已送
+  }
+  return 送了
+}
 
 function 收(会, 行) {
   if (!行.trim()) return
@@ -261,8 +291,13 @@ async function 一步(会, m) {
   if (m.type === 'system' && m.subtype === 'init') {
     会.进度.阶段 = '等待'
     if (m.session_id) 会.会话号 = m.session_id
+    if (Array.isArray(m.skills)) 会.技能名们 = m.skills.filter(名 => typeof 名 === 'string' && 名)
     if (typeof m.model === 'string' && m.model) 会.实际 = { ...会.实际, model: 会.Magpie模型 || m.model }
     改(根, 编号, e => ({ ...e, ...(会.会话号 ? { 会话: 会.会话号 } : {}), ...会.实际 })); 变了()
+    if (会.会话号 && 会.关系待记) {
+      会.关系待记(会.会话号)
+      会.关系待记 = null
+    }
     return
   }
   if (m.type === 'assistant' || m.type === 'user') {
@@ -365,7 +400,7 @@ async function 开一轮(根, 编号, 文, { 开场 = '', 会话号 } = {}) {
   }
   const 模型 = 记外置节点选项(根, 节, 完成节点选项(选, 目录))
   const 号 = 会话号 !== undefined ? 会话号 : (节?.外部?.会话 || null)
-  const 带开场 = !号 && String(开场).trim()
+  const 实际开场 = 号 ? '' : String(开场 ?? '').trim()
   // 项目快照（11-29，要求账构 204）：开始前、停下时各存一版，不用等。
   记快照(根, 编号, '开始前')
   改(根, 编号, e => ({ ...e, executor: 'claude_code', state: 'running', startedAt: new Date().toISOString(), model: 模型.model, effort: 模型.effort, reason: undefined, stopReason: undefined }))
@@ -379,10 +414,7 @@ async function 开一轮(根, 编号, 文, { 开场 = '', 会话号 } = {}) {
   Object.assign(会, { 首话: 文, 开场 })
   会话们.set(k, 会)
   改(根, 编号, e => ({ ...e, pid: 会.child.pid }))
-  // 图上的结构变过：话前面带上新的分工表（11-30，要求账记 39；带开场的那次开场里已经有了）。
-  if (带开场 && 库) 记看到结构(库, 编号)
-  const 变 = 带开场 ? '' : 结构变了话(根, 编号)
-  送话(会, 带开场 ? `${String(开场).trim()}\n\n${文}` : 变 ? `${变}\n\n${文}` : 文)
+  await 送话(会, 文, 实际开场)
   变了()
   return 会
 }
@@ -402,7 +434,7 @@ export async function Claude说(根, 编号, 话, { 开场 = '', 谁 = '你', �
   await 记对话(根, 编号, { 谁, 类: '话', 文, ...(记成 || {}) })
   const 会 = 会话们.get(k)
   if (会 && !会.停因) {
-    if (!会.收口 && 送话(会, 文)) return 'steer'
+    if (!会.收口 && await 送话(会, 文)) return 'steer'
     会.后话.push(文)
     return 'steer'
   }
@@ -425,7 +457,7 @@ export async function Claude停(根, 编号, 停因 = '停下') {
 }
 
 function 关(会) {
-  try { process.kill(-会.child.pid, 'SIGTERM') } catch { try { 会.child.kill('SIGTERM') } catch { /* 已经没了 */ } }
+  关进程树(会.child)
 }
 
 const 子会话 = (根, 员) => { const 会 = 会话们.get(键(根, String(员.编号).split('.')[0])); const 子 = 会?.子们.get(String(员.会话)); return 子 ? { 会, 子 } : null }
@@ -451,6 +483,10 @@ export async function Claude队员说(根, 员, 话) {
 
 /** 这一块此刻有没有在做（启动中也算）。 */
 export const Claude在跑 = (根, 编号) => 会话们.has(键(根, String(编号))) || 起中.has(键(根, String(编号)))
+export function Claude技能名们(根, 编号) {
+  return 会话们.get(键(根, String(编号)))?.技能名们
+}
+
 export function Claude现场(根, 编号) {
   const 会 = 会话们.get(键(根, 编号))
   if (会) return 原生运行现场(会.进度)

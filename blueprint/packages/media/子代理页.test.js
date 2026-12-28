@@ -79,9 +79,16 @@ function fixture(storage = new Map(), states = new Map([['project', initial()], 
         value = clone(states.get(session) || initial())
         value.开关 = clone((states.get('defaults') || initial()).开关)
         value.共享能力 = clone(states.get('defaults')?.共享能力 || {})
+        value.常驻 = clone(states.get('defaults')?.常驻 || {})
         if (url.endsWith('/switch') && body?.key === '共享能力') {
           value.共享能力[body.agent] = body.on
           states.set('defaults', { ...states.get('defaults'), 共享能力: clone(value.共享能力) })
+        }
+        if (url.endsWith('/switch') && body?.key === '常驻') {
+          if (failSave) return { json: async () => ({ ok: false, message: '保存失败，请重试' }) }
+          if (body.on) value.常驻[body.agent] = true
+          else delete value.常驻[body.agent]
+          states.set('defaults', { ...states.get('defaults'), 常驻: clone(value.常驻) })
         }
         value.就绪 = Object.fromEntries(Agent目录.filter(item => item.类型).map(({ key, 驱动 }) => {
           const 检查 = value.检查?.[key]
@@ -143,9 +150,10 @@ function fixture(storage = new Map(), states = new Map([['project', initial()], 
     }
     const find = predicate => walk(render()).find(predicate)
     const control = label => find(node => node.props['aria-label'] === label)
+    const 添加 = () => find(node => node.props.className === 'bpa-add').props.onClick()
     const save = () => find(node => node.type === 'button' && /保存/.test(textOf(node)))
       render()
-    return { props, render, control, save, text: () => textOf(render()),
+    return { props, render, control, 添加, save, text: () => textOf(render()),
       unmount: () => hooks.forEach(hook => hook.cleanup?.()) }
   }
   return { mount, calls, states, storage, pendingModels, pendingTries, pendingChecks, scrolled,
@@ -156,9 +164,9 @@ function fixture(storage = new Map(), states = new Map([['project', initial()], 
     holdChecks: value => { holdChecks = value }, holdModels: value => { holdModels = value }, holdTries: value => { holdTries = value }, failModels: value => { failModels = value }, failSave: value => { failSave = value } }
 }
 
-test('API 页将 Magpie 作为共享模型来源展示', () => {
+test('API 页展示 Magpie 和三种独立的会员账号入口', () => {
   const 媒体源码 = readFileSync(new URL('./媒体页.js', import.meta.url), 'utf8');
-  const 开始 = 媒体源码.indexOf('    function 媒体页('), 结束 = 媒体源码.indexOf('//#子代理页', 开始);
+  const 开始 = 媒体源码.indexOf('    function 会员卡('), 结束 = 媒体源码.indexOf('//#子代理页', 开始);
   let 状态下标 = 0;
   const context = vm.createContext({
     React: { Fragment: 'Fragment', useState: 初 => [状态下标++ === 0 ? { providers: [], quick: [] } : 初], useEffect() {}, useRef() {} },
@@ -168,7 +176,45 @@ test('API 页将 Magpie 作为共享模型来源展示', () => {
   const 页 = vm.runInContext(媒体源码.slice(开始, 结束) + '\n媒体页({ active: true });', context);
   assert.ok(walk(页).some(node => node.type === 'h3' && textOf(node) === '共享模型来源'));
   assert.equal(walk(页).find(node => node.type === 'Magpie连接')?.props.active, true);
+  const 区 = walk(页).find(node => node.type?.name === '会员区')
+  const 卡片 = walk(区.type(区.props)).filter(node => node.type?.name === '会员卡')
+  assert.deepEqual(卡片.map(item => item.props.id), ['kling-cn', 'kling-global', 'jimeng-cn'])
+  assert.equal(区.type({...区.props, 搜词:'seedance'}).children[1].children[0][0].props.id, 'jimeng-cn')
 });
+
+test('即梦卡片先填写单次上限，再授权，已连接后能修改或断开', async () => {
+  const source = readFileSync(new URL('./媒体页.js', import.meta.url), 'utf8')
+  const states = [], calls = []
+  let index, effect
+  const context = vm.createContext({
+    React: {
+      useState(value) {
+        const i = index++
+        if (!(i in states)) states[i] = value
+        return [states[i], next => { states[i] = typeof next === 'function' ? next(states[i]) : next }]
+      },
+      useEffect(fn) { effect = fn },
+    },
+    h: (type, props, ...children) => ({type, props:props || {}, children}),
+    译: text => text, 地区: () => 'zh-CN',
+    接口发: async (path, body) => {
+      calls.push({path,...body})
+      return {id:body.id, connected:body.action === 'login', models:['seedance'], count:1, updated:Date.now()}
+    },
+  })
+  const card = vm.runInContext(source.slice(source.indexOf('    function 会员卡('),source.indexOf('    function 会员区(')) + '\n会员卡',context)
+  const render = () => { index=0; return walk(card({id:'jimeng-cn',名称:'即梦',active:true})) }
+  const button = name => render().find(node=>node.type==='button' && textOf(node)===name)
+  render().find(node=>node.type==='button').props.onClick()
+  effect()
+  await tick()
+  assert.equal(button('登录并授权').props.disabled,true)
+  render().find(node=>node.type==='input').props.onChange({target:{value:'40'}})
+  assert.equal(button('登录并授权').props.disabled,false)
+  await button('登录并授权').props.onClick()
+  assert.deepEqual(calls.at(-1),{path:'membership',id:'jimeng-cn',action:'login',ceiling:40})
+  assert.ok(button('断开并退出') && button('保存上限'))
+})
 
 test('Magpie 整条可独立展开，已连接时启停与窗口聚焦会更新模型', async () => {
   const 设置 = initial(), 模型 = { id: 'magpie:group/design', 名字: 'Design', 来源: 'magpie' }
@@ -287,6 +333,7 @@ test('Magpie 未就绪时开关打开连接步骤，目录刷新和启用失败�
 test('Magpie 未运行可照常选原生模型，连接后只在已适配的菜单显示，断开后可切回', async () => {
   const f = fixture()
   const 设置 = f.states.get('project')
+  Object.assign(f.states.get('defaults').开关, { claudeCode: true, pi: true, antigravity: true })
   设置.检查.pi = { 程序: { 在: true }, 登录: false }
   设置.检查.antigravity = { 程序: { 在: true }, 登录: true }
   const page = f.mount(undefined, true)
@@ -322,10 +369,10 @@ test('Magpie 未运行可照常选原生模型，连接后只在已适配的菜�
   await tick()
   assert.equal(分组(DSH模型下拉).children.flat()[0].props.value, 'blueprint-magpie|deepseek/chat')
   const DSH行 = () => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'DeepSeek Harness')
-  const DSH连接状态 = () => walk(DSH行()).filter(node => node.props.role === 'listitem').map(node => textOf(node).trim())
+  const DSH摘要 = () => textOf(DSH行().children[0])
   page.control(DSH模型下拉).props.onChange({ target: { value: 'blueprint-magpie|deepseek/chat' } })
   await tick()
-  assert.deepEqual(DSH连接状态(), ['内置程序'])
+  assert.match(DSH摘要(), /DeepSeek Chat/)
   page.control('Claude Code用的模型').props.onChange({ target: { value: 模型.id } })
   await tick()
   assert.equal(f.states.get('project').模型.claudeCode.model, 模型.id)
@@ -335,7 +382,7 @@ test('Magpie 未运行可照常选原生模型，连接后只在已适配的菜�
   await tick()
   assert.equal(分组('Claude Code用的模型'), undefined)
   assert.deepEqual(分组(DSH模型下拉).children.flat().map(选项 => [选项.props.value, 选项.props.disabled]), [['blueprint-magpie|deepseek/chat', true]])
-  assert.deepEqual(DSH连接状态(), ['内置程序'])
+  assert.match(DSH摘要(), /DeepSeek Chat|deepseek\/chat/)
   assert.match(page.text(), /此 Magpie 模型暂不可用/)
   const Claude模型 = page.control('Claude Code用的模型')
   assert.ok(walk(Claude模型).filter(节点 => 节点.type === 'option').every(节点 => 节点.props.value))
@@ -370,7 +417,7 @@ test('Codex 已开但只测过原生模型时，明确显示所选 Magpie 模型
   设置.原生测试 = { codex: 设置.测试.codex }
   设置.测试.codex = { 通过: true, model: 模型.id }
   await walk(Codex()).find(项 => 项.type === 'button' && textOf(项) === '检测模型').props.onClick()
-  assert.match(textOf(Codex()), /已启用/)
+  assert.equal(page.control('允许 Blueprint 把活交给 Codex').props['aria-checked'], true)
   assert.ok(灯().every(项 => 项.props['data-passed'] === ''))
   assert.match(textOf(Codex()), /模型测试通过/)
   page.unmount()
@@ -391,9 +438,9 @@ test('通过检测的 Codex 在 Magpie 停用时也能关掉再打开', async ()
   const Codex = () => page.control('允许 Blueprint 把活交给 Codex');
   Codex().props.onClick();
   await tick();
-  assert.equal(Codex().props['aria-checked'], false);
-  assert.equal(Codex().props['aria-controls'], undefined);
-  Codex().props.onClick();
+  assert.equal(Codex(), undefined);
+  page.添加();
+  await page.control('启用 Codex').props.onClick();
   await tick();
   assert.equal(Codex().props['aria-checked'], true);
   assert.equal(page.control('使用 Magpie').props['aria-checked'], false);
@@ -402,7 +449,7 @@ test('通过检测的 Codex 在 Magpie 停用时也能关掉再打开', async ()
   ]);
   const 卡 = () => walk(page.render().children[0]).find(node => node.type === 'section' && node.props['aria-label'] === 'Codex');
   assert.ok(!walk(page.render().children[0]).some(node => node.props['aria-label'] === '使用 Magpie'));
-  assert.match(textOf(卡().children[0]), /Codex\s+已启用/);
+  assert.match(textOf(卡().children[0]), /Codex/);
   page.control('Codex 的设置').props.onClick();
   const 详情 = 详情Of(卡());
   const 进度 = walk(详情).find(node => node.props.role === 'list');
@@ -413,7 +460,9 @@ test('通过检测的 Codex 在 Magpie 停用时也能关掉再打开', async ()
 });
 
 test('共享工具在各外部 Agent 的详情里独立设置，并显示用途', async () => {
-  const f = fixture(), page = f.mount(); await tick()
+  const f = fixture()
+  f.states.get('defaults').开关.claudeCode = true
+  const page = f.mount(); await tick()
   const 行 = label => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === label)
   const 共享行 = label => walk(行(label)).find(node => node.props.className === 'bpa-share')
   const 开关 = label => walk(共享行(label)).find(node => node.props.role === 'switch')
@@ -438,8 +487,9 @@ test('首次明确显示加载状态；重新打开和刷新页面直接显示�
   assert.equal(first.control('Codex用的模型').children.flat().length, 2)
   first.unmount()
   const second = f.mount()
-  assert.equal(second.control('Codex用的模型').children.flat().length, 2, '设置请求返回前目录就已完整')
-  assert.equal(second.control('Codex用的模型').props.disabled, true, '原设置返回前不允许用空草稿覆盖')
+  assert.equal(second.control('Codex用的模型'), undefined, '先等本机启用名单返回')
+  await tick()
+  assert.equal(second.control('Codex用的模型').children.flat().length, 2, '模型刷新返回前沿用缓存目录')
   await tick(); f.pendingModels.shift().reject(new Error('暂时断网')); await tick()
   assert.equal(second.control('Codex用的模型').children.flat().length, 2)
   assert.equal(second.control('Codex用的模型').props.disabled, false)
@@ -447,6 +497,7 @@ test('首次明确显示加载状态；重新打开和刷新页面直接显示�
   second.unmount()
   const reload = fixture(f.storage); reload.holdModels(true)
   const restored = reload.mount()
+  await tick()
   assert.equal(restored.control('Codex用的模型').children.flat().length, 2)
   restored.unmount(); reload.pendingModels.shift().resolve(clone(catalog)); await tick()
 })
@@ -457,8 +508,8 @@ test('开关和默认模型即改即存，Agent 管理页没有选择偏好', as
   const codexCard = () => walk(page.render()).find(node => node.props['aria-label'] === 'Codex')
   const claudeCard = walk(page.render()).find(node => node.props['aria-label'] === 'Claude Code')
   const statusText = card => textOf(walk(card).find(node => node.props.className === 'bpa-switch-status'))
-  assert.equal(statusText(codexCard()), '已启用')
-  assert.equal(statusText(claudeCard), '未打开', '检测通过后仍显示开关状态')
+  assert.equal(statusText(codexCard()), 'GPT-6.1-Sol')
+  assert.equal(claudeCard, undefined, '检测通过但未启用的 Agent 留在目录')
   page.control('允许 Blueprint 把活交给 DSH agent').props.onClick(); await tick()
   assert.equal(f.states.get('defaults').开关.dsh, false, '在项目里拨动开关也写进本机设置')
   page.control('Codex用的模型').props.onChange({ target: { value: 'gpt-6-astra' } }); await tick()
@@ -589,7 +640,7 @@ test('存下的模型不能被较晚返回的初始检测旧快照覆盖', async
   }
 })
 
-test('已开启的 Agent 登录失效后仍可关闭，尝试重新启用时展开登录步骤', async () => {
+test('已开启的 Agent 登录失效后留在主列表，能重新登录或从详情停用', async () => {
   const f = fixture()
   const 值 = initial()
   值.开关.claudeCode = true
@@ -598,23 +649,23 @@ test('已开启的 Agent 登录失效后仍可关闭，尝试重新启用时展�
   const page = f.mount({ 系统设置: true }); await tick()
   const 开关 = () => page.control('允许 Blueprint 把活交给 Claude Code')
   const 展开钮 = () => page.control('Claude Code 的设置')
-  assert.match(page.text(), /已开启，暂不可用/)
+  const 行 = () => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Claude Code')
+  assert.match(textOf(行().children[0]), /待登录.*重新登录/)
+  assert.equal(详情Of(行()).props.hidden, true)
+  展开钮().props.onClick()
   assert.equal(开关().props['aria-checked'], true)
   开关().props.onClick(); await tick()
-  assert.equal(开关().props['aria-checked'], false)
+  assert.equal(行(), undefined)
+  page.添加()
+  assert.match(textOf(行().children[0]), /待登录.*登录/)
+  assert.equal(开关(), undefined)
   assert.equal(展开钮().props['aria-expanded'], false)
-  assert.equal(开关().props.disabled, false)
-  开关().props.onClick(); 开关().props.onClick(); await tick()
-  assert.equal(开关().props['aria-checked'], false)
-  assert.equal(展开钮().props['aria-expanded'], true)
-  assert.equal(开关().props['aria-controls'], 展开钮().props['aria-controls'])
-  assert.deepEqual(f.scrolled, Array(2).fill(展开钮().props['aria-controls']))
   assert.deepEqual(f.calls.filter(call => call.url.endsWith('/defaults')).map(call => call.body.改动.开关), [{ claudeCode: false }])
   assert.equal(f.calls.some(call => call.url.endsWith('/login') || call.url.endsWith('/try')), false)
   page.unmount()
 })
 
-test('Agent 管理沿用默认目录顺序，DSH 始终在首位，开关和检测结果不改变顺序', async () => {
+test('没有常驻项时主列表显示内置和已启用的 Agent，目录按安装状态排列并支持搜索', async () => {
   const f = fixture(), 值 = f.states.get('defaults')
   值.目录 = [...Agent管理目录].reverse()
   值.开关.dsh = false
@@ -630,25 +681,79 @@ test('Agent 管理沿用默认目录顺序，DSH 始终在首位，开关和检�
   const page = f.mount({ 系统设置: true })
   const 顺序 = () => Array.from(walk(page.render()).find(node => node.props.className === 'bpa-roster').children.flat(),
     行 => 行.props['aria-label'])
-  const 默认顺序 = Agent管理目录.map(item => item.名)
-  assert.equal(默认顺序[0], 'DeepSeek Harness')
-  assert.deepEqual(顺序(), 默认顺序)
+  assert.deepEqual(顺序(), ['DeepSeek Harness'])
   await tick()
-  assert.deepEqual(顺序(), 默认顺序)
+  assert.deepEqual(顺序(), ['DeepSeek Harness', 'Codex', 'Pi', 'Grok Build'])
   page.control('Codex 的设置').props.onClick()
   const 开关 = () => page.control('允许 Blueprint 把活交给 Codex')
   assert.equal(开关().props['aria-checked'], true)
   开关().props.onClick()
-  assert.deepEqual(顺序(), 默认顺序)
+  assert.deepEqual(顺序(), ['DeepSeek Harness', 'Codex', 'Pi', 'Grok Build'])
   await tick()
-  assert.equal(开关().props['aria-checked'], false)
-  assert.deepEqual(顺序(), 默认顺序)
-  assert.equal(page.control('Codex 的设置').props['aria-expanded'], true)
+  assert.deepEqual(顺序(), ['DeepSeek Harness', 'Pi', 'Grok Build'])
+  page.添加()
+  assert.deepEqual(顺序().slice(0, 4), ['Codex', 'Claude Code', 'Google Antigravity', 'Kimi Code'])
+  assert.ok(!顺序().includes('Pi'))
+  const 搜索 = () => page.control('搜索 Agent')
+  搜索().props.onChange({ target: { value: '  qOdEr  ' } })
+  assert.deepEqual(顺序(), ['Qoder'])
+  f.states.get('defaults').检查.qoder = { 程序: { 在: true }, 登录: null }
+  const 刷新 = walk(page.render()).find(node => node.type === 'button' && textOf(node) === '刷新状态')
+  await 刷新.props.onClick()
+  assert.match(textOf(walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Qoder').children[0]), /待检测/)
+  assert.equal(f.calls.some(call => call.url.endsWith('/try')), false)
+  搜索().props.onChange({ target: { value: '不存在的 Agent' } })
+  assert.match(page.text(), /没有匹配的 Agent/)
+  walk(page.render()).find(node => node.type === 'button' && textOf(node) === '返回').props.onClick()
+  assert.deepEqual(顺序(), ['DeepSeek Harness', 'Pi', 'Grok Build'])
   page.unmount()
 })
 
+test('目录勾选的 Agent 在各项目及重开后常驻，取消勾选可移除未启用项', async () => {
+  const f = fixture(), 项目 = f.states.get('project')
+  项目.检查.claudeCode.登录 = false
+  项目.检查.qoder = { 程序: { 在: false }, 登录: null }
+  f.states.set('defaults', clone(项目))
+  const page = f.mount(), 系统 = f.mount({ 系统设置: true })
+  await tick()
+  page.添加()
+  const 勾选框 = 名 => page.control(`常驻 ${名}`)
+  const 保存前 = f.calls.length
+  assert.equal(勾选框('Claude Code').props.type, 'checkbox')
+  assert.equal(勾选框('Claude Code').props.checked, false)
+  await 勾选框('Claude Code').props.onChange({ target: { checked: true } })
+  await 勾选框('Qoder').props.onChange({ target: { checked: true } })
+  assert.equal(勾选框('Claude Code').props.checked, true)
+  assert.equal(page.control('Claude Code 的设置').props['aria-expanded'], false)
+  assert.equal(系统.control('常驻 Claude Code').props.checked, true)
+  walk(page.render()).find(node => node.type === 'button' && textOf(node) === '返回').props.onClick()
+  for (const 名 of ['Claude Code', 'Qoder']) {
+    const 行 = walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 名)
+    assert.equal(walk(行.children[0]).find(node => node.type === 'input').props.checked, true)
+    assert.equal(page.control(`允许 Blueprint 把活交给 ${名}`), undefined)
+  }
+  assert.deepEqual(f.calls.slice(保存前).map(call => call.body), [
+    { key: '常驻', agent: 'claudeCode', on: true, session: 'project' },
+    { key: '常驻', agent: 'qoder', on: true, session: 'project' },
+  ])
+  page.unmount(); 系统.unmount()
+
+  const reopened = fixture(f.storage, f.states).mount()
+  await tick()
+  assert.equal(reopened.control('常驻 Qoder').props.checked, true)
+  await reopened.control('常驻 Qoder').props.onChange({ target: { checked: false } })
+  assert.equal(reopened.control('Qoder 的设置'), undefined)
+  assert.equal(reopened.control('常驻 Claude Code').props.checked, true)
+  reopened.添加()
+  assert.equal(reopened.control('常驻 Qoder').props.checked, false)
+  reopened.unmount()
+})
+
 test('各 Agent 整条标题可展开或收起，启用开关独立操作', async () => {
-  const f = fixture(), page = f.mount()
+  const f = fixture()
+  f.states.get('defaults').开关.claudeCode = true
+  f.states.get('project').测试.claudeCode = { 通过: true }
+  const page = f.mount()
   await tick()
   const 行 = 名 => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 名)
   const 行头 = () => 行('Codex').children.find(node => node.type === 'header')
@@ -656,7 +761,7 @@ test('各 Agent 整条标题可展开或收起，启用开关独立操作', asyn
   const 开关 = () => walk(行头()).find(node => node.props.role === 'switch')
   const 设置 = (名 = 'Codex') => page.control(`${名} 的设置`)
 
-  for (const { 名 } of Agent目录) {
+  for (const 名 of ['DeepSeek Harness', 'Codex', 'Claude Code']) {
     const 标题 = 行(名).children[0]
     const [横条, 启用] = 标题.children
     assert.equal(横条.type, 'button')
@@ -668,11 +773,6 @@ test('各 Agent 整条标题可展开或收起，启用开关独立操作', asyn
     assert.deepEqual(walk(标题).filter(node => node.type === 'button' || node.type === 'a'), [横条, 启用])
   }
   assert.equal(详情().props.hidden, true)
-  开关().props.onClick(); await tick()
-  assert.equal(开关().props['aria-checked'], false)
-  assert.equal(详情().props.hidden, true)
-  assert.deepEqual(f.calls.filter(call => call.url.endsWith('/save')).map(call => call.body.改动.开关), [{ codex: false }])
-
   设置().props.onClick()
   设置('Claude Code').props.onClick()
   assert.equal(详情().props.hidden, false)
@@ -682,27 +782,32 @@ test('各 Agent 整条标题可展开或收起，启用开关独立操作', asyn
   const 详情开关 = walk(详情()).filter(node => node.props.role === 'switch')
   assert.equal(详情开关.length, 1)
   assert.ok(详情开关[0].props['aria-describedby'], '详情中的开关只负责工具共享')
-  开关().props.onClick(); await tick()
-  assert.equal(开关().props['aria-checked'], true)
-  assert.equal(详情().props.hidden, false)
+  const 诊断 = walk(详情()).find(node => node.type === 'details')
+  assert.equal(诊断.props.open, undefined)
+  assert.equal(textOf(诊断.children[0]), '诊断')
   设置().props.onClick()
   assert.equal(详情().props.hidden, true)
   assert.equal(详情('Claude Code').props.hidden, false)
+  assert.equal(f.calls.some(call => call.url.endsWith('/save')), false)
+  开关().props.onClick(); await tick()
+  assert.equal(行('Codex'), undefined)
+  assert.deepEqual(f.calls.filter(call => call.url.endsWith('/save')).map(call => call.body.改动.开关), [{ codex: false }])
   page.unmount()
 })
 
-test('连接进度随程序、登录和试跑结果点亮，全部通过后由开关启用', async () => {
+test('目录随连接进度显示登录、检测和启用，启用成功回到主列表', async () => {
   const f = fixture(), 项目 = f.states.get('project')
   项目.检查.claudeCode = { 程序: { 在: true, 版本: '2.1.263' }, 登录: false, 说明: '未登录' }
   delete 项目.测试.claudeCode
   const page = f.mount()
   await tick()
+  page.添加()
   const 行 = () => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Claude Code')
   const 状态条 = () => walk(行()).find(node => node.props.className === 'bpa-checkpoints')
   const 灯 = () => walk(状态条()).filter(node => node.props.role === 'listitem')
   const 已通过 = () => 灯().map(node => node.props['data-passed'] === '')
   const 开关 = () => page.control('允许 Blueprint 把活交给 Claude Code')
-  开关().props.onClick()
+  page.control('Claude Code 的设置').props.onClick()
   assert.match(textOf(状态条()), /已安装\s+2\.1\.263\s+待登录\s+待测试/)
   assert.deepEqual(已通过(), [true, false, false])
   assert.equal(灯()[1].props['aria-current'], 'step')
@@ -732,9 +837,10 @@ test('连接进度随程序、登录和试跑结果点亮，全部通过后由�
   f.pendingTries.shift()()
   await 试跑
   assert.deepEqual(已通过(), [true, true, true])
-  assert.equal(开关().props['aria-checked'], false)
+  assert.equal(开关(), undefined)
   assert.equal(f.calls.some(call => call.url.endsWith('/save')), false)
-  开关().props.onClick(); await tick()
+  await page.control('启用 Claude Code').props.onClick(); await tick()
+  assert.equal(page.control('搜索 Agent'), undefined)
   assert.equal(开关().props['aria-checked'], true)
   assert.deepEqual(f.calls.find(call => call.url.endsWith('/save')).body.改动.开关, { claudeCode: true })
   page.unmount()
@@ -742,47 +848,54 @@ test('连接进度随程序、登录和试跑结果点亮，全部通过后由�
 
 test('启用时后台发现登录失效，展开该 Agent 并显示最新连接进度', async () => {
   const f = fixture(), page = f.mount()
+  f.states.get('project').测试.claudeCode = { 通过: true }
   await tick()
+  page.添加()
   f.states.get('project').检查.claudeCode.登录 = false
   f.failSave(true)
-  const 开关 = () => page.control('允许 Blueprint 把活交给 Claude Code')
-  开关().props.onClick(); await tick()
+  await page.control('启用 Claude Code').props.onClick(); await tick()
   const 行 = walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Claude Code')
-  assert.equal(开关().props['aria-checked'], false)
+  assert.equal(page.control('启用 Claude Code'), undefined)
   assert.equal(page.control('Claude Code 的设置').props['aria-expanded'], true)
   assert.match(textOf(行), /保存失败，请重试/)
   assert.deepEqual(walk(行).filter(node => node.props.role === 'listitem').map(node => node.props['data-passed'] === ''), [true, false, false])
   page.unmount()
 })
 
-test('Antigravity 和 Pi 在展开区提供检测与安装指南', async () => {
+test('添加页直接提供 Antigravity 检测与 Pi 安装指南', async () => {
   const f = fixture(), 值 = f.states.get('project')
   值.检查.antigravity = { 程序: { 在: true }, 登录: null }
   值.检查.pi = { 程序: { 在: false }, 登录: null }
   值.目录 = [...Agent目录, { key: 'future-agent', 名: '将来的 Agent', 驱动: '待接入' }]
   const page = f.mount()
   await tick()
+  page.添加()
   const 行 = name => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === name)
   page.control('Google Antigravity 的设置').props.onClick()
-  const 检测 = walk(详情Of(行('Google Antigravity'))).find(node => node.type === 'button' && textOf(node) === '检测')
+  const 检测 = walk(行('Google Antigravity').children[0]).find(node => node.type === 'button' && textOf(node) === '检测')
   assert.match(textOf(行('Google Antigravity')), /待检测/)
   await 检测.props.onClick()
   assert.ok(f.calls.some(call => call.url.endsWith('/try') && call.body.key === 'antigravity'))
   assert.match(textOf(行('Pi')), /未安装/)
   page.control('Pi 的设置').props.onClick()
-  assert.equal(walk(详情Of(行('Pi'))).find(node => node.type === 'a')?.props.href, 'https://pi.dev/')
+  assert.equal(walk(行('Pi').children[0]).find(node => node.type === 'a')?.props.href, 'https://pi.dev/')
   assert.match(textOf(行('将来的 Agent')), /待接入/)
   assert.equal(walk(行('将来的 Agent')).some(node => node.type === 'button' || node.type === 'a'), false)
   page.unmount()
 })
 
-test('Kimi Code、MiniMax Code、Grok Build 在展开区各自显示检测和安装入口', async () => {
+test('外部 ACP Agent 的目录行各自显示检测和安装入口', async () => {
   const f = fixture(), 项目 = f.states.get('project')
   项目.检查.kimiCode = { 程序: { 在: true }, 登录: null }
   项目.检查.miniMaxCode = { 程序: { 在: false }, 登录: null }
   项目.检查.grok = { 程序: { 在: false }, 登录: null }
+  项目.检查.zcode = { 程序: { 在: false }, 登录: null }
+  项目.检查.doubaoWork = { 程序: { 在: false }, 登录: null }
+  const 新Agent们 = Agent目录.filter(项 => ['trae', 'qoder', 'codeBuddy', 'qwenCode', 'copilot', 'devin', 'openCode'].includes(项.key))
+  for (const 项 of 新Agent们) 项目.检查[项.key] = { 程序: { 在: false }, 登录: null }
   const page = f.mount()
   await tick()
+  page.添加()
   const 找行 = 名 => {
     const 行 = walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 名)
     assert.ok(行, `Agent 管理列出 ${名}`)
@@ -790,20 +903,18 @@ test('Kimi Code、MiniMax Code、Grok Build 在展开区各自显示检测和安
   }
   assert.match(textOf(找行('Kimi Code').children[0]), /待检测/)
   page.control('Kimi Code 的设置').props.onClick()
-  const 检测 = walk(详情Of(找行('Kimi Code'))).find(node => node.type === 'button' && textOf(node) === '检测')
+  const 检测 = walk(找行('Kimi Code').children[0]).find(node => node.type === 'button' && textOf(node) === '检测')
   assert.ok(检测)
   await 检测.props.onClick()
   assert.ok(f.calls.some(call => call.url.endsWith('/try') && call.body.key === 'kimiCode'))
 
-  for (const 名 of ['MiniMax Code', 'Grok Build']) {
+  for (const 名 of ['MiniMax Code', 'Grok Build', 'ZCode', '豆包工作', ...新Agent们.map(项 => 项.名)]) {
     assert.match(textOf(找行(名).children[0]), /未安装 CLI/)
-    const 开关 = () => page.control(`允许 Blueprint 把活交给 ${名}`)
-    assert.equal(开关().props.disabled, false)
-    开关().props.onClick()
-    assert.equal(开关().props['aria-checked'], false)
-    const 详情 = walk(page.render()).find(node => node.props.id === 开关().props['aria-controls'])
+    assert.equal(page.control(`允许 Blueprint 把活交给 ${名}`), undefined)
+    page.control(`${名} 的设置`).props.onClick()
+    const 详情 = 详情Of(找行(名))
     assert.equal(详情.props.hidden, false)
-    const 安装 = walk(详情).find(node => node.type === 'a' && textOf(node) === '安装 CLI')
+    const 安装 = walk(找行(名).children[0]).find(node => node.type === 'a' && textOf(node) === '安装 CLI')
     assert.ok(安装)
     assert.equal(安装.props.href, Agent目录.find(项 => 项.名 === 名).安装页)
     assert.equal(安装.props.target, '_blank')
@@ -820,6 +931,7 @@ test('Kimi Code 展开后可显式启动中国大陆授权，原登录入口仍�
   f.states.get('project').检查.kimiCode = { 程序: { 在: true }, 登录: false }
   const page = f.mount()
   await tick()
+  page.添加()
   const 行 = () => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Kimi Code')
   page.control('Kimi Code 的设置').props.onClick()
   const 按钮 = 名 => walk(行()).find(node => node.type === 'button' && textOf(node) === 名)
@@ -833,6 +945,7 @@ test('Kimi Code 展开后可显式启动中国大陆授权，原登录入口仍�
 
 test('打开设置显示四家的实际模型和思考强度，Pi 和 Antigravity 可保存明确的选择', async () => {
   const f = fixture(), 项目 = f.states.get('project')
+  Object.assign(f.states.get('defaults').开关, { claudeCode: true, antigravity: true, pi: true })
   项目.检查.antigravity = { 程序: { 在: true }, 登录: null }
   项目.检查.pi = { 程序: { 在: true }, 登录: null }
   const page = f.mount()
@@ -847,7 +960,7 @@ test('打开设置显示四家的实际模型和思考强度，Pi 和 Antigravit
   assert.match(page.text(), /Gemini Pro.*High/)
   assert.match(page.text(), /Pi Model.*关闭思考/)
   assert.equal(walk(page.render()).filter(node => node.props?.className === 'bpa-k' && ['默认模型', '测试模型', '新节点的建议模型'].includes(textOf(node))).length,
-    Agent目录.filter(项 => 项.驱动 !== '待接入').length)
+    5)
   const requests = f.calls.filter(call => call.url.includes('/models?')).map(call => new URL(call.url, 'https://local').searchParams)
   assert.ok(requests.every(q => q.get('session') === 'project'))
   assert.deepEqual(new Set(requests.map(q => q.get('agent'))), new Set([null, 'antigravity', 'pi']))
@@ -871,6 +984,7 @@ test('打开设置显示四家的实际模型和思考强度，Pi 和 Antigravit
 
 test('设置页区分模型默认、没有可选档位，以及目录读取失败', async () => {
   const f = fixture()
+  f.states.get('defaults').开关.claudeCode = true
   f.holdModels(true)
   const 项目模型 = f.states.get('project').模型
   项目模型.codex = { model: 'gpt-6.1-sol', effort: '' }
@@ -891,6 +1005,7 @@ test('设置页区分模型默认、没有可选档位，以及目录读取失�
   page.unmount()
 
   const 失败 = fixture()
+  失败.states.get('defaults').开关.claudeCode = true
   失败.failModels(true)
   失败.states.get('project').模型.claudeCode = { model: 'sonnet', effort: '' }
   const 失败页 = 失败.mount()
@@ -905,18 +1020,20 @@ test('Pi 待登录时显示登录步骤，重检会验证终端登录结果', as
   值.测试.pi = { 通过: false, 需要登录: true, 说明: 'No API key found. See: /local/pi/docs/providers.md' }
   const page = f.mount()
   await tick()
+  page.添加()
   page.control('Pi 的设置').props.onClick()
   const Pi行 = () => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Pi')
   const 灯 = () => walk(Pi行()).filter(node => node.props.role === 'listitem')
   assert.match(textOf(Pi行()), /在 Pi 终端输入 \/login，选择 OpenCode Go、GitHub Copilot/)
   assert.doesNotMatch(textOf(Pi行()), /No API key|providers\.md/)
   assert.deepEqual(灯().map(node => node.props['data-passed'] === ''), [true, false, false])
-  const 检测 = walk(Pi行()).find(node => node.type === 'button' && textOf(node) === '检测')
+  await walk(Pi行().children[0]).find(node => node.type === 'button' && textOf(node) === '登录').props.onClick()
+  const 检测 = walk(Pi行().children[0]).find(node => node.type === 'button' && textOf(node) === '检测')
   assert.ok(检测)
   值.测试.pi = { 通过: true }
   await 检测.props.onClick()
   assert.deepEqual(f.calls.filter(call => call.body?.key === 'pi').map(call => call.url), [
-    '/studio/api/subagents/check', '/studio/api/subagents/try',
+    '/studio/api/subagents/login', '/studio/api/subagents/check', '/studio/api/subagents/try',
   ])
   assert.ok(灯().every(node => node.props['data-passed'] === ''))
   page.unmount()
@@ -927,8 +1044,9 @@ test('Antigravity 丢失检测结果时退出加载状态，重试可显示安�
   f.holdChecks(true)
   const page = f.mount()
   await tick()
+  page.添加()
   const 行 = () => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Google Antigravity')
-  const 重试 = () => walk(详情Of(行())).find(node => node.type === 'button' && textOf(node) === '重试')
+  const 重试 = () => walk(行().children[0]).find(node => node.type === 'button' && textOf(node) === '重试')
   assert.match(textOf(行().children[0]), /检测中/)
   f.holdChecks(false)
   f.pendingChecks.shift()()
@@ -942,7 +1060,7 @@ test('Antigravity 丢失检测结果时退出加载状态，重试可显示安�
   值.检查.antigravity = { 程序: { 在: false, 说明: '找不到 agy' }, 登录: null }
   await 重试().props.onClick()
   assert.match(textOf(行().children[0]), /未安装 CLI/)
-  const 安装 = walk(详情Of(行())).find(node => node.type === 'a' && textOf(node) === '安装 CLI')
+  const 安装 = walk(行().children[0]).find(node => node.type === 'a' && textOf(node) === '安装 CLI')
   assert.equal(安装?.props.href, 'https://antigravity.google/docs/getting-started/?tab=cli#setup')
   assert.equal(安装.props.target, '_blank')
   assert.equal(f.calls.some(call => call.url.endsWith('/try') && call.body.key === 'antigravity'), false)
@@ -959,7 +1077,7 @@ test('Antigravity 已开启但 CLI 丢失时明确显示未安装 CLI 和对应�
   const 行 = () => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Google Antigravity')
   assert.match(textOf(行().children[0]), /未安装 CLI/)
   page.control('Google Antigravity 的设置').props.onClick()
-  assert.equal(walk(详情Of(行())).some(node => node.type === 'a' && textOf(node) === '安装 CLI'), true)
+  assert.equal(walk(行().children[0]).some(node => node.type === 'a' && textOf(node) === '安装 CLI'), true)
   page.unmount()
 })
 
@@ -969,10 +1087,11 @@ test('旧后端缺少 Antigravity 时仍列出官网安装入口，展开后提�
   f.states.get('project').目录 = Agent目录.filter(item => item.key !== 'antigravity')
   const page = f.mount()
   await tick()
+  page.添加()
   const 行 = () => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Google Antigravity')
   assert.match(textOf(行().children[0]), /需重启/)
   page.control('Google Antigravity 的设置').props.onClick()
-  const 安装 = walk(详情Of(行())).find(node => node.type === 'a' && textOf(node) === '安装 CLI')
+  const 安装 = walk(行().children[0]).find(node => node.type === 'a' && textOf(node) === '安装 CLI')
   assert.equal(安装?.props.href, 'https://antigravity.google/docs/getting-started/?tab=cli#setup')
   assert.match(textOf(行()), /重启 Blueprint 后可检测此 Agent/)
   assert.equal(walk(行()).some(node => node.type === 'button' && textOf(node) === '重试'), false)
@@ -984,13 +1103,14 @@ test('后端拒绝检测 Antigravity 时显示重启提示和官网入口', asyn
   f.states.get('project').拒绝检测 = true
   const page = f.mount()
   await tick()
+  page.添加()
   const 行 = () => walk(page.render()).find(node => node.type === 'section' && node.props['aria-label'] === 'Google Antigravity')
   page.control('Google Antigravity 的设置').props.onClick()
-  const 重试 = walk(详情Of(行())).find(node => node.type === 'button' && textOf(node) === '重试')
+  const 重试 = walk(行().children[0]).find(node => node.type === 'button' && textOf(node) === '重试')
   await 重试.props.onClick()
   assert.match(textOf(行().children[0]), /需重启/)
   assert.doesNotMatch(textOf(行()), /没有这家 Agent/)
-  assert.equal(walk(详情Of(行())).some(node => node.type === 'a' && textOf(node) === '安装 CLI'), true)
+  assert.equal(walk(行().children[0]).some(node => node.type === 'a' && textOf(node) === '安装 CLI'), true)
   page.unmount()
 })
 
@@ -998,7 +1118,8 @@ test('其他入口关闭本机开关后，保存项目模型不会重新打开�
   const f = fixture(), project = f.mount(), defaults = f.mount({ 系统设置: true })
   await tick()
   defaults.control('允许 Blueprint 把活交给 Codex').props.onClick(); await tick()
-  assert.equal(project.control('允许 Blueprint 把活交给 Codex').props['aria-checked'], false)
+  assert.equal(project.control('允许 Blueprint 把活交给 Codex'), undefined)
+  project.添加()
   project.control('Codex用的模型').props.onChange({ target: { value: 'gpt-6-astra' } }); await tick()
   assert.deepEqual(f.calls.find(call => call.url.endsWith('/save')).body.改动.开关, {})
   assert.equal(f.states.get('defaults').开关.codex, false)

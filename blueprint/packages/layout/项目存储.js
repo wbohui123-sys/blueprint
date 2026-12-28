@@ -87,7 +87,10 @@ function createBlueprintProjectStorage(ctx) {
             path.textContent = snapshot.value?.defaultRoot || 译('正在读取保存位置…'); path.title = snapshot.value?.defaultRoot || '';
             change.textContent = snapshot.busy ? 译('处理中…') : snapshot.phase === 'error' && !snapshot.value ? 译('重试') : needsAccess ? 译('授权访问…') : 译('更改…');
             change.onclick = () => { if (snapshot.phase === 'error' && !snapshot.value) void refresh().catch(() => {}); else void choose(); };
-            open.textContent = 译('在访达中打开'); change.disabled = snapshot.busy; open.disabled = snapshot.busy || !snapshot.value;
+            const platform = window.blueprintDesktop?.platform || window.navigator?.userAgentData?.platform || window.navigator?.platform || '';
+            open.textContent = /^win/i.test(platform) ? 译('在资源管理器中打开')
+                : /darwin|mac/i.test(platform) ? 译('在访达中打开') : 译('打开文件夹');
+            change.disabled = snapshot.busy; open.disabled = snapshot.busy || !snapshot.value;
             error.textContent = snapshot.error; error.hidden = !snapshot.error;
         };
         const off = state.subscribe(paint), language = 订语言(paint); paint(); void refresh().catch(() => {});

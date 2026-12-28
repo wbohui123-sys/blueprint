@@ -15,12 +15,13 @@
  * 已经拷进旧项目里的那些照旧当「本项目」那层用（不迁移）。架子（还没放进来的现成块）是 `blueprint/plugins/`。
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { parseDocument } from 'yaml'
-import { bundle根, 插件们, 读插件, 文字路径 } from './插件目录.js'
+import { 自带夹, 插件们, 读插件, 文字路径, 是现行文字块 } from './插件目录.js'
 import { 读装配, 用户预设夹, 自带预设夹, 类型夹名, 全部夹名 } from './装配.js'
-import { 大师夹, 自带大师夹 } from './大师.js'
+import { 大师夹, 自带大师夹, 大师现名 } from './大师.js'
+import { 节点规格, 是旧内置岗位 } from '../../defaults/src/内核/节点规格.js'
 
 // 11-22 段二撤了关卡：节点后（交回前，finish）只放关卡，跟着撤。
 export const 位置们 = Object.freeze(['节点前', '轮前', '轮中', '轮后'])
@@ -93,8 +94,21 @@ export function 范围夹(范围) {
 /** 一块的编号：`范围/位置/块名`，插槽页和接口都用它认一块。 */
 export const 块号 = (范围, 位置, 名) => `${范围}/${位置}/${名}`
 export const 拆块号 = 号 => { const [范围, 位置, ...名] = String(号).split('/'); return { 范围, 位置, 名: 名.join('/') } }
+/** Windows 检出的符号链接和打包后的内置块可以是一个指向内置插件的路径文件。 */
+function 预设块原件(夹) {
+  const 相对 = relative(自带预设夹, 夹), 段 = 相对.split(sep)
+  if (段.length !== 5 || 段[0] === '..' || isAbsolute(相对) || 段[1] !== '框架' || !位置们.includes(段[3])) return null
+  const 状态 = statSync(夹, { throwIfNoEntry: false })
+  if (!状态?.isFile() || 状态.size > 256) return null
+  const 目标 = /^(?:\.\.\/){5}plugins\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(readFileSync(夹, 'utf8').trim())
+  return 目标 ? join(自带夹, 目标[1]) : null
+}
+const 块原件 = (范围, 夹) => 是只读层(范围) ? (预设块原件(夹) || 夹) : 夹
 /** 一块的文件夹（读用；要写先看它是不是只读层）。 */
-export const 块夹 = (根, 号) => { const { 范围, 位置, 名 } = 拆块号(号); return join(层底(根, 范围), 位置, 名) }
+export const 块夹 = (根, 号) => {
+  const { 范围, 位置, 名 } = 拆块号(号)
+  return 块原件(范围, join(层底(根, 范围), 位置, 名))
+}
 
 /** 一块的主钩子落在哪个位置（文件夹放在哪就该是哪）。 */
 export function 位置Of(插) {
@@ -106,12 +120,12 @@ export function 位置Of(插) {
 }
 
 // 照名字排：块的先后就是文件夹名的先后（预设的框架里写成 10-、20- 开头）。
-const 子夹 = 夹 => { try { return readdirSync(夹).filter(名 => !名.startsWith('.')).filter(名 => statSync(join(夹, 名)).isDirectory()).sort() } catch { return [] } }
+const 子项 = 夹 => { try { return readdirSync(夹).filter(名 => !名.startsWith('.')).sort() } catch { return [] } }
+const 子夹 = 夹 => { try { return 子项(夹).filter(名 => statSync(join(夹, 名)).isDirectory()) } catch { return [] } }
 
 /** 读一块：插件＋范围、位置、编号、设置值；文件夹放的位置和它的钩子对不上，记进错们。 */
-function 读块(夹, 范围, 位置) {
+function 读块(夹, 范围, 位置, 名) {
   const 插 = 读插件(夹, '项目')
-  const 名 = basename(夹)
   if (!插.错们.length && 位置Of(插) !== 位置) 插.错们 = [...插.错们, `放在「${位置}」，可它的钩子是「${位置Of(插)}」的`]
   let 设置值 = {}
   try { 设置值 = JSON.parse(readFileSync(join(夹, '设置.json'), 'utf8')) } catch {}
@@ -128,17 +142,18 @@ function 层们(根) {
   } }
   // 没有项目（专家页）：自带、所有项目两层照 default 预设找。
   一底('自带', 自带底(根)); 一底('用户', 所有项目底(根)); if (根) 一底('项目', 框架夹(根))
-  for (const 名 of 子夹(自带大师夹)) if (existsSync(join(自带大师夹, 名, '框架'))) 们.push({ 范围: `builtin-master:${名}`, 夹: join(自带大师夹, 名, '框架') })
-  for (const 名 of 子夹(大师夹())) if (existsSync(join(大师夹(), 名, '框架'))) 们.push({ 范围: `master:${名}`, 夹: join(大师夹(), 名, '框架') })
+  for (const 名 of 子夹(自带大师夹)) if (!是旧内置岗位(名) && existsSync(join(自带大师夹, 名, '框架'))) 们.push({ 范围: `builtin-master:${名}`, 夹: join(自带大师夹, 名, '框架') })
+  for (const 名 of 子夹(大师夹())) if (!是旧内置岗位(名) && existsSync(join(大师夹(), 名, '框架'))) 们.push({ 范围: `master:${名}`, 夹: join(大师夹(), 名, '框架') })
   return 们
 }
 
 /** 一层里的块：编号 → 块。 */
 export function 层块们(根, 范围) {
   const 表 = new Map(), 底 = 层底(根, 范围)
-  for (const 位置 of 位置们) for (const 名 of 子夹(join(底, 位置))) {
-    if (!existsSync(join(底, 位置, 名, 'PLUGIN.md'))) continue
-    const 块 = 读块(join(底, 位置, 名), 范围, 位置)
+  for (const 位置 of 位置们) for (const 名 of 子项(join(底, 位置))) {
+    const 夹 = 块原件(范围, join(底, 位置, 名))
+    if (!existsSync(join(夹, 'PLUGIN.md'))) continue
+    const 块 = 读块(夹, 范围, 位置, 名)
     表.set(块.号, 块)
   }
   return 表
@@ -160,9 +175,12 @@ const 来自Of = 范围 => { const { 源, 底, 名 } = 拆范围(范围)
   const 大 = 底 === '所有' ? '' : `所有 ${名}`
   return 源 === '自带' ? (大 ? `自带 · ${大}` : '自带') : 源 === '用户' ? (大 ? `所有项目 · ${大}` : '所有项目') : (大 || '整个项目') }
 /** 一个节点这条线上的几层，从远到近（见文件开头）。 */
-export const 线Of = 节点 => ['builtin', 'everywhere', 'project',
-  ...(类型夹名[节点.类型] ? [`builtin-kind:${节点.类型}`, `everywhere-kind:${节点.类型}`, `kind:${节点.类型}`] : []),
-  ...(节点.类型 === '专家' && 节点.专家 ? [`builtin-master:${节点.专家}`, `master:${节点.专家}`] : []), `node:${节点.编号}`]
+export function 线Of(节点) {
+  const { 类型, 大师 } = 节点规格(节点.类型, 节点.专家)
+  return ['builtin', 'everywhere', 'project',
+    ...(类型夹名[类型] ? [`builtin-kind:${类型}`, `everywhere-kind:${类型}`, `kind:${类型}`] : []),
+    ...(类型 === '专家' && 大师 ? [`builtin-master:${大师}`, `master:${大师现名(大师)}`] : []), `node:${节点.编号}`]
+}
 /** 一位专家自己那一页的线（11-24 用户：「context 的槽位也不全」）：和项目里这位专家的节点一样从所有节点、专家这一类接下来，只是没有本项目、只这个节点两层。 */
 export const 专家线Of = 名 => ['builtin', 'everywhere', 'builtin-kind:专家', 'everywhere-kind:专家', `builtin-master:${名}`, `master:${名}`]
 
@@ -182,12 +200,12 @@ export function 不要记们(根) {
  * `盖` 是远的那层（给人看的字）、`盖号` 是那一份的编号。顶范围＝这块真住着的最远一层。
  * 不要＝上面有、这条线上说了不要的：[{ plugin: 上面那一份的编号, 来自, 范围, 在, 在范围, 插 }]，`在` 是说不要的那一层。
  */
-export function 节点块们(根, 节点, 线 = 线Of(节点)) {
-  const 全 = [...框架块们(根).values()].filter(块 => 线.includes(块.范围)).sort((a, b) => 次(a.范围) - 次(b.范围))
+export function 节点块们(根, 节点, 线 = 线Of(节点), 快照 = null) {
+  const 全 = [...(快照?.块们 ?? 框架块们(根)).values()].filter(块 => 线.includes(块.范围)).sort((a, b) => 次(a.范围) - 次(b.范围))
   const 按名 = new Map()
   for (const 块 of 全) { const 层们 = 按名.get(块.块名) || []; 层们[次(块.范围)] = 块; 按名.set(块.块名, 层们) }
   // 上面没有那一块的「不要」什么也挡不住，不算。
-  for (const 记 of 不要记们(根)) if (线.includes(记.范围) && 按名.has(记.名)) 按名.get(记.名)[次(记.范围)] = 记
+  for (const 记 of 快照?.不要 ?? 不要记们(根)) if (线.includes(记.范围) && 按名.has(记.名)) 按名.get(记.名)[次(记.范围)] = 记
   const 有效 = [], 不要 = []
   for (const 层们 of 按名.values()) {
     const 有 = 层们.filter(Boolean), 近 = 有[有.length - 1]
@@ -208,7 +226,8 @@ export const 有效块 = (根, 节点) => 节点块们(根, 节点).有效
  * 相对路径的代码改指原件的绝对路径（拷过来代码照旧跑）。返回新块的文件夹。
  */
 export function 落块(源夹, 目标夹) {
-  const 真源 = realpathSync(源夹)
+  const 真源 = realpathSync(预设块原件(源夹) || 源夹)
+  if (!statSync(真源).isDirectory()) throw new Error(`框架里没有这一块：${源夹}`)
   mkdirSync(dirname(目标夹), { recursive: true })
   // 「不要」记号（预设里这一类型说了不要的）：没有 PLUGIN.md，照样拷过来。
   if (!existsSync(join(真源, 'PLUGIN.md'))) { cpSync(真源, 目标夹, { recursive: true, dereference: true }); return 目标夹 }
@@ -248,6 +267,7 @@ const 名不撞 = (夹, 名) => { let 新 = 名; for (let i = 2; existsSync(join
 export function 放块(根, 范围, 架上名) {
   const 插 = 架子(根).get(String(架上名))
   if (!插) throw new Error(`架子上没有：${架上名}`)
+  if (插.钩们.length && !是现行文字块(插)) throw new Error(`旧插入点已停用：${插.标题}`)
   if (插.适用 && 范围.startsWith('kind:') && !插.适用.includes(范围.slice(5))) throw new Error(`${插.标题} 只给 ${插.适用.join('、')} 用`)
   const 位置 = 位置Of(插), 位夹 = join(层夹(根, 范围), 位置)
   const 名 = 名不撞(位夹, 插.名)
@@ -288,7 +308,11 @@ const 进回收 = (根, 夹, 记名, 范围) => {
 }
 /** 某一层里叫这个名字的那个文件夹（真块或「不要」记号，哪个位置都找）；没有 → null。 */
 function 层里的(根, 范围, 名) {
-  for (const 位置 of 位置们) { const 夹 = join(层底(根, 范围), 位置, 名); if (existsSync(夹)) return { 夹, 位置, 不要: !existsSync(join(夹, 'PLUGIN.md')) } }
+  const 底 = 层底(根, 范围)
+  for (const 位置 of 位置们) {
+    const 夹 = 块原件(范围, join(底, 位置, 名))
+    if (statSync(夹, { throwIfNoEntry: false })?.isDirectory()) return { 夹, 位置, 不要: !existsSync(join(夹, 'PLUGIN.md')) }
+  }
   return null
 }
 // 自带那层永远不动。
@@ -301,7 +325,7 @@ const 清层 = (根, 范围, 名) => { if (是只读层(范围)) return; const �
  */
 export function 另存一份(根, 号, 范围) {
   const 原 = 拆块号(号), 夹 = 块夹(根, 号)
-  if (!existsSync(夹)) throw new Error(`框架里没有这一块：${号}`)
+  if (!statSync(夹, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`框架里没有这一块：${号}`)
   if (次(范围) <= 次(原.范围) && !是只读层(原.范围)) throw new Error('另存一份只能往近处存')
   清层(根, 范围, 原.名)
   const 去 = join(层夹(根, 范围), 原.位置, 原.名)

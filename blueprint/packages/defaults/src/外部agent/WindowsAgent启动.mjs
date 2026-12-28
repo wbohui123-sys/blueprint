@@ -1,3 +1,4 @@
+import { 完整路径 } from '../项目路径.js'
 import { execFileSync } from 'node:child_process'
 import { lstatSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -12,7 +13,7 @@ function 在下面(根, 路径) {
 const 包含 = (根, 路径) => 同路径(根, 路径) || 在下面(根, 路径)
 
 function 真目录(路径) {
-  if (typeof 路径 !== 'string' || !isAbsolute(路径)) throw new Error('Windows Agent 沙箱需要绝对目录')
+  if (!完整路径(路径)) throw new Error('Windows Agent 沙箱需要绝对目录')
   const 实际 = realpathSync(路径)
   if (!同路径(实际, 路径) || !lstatSync(路径).isDirectory()) {
     throw new Error('Windows Agent 沙箱不接受链接目录：' + 路径)
@@ -46,7 +47,7 @@ foreach ($path in (ConvertFrom-Json -InputObject $env:BLUEPRINT_ACL_PROTECTED_DI
 
 function 禁止写入(目录们, writeSid) {
   const 系统根 = process.env.SystemRoot || process.env.WINDIR
-  if (!系统根 || !isAbsolute(系统根)) throw new Error('找不到 Windows 系统目录，无法保护项目系统文档')
+  if (!完整路径(系统根)) throw new Error('找不到 Windows 系统目录，无法保护项目系统文档')
   const PowerShell = join(系统根, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   // 只拒绝此沙箱的能力 SID。该 SID 不属于启动器和用户的常规令牌。
   execFileSync(PowerShell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', 保护命令], {
@@ -68,7 +69,7 @@ export async function 运行WindowsAgent(范围, argv, ACL, 保护 = 禁止写�
     throw new Error('Windows Agent 沙箱的私有临时目录必须与项目和各可写目录分开')
   }
   const 保护目录 = 范围.禁写目录.flatMap(路径 => {
-    if (typeof 路径 !== 'string' || !isAbsolute(路径) || !在下面(项目, 路径)) {
+    if (!完整路径(路径) || !在下面(项目, 路径)) {
       throw new Error('Windows Agent 沙箱只能保护当前项目内的目录')
     }
     // 查模型等流程没有授予项目写权，避免改动项目 ACL。
@@ -80,7 +81,12 @@ export async function 运行WindowsAgent(范围, argv, ACL, 保护 = 禁止写�
     return [实际]
   })
 
-  const writeSid = ACL.workspaceWriteSid(项目)
+  const 提供方 = 范围.写权身份
+  if (提供方 !== undefined && (typeof 提供方 !== 'string' || !/^[a-z][a-z0-9]{0,30}$/i.test(提供方))) {
+    throw new Error('Windows Agent 沙箱的提供方身份无效')
+  }
+  // DSH 持久保留工作区 ACL。不同提供方不能共用能写入原生会话目录的 SID。
+  const writeSid = ACL.workspaceWriteSid(提供方 ? `${项目}\0blueprint-agent\0${提供方}` : 项目)
   if (保护目录.length) 保护(保护目录, writeSid)
   const 沙箱 = new ACL.AclSandbox({ writableDirs, tempDir, writeSid, tempWriteSid: ACL.tempWriteSid(tempDir), mode: 'workspace-write' })
   await 沙箱.init()
@@ -120,21 +126,21 @@ export async function 加载WindowsACL(宿主入口, 资源目录 = process.reso
   // 桌面 DSH 将沙箱放在应用内，CLI 则从当前宿主的依赖树取。
   const 入口们 = [资源目录 && join(资源目录, 'app.asar', 'dsh', 'package.json'), 宿主入口]
   for (const 入口 of 入口们) {
-    if (!入口 || !isAbsolute(入口)) continue
+    if (!完整路径(入口)) continue
     const ACL路径 = 从DSH解析ACL(入口)
     if (ACL路径) return import(pathToFileURL(ACL路径).href)
   }
   // 源码环境和既有独立桌面构建可以从自身依赖解析。
   try { return await import(ACL包) } catch (error) {
     if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error
-    throw new Error('找不到 DeepSeek Harness 的 Windows 沙箱组件。请使用带 Windows 沙箱的 DSH 运行 Pi 节点。', { cause: error })
+    throw new Error('找不到 DeepSeek Harness 的 Windows 沙箱组件。请使用内置 Windows 沙箱的 DSH 版本运行外部节点。', { cause: error })
   }
 }
 
 if (process.argv[1] && 同路径(fileURLToPath(import.meta.url), resolve(process.argv[1]))) {
   try {
     const 范围 = JSON.parse(process.argv[2])
-    const ACL = await 加载WindowsACL(范围.宿主入口)
+    const ACL = await 加载WindowsACL(范围.宿主入口, 范围.宿主资源)
     process.exitCode = await 运行WindowsAgent(范围, process.argv.slice(3), ACL)
   } catch (error) {
     console.error('Windows Agent 沙箱启动失败：' + (error instanceof Error ? error.message : String(error)))

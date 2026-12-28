@@ -5,17 +5,21 @@ let blueprintSkinProperties = [];
 let blueprintAppliedPalette = '';
 let blueprintNativeTheme = null;
 let blueprintThemeFromSkin = false;
+const isMinimalSkin = id => id === blueprintMinimalSkin.id || id === blueprintMinimalSkin.nightId;
 function applyBlueprintAppearance(next) {
     const previous = blueprintAppearance.selected;
+    const minimal = isMinimalSkin(next.selected);
+    const paletteId = next.selected === blueprintMinimalSkin.nightId ? blueprintNightSkin.id : next.selected;
     const softNight = next.selected === blueprintSoftNightSkin.id;
     const soft = next.selected === blueprintSoftSkin.id || softNight;
     const softSkinChanged = (previous === blueprintSoftSkin.id || previous === blueprintSoftNightSkin.id) !== soft;
     blueprintAppearance = next;
     document.documentElement.toggleAttribute('data-blueprint-soft-workbench', soft);
     document.documentElement.toggleAttribute('data-blueprint-soft-night', softNight);
-    document.documentElement.toggleAttribute('data-blueprint-night-monitor', next.selected === blueprintNightSkin.id || softNight);
+    document.documentElement.toggleAttribute('data-blueprint-night-monitor', paletteId === blueprintNightSkin.id || softNight);
+    document.documentElement.toggleAttribute('data-blueprint-minimal', minimal);
     const palettes = [blueprintSoftSkin, blueprintSoftNightSkin, blueprintNightSkin, ...next.skins];
-    const skin = palettes.find(entry => entry.id === next.selected);
+    const skin = palettes.find(entry => entry.id === paletteId);
     const palette = skin ? JSON.stringify(skin) : '';
     if (palette !== blueprintAppliedPalette) {
         const rootStyle = document.documentElement.style;
@@ -29,6 +33,7 @@ function applyBlueprintAppearance(next) {
         blueprintAppliedPalette = palette;
     }
     if (softSkinChanged) window.dispatchEvent(new Event('blueprint-soft-workbench'));
+    if (minimal !== isMinimalSkin(previous)) window.dispatchEvent(new Event('blueprint-minimal'));
     for (const listener of blueprintSkinListeners) listener();
 }
 function saveBlueprintAppearance(next) {
@@ -41,6 +46,7 @@ function isBlueprintDayNightSkin(id) {
 }
 function blueprintSkinPair(selected) {
     if (isBlueprintDayNightSkin(selected)) return [blueprintDefaultSkin.id, blueprintNightSkin.id];
+    if (isMinimalSkin(selected)) return [blueprintMinimalSkin.id, blueprintMinimalSkin.nightId];
     if ([blueprintSoftSkin.id, blueprintSoftNightSkin.id].includes(selected)) {
         return [blueprintSoftSkin.id, blueprintSoftNightSkin.id];
     }
@@ -125,26 +131,26 @@ function BlueprintSkinSection() {
         }, 译('下载皮肤模板')),
         notice ? h('p', { role: 'alert' }, notice()) : null,
         h('fieldset', { className: 'bp-skin-list', 'aria-label': 译('皮肤') },
-            [blueprintDefaultSkin, blueprintSoftSkin, ...skins].map(skin => {
-                const blueprint = skin === blueprintDefaultSkin;
+            [blueprintDefaultSkin, blueprintMinimalSkin, blueprintSoftSkin, ...skins].map(skin => {
+                const pair = blueprintSkinPair(skin.id);
+                const minimal = skin === blueprintMinimalSkin;
                 const soft = skin === blueprintSoftSkin;
-                const custom = !blueprint && !soft;
-                const name = custom ? skin.name : soft ? 译('人文/柔和') : 译('Blueprint 日/夜');
+                const name = !pair ? skin.name : soft ? 译('人文/柔和') : minimal ? 译('Blueprint 极简') : 译('Blueprint 日/夜');
                 return h('div', { className: 'bp-skin-card', key: skin.id },
                     h('label', { className: 'bp-skin-option' },
-                        blueprint || soft ? h('span', { className: 'bp-skin-preview-split', 'aria-hidden': true },
+                        pair ? h('span', { className: 'bp-skin-preview-split', 'data-minimal': minimal ? '' : undefined, 'aria-hidden': true },
                             renderBlueprintSkinPreview(soft ? blueprintSoftSkin : blueprintDefaultSkin),
                             renderBlueprintSkinPreview(soft ? blueprintSoftNightSkin : blueprintNightSkin))
                             : renderBlueprintSkinPreview(skin),
                         h('span', { className: 'bp-skin-copy' },
                             h('input', {
                                 type: 'radio', name: 'blueprint-skin', value: skin.id,
-                                checked: blueprint || soft ? blueprintSkinPair(skin.id).includes(selected) : selected === skin.id,
+                                checked: pair ? pair.includes(selected) : selected === skin.id,
                                 'aria-label': name,
                                 onChange: () => save({ selected: skin.id, skins: blueprintAppearance.skins }, true),
                             }),
                             h('strong', null, name))),
-                    custom ? h('button', { type: 'button', className: 'bp-skin-remove',
+                    !pair ? h('button', { type: 'button', className: 'bp-skin-remove',
                         'aria-label': 译('移除皮肤 {name}', { name }),
                         onClick: () => save({
                             selected: selected === skin.id ? blueprintDefaultSkin.id : selected,

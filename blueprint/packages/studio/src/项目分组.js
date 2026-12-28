@@ -1,10 +1,12 @@
 import { 听名册 } from './新名册.js'
 import { readdir, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
+import { 完整路径 } from '../../defaults/src/项目路径.js'
 import { 项目存储 } from './借来的/路径.js'
 import { 项目删除中 } from './借来的/项目删除状态.js'
 import { 创建名册读缓存 } from './名册读缓存.js'
 import { 读项目名称, 项目显示名, 同步项目名称, 听项目名称 } from './借来的/项目名称.js'
+import { 项目内产物路径 } from './借来的/产物.js'
 
 /**
  * 只登记工作区和标题；不为会话分组恢复、叫醒 Agent。保存位置里每个 Blueprint 项目（有 信息.db 的文件夹，零节点的也算）登记成 dsh 的一个工作区，
@@ -14,7 +16,7 @@ export function 接项目分组(ctx, projectRoot) {
   ctx.inject(['workspaceRegistry', 'sessionTitle', 'sessions', 'sessionPersistence', 'sessionProjections'], scoped => {
     const readRoster = 创建名册读缓存()
     const roots = () => typeof projectRoot === 'function' ? projectRoot() : [projectRoot]
-    const owns = directory => roots().some(root => String(directory).startsWith(root + '/'))
+    const owns = directory => typeof directory === 'string' && roots().some(root => !!项目内产物路径(root, directory))
     let timer, reading = false, again = false, disposed = false
     const warn = error => scoped.logger.warn(`Blueprint 项目分组：${error.message}`)
     async function sync() {
@@ -39,10 +41,12 @@ export function 接项目分组(ctx, projectRoot) {
             }
             await 同步项目名称(directory, workspace)
             const members = new Set(workspace.sessionIds)
-            // 注册归属按原生不可变 cwd 验证；包括同目录支线与子会话。
+            // 0.4 允许多个工作区共用主目录。只按 cwd 补登记尚无归属的会话。
             for (const [id, header] of headers) {
-              if (!header.cwd || members.has(id)) continue
-              if (await realpath(header.cwd).catch(() => '') === canonical) await workspace.attachSession(id)
+              if (!完整路径(header.cwd) || members.has(id)) continue
+              const cwd = await realpath(header.cwd).catch(() => null)
+              if (!cwd || relative(cwd, canonical) !== '') continue
+              if (!scoped.workspaceRegistry.resolveBySession?.(id)) await workspace.attachSession(id)
             }
             for (const row of roster.rows) {
               const session = row.session && scoped.sessions.get(String(row.session))

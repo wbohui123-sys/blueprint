@@ -1,6 +1,16 @@
 /* 节点信息（11-13 晚新结构）：身份头，下面是几段原文；安静的阅读面，原文照原样排。 */
 .bp-node-doc{flex:1;min-height:0;overflow:auto;background:var(--bp-surface);color:var(--bp-ink);font:13px/1.75 var(--bp-font-ui);container-type:inline-size}
+.bp-node-doc.is-integrated{display:flex;flex-direction:column;overflow:hidden}
+.bp-node-doc.is-integrated>.bni-doc-nav{flex:none}
 .bni-content{box-sizing:border-box;max-width:760px;margin:0 auto;padding:24px 24px 36px;overflow-wrap:anywhere}
+.bni-content.bni-inline{padding:0;max-width:none}
+.bni-inline .bni-name{margin-top:0}
+.bni-relations{display:grid;gap:10px}
+.bni-relations-empty{margin:0;color:var(--bp-secondary);font-size:12px}
+.bni-relation-group h3{margin:0 0 4px;font:600 12px/1.5 var(--bp-font-ui)}
+.bni-relation-group .bni-items li{display:block;padding:0}
+.bni-relation-group .bni-items button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;width:100%;padding:6px 8px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.bni-relation-group .bni-items button:hover{background:var(--bp-line)}
 .bni-identity{padding-bottom:22px;border-bottom:1px solid var(--bp-line)}
 .bni-overline{display:flex;align-items:center;justify-content:space-between;gap:12px;font:11px/18px var(--bp-font-mono);color:var(--bp-muted)}
 .bni-status{display:inline-flex;align-items:center;gap:6px;font:12px/18px var(--bp-font-ui);color:var(--bp-secondary);flex-shrink:0}
@@ -44,14 +54,64 @@
 .bni-raw+.bni-raw{margin-top:8px}
 .bni-section>.bni-caption:first-of-type{margin-top:0}
 
-/* 对话页顶上的「节点信息」卡（11-25 第二版）：像对话里的一段引文——左边 2px 黑竖线，竖线右边 12px 起排字，背景透明、直角；只留简介、交代给它的话、接着谁的活。 */
+/* 节点信息页的编辑表单。 */
+.bni-editor{display:flex;flex-direction:column;gap:12px}
+.bni-editor .bni-identity{padding-bottom:10px}
+.bni-editor .bni-facts{margin-top:8px;gap:6px 16px}
+.bni-field{display:flex;flex-direction:column;gap:5px;min-width:0;font:12px/1.5 var(--bp-font-ui);color:var(--bp-secondary)}
+.bni-field:is(.bni-name,.bni-key-information)>span{font-weight:600;color:var(--bp-ink)}
+.bni-field :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;padding:6px 9px;border:1px solid var(--bp-control);border-radius:2px;background:var(--bp-surface);color:var(--bp-ink);font:13px/1.55 var(--bp-font-ui)}
+.bni-field :is(input,select,textarea):focus{outline:1px solid var(--bp-ink);outline-offset:0}
+.bni-field :is(input,select,textarea):disabled{opacity:.66}
+.bni-name{margin-top:8px}
+.bni-name input{font-size:17px;font-weight:600}
+.bni-key-information textarea{min-height:84px;resize:vertical;white-space:pre-wrap;line-height:1.65}
+.bni-models{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+.bni-models .bni-caption{grid-column:1/-1;margin:0}
+/* 长文随内容增长，只滚动工作区，保留工具栏与保存反馈。 */
+.bni-panel-document,.bni-panel-document .bni-content,.bni-panel-document .bni-editor,.bni-panel-document .bni-key-information:not([hidden]){display:flex;flex-direction:column;flex:1 0 auto;min-width:0}
+.bni-panel-document .bni-content{width:100%}
+.bni-panel-document .bni-key-information[hidden]{display:none}
+.bni-panel-document .bni-key-information{padding-bottom:16px}
+.bni-panel-document .bni-key-information textarea{flex:1 0 auto;field-sizing:content;min-height:8em;resize:none;line-height:1.8;padding:10px 12px;border:1px solid var(--bp-control,#b8bec8);border-radius:2px;scroll-margin-top:68px;cursor:text}
+.bni-panel-document .bni-key-information textarea:hover{border-color:var(--bp-secondary,#626262)}
+.bni-panel-document .bni-key-information textarea:focus{border-color:var(--bp-ink,#1d2229);outline:1px solid var(--bp-ink,#1d2229);outline-offset:-2px}
+.bni-prompt-head{position:sticky;top:0;z-index:1;background:var(--bp-surface,#fff);padding-top:12px}
+.bni-prompt-head .bpp-inspector-actions{align-items:center;margin-inline-start:auto;gap:10px}
+.bni-prompt-head .bni-edit-error{flex-basis:100%;margin:0}
+.bni-timing{color:var(--bp-secondary);font-size:11px}
+.bni-view-switch{display:flex;border:1px solid var(--bp-line)}
+.bni-view-switch button{padding:4px 10px;font:12px/1.5 var(--bp-font-ui);color:var(--bp-secondary);background:transparent;border:0;cursor:pointer}
+.bni-view-switch button:hover{background:var(--bp-soft)}
+.bni-view-switch button[aria-pressed=true]{background:var(--bp-ink);color:var(--bp-surface)}
+.bni-prompt-preview{padding-bottom:24px}
+.bni-prompt-preview .said .md-h{font-size:15px;font-weight:600;margin:18px 0 6px}
+.bni-prompt-preview .said .md-h:first-child{margin-top:0}
+@container(max-width:460px){.bni-timing{order:2;flex-basis:100%}}
+.bni-save-row{display:flex;justify-content:flex-end;gap:8px;align-items:center;margin-top:0}
+.bni-save-row>span{margin-right:auto;color:var(--bp-muted);font-size:11px}
+.bni-save-row button{padding:5px 13px;border:1px solid var(--bp-control);border-radius:2px;background:transparent;color:var(--bp-ink);font:12px/1.65 var(--bp-font-ui);cursor:pointer}
+.bni-save-row button.bni-save{background:var(--bp-ink);border-color:var(--bp-ink);color:var(--bp-surface)}
+.bni-save-row button:disabled{opacity:.5;cursor:default}
+.bni-edit-error{margin:0;color:var(--st-ask-ink);font:12px/1.55 var(--bp-font-ui)}
+.bni-skills ul{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.bni-skills li{padding:3px 8px;border:1px solid var(--bp-line);border-radius:2px;font:11px/1.45 var(--bp-font-mono);overflow-wrap:anywhere}
+.bni-preset-role summary{cursor:pointer;font:600 13px/1.6 var(--bp-font-ui)}
+.bni-preset-role .bni-raw{margin-top:9px}
+@container(max-width:400px){.bni-models{grid-template-columns:1fr}.bni-editor{gap:10px}}
+/* 对话内的摘要随消息一起滚动。 */
 .bni-intro-host{flex:none;min-width:0}
 .bni-intro{box-sizing:border-box;margin:16px 16px 8px;padding:2px 0 2px 12px;border-left:2px solid var(--bp-ink);background:transparent;color:var(--bp-ink);font:13px/1.65 var(--bp-font-ui);min-width:0;max-width:100%;overflow-wrap:anywhere}
+.bni-summary{display:flex;align-items:flex-start;gap:8px}
+.bni-summary-content{flex:1;min-width:0}
 .bni-intro-desc{margin:0;font-size:15px;font-weight:500;line-height:1.5;color:var(--bp-ink)}
-/* 整段原话（11-30）：照原来的换行摆，最多约十行高，再长在卡里滚。 */
 .bni-intro-desc[data-full]{white-space:pre-wrap;max-height:15em;overflow-y:auto;overscroll-behavior:contain}
-.bni-intro-file{margin-top:6px}
-.bni-intro-desc+.bni-intro-file{margin-top:8px}
-.bni-intro-lines{white-space:pre-wrap;color:var(--bp-secondary)}
 .bni-intro-from{margin:6px 0 0;color:var(--bp-muted);font-size:12px;line-height:18px}
-.bni-intro>:first-child{margin-top:0}
+.bni-summary-content>:first-child{margin-top:0}
+.bni-summary>.bni-text-button{min-height:22px;padding-block:0;font-size:11px}
+.bni-text-button{flex:none;min-height:26px;padding:2px 6px;border:0;border-radius:2px;background:transparent;color:var(--bp-secondary);font:12px/1.5 var(--bp-font-ui);cursor:pointer}
+.bni-text-button:hover:not(:disabled){color:var(--bp-ink);text-decoration:underline}
+.bni-text-button:focus-visible{outline:1px solid var(--bp-ink);outline-offset:1px}
+.bni-text-button:disabled{opacity:.6;cursor:default}
+.bni-doc-nav{position:sticky;top:0;z-index:1;display:flex;gap:8px;align-items:center;padding:5px 16px;border-bottom:1px solid var(--bp-line);background:var(--bp-surface)}
+.bni-intro .bni-error{margin:8px 0}

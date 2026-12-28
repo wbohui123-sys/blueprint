@@ -36,5 +36,9 @@ test('回收站条目只提供恢复和永久删除', () => {
   const 条目 = 遍历(回收站).find(node => node.props.className === 'bpc-trash-row');
   assert.equal(条目.props.draggable, undefined);
   assert.equal(条目.props.onDragStart, undefined);
-  assert.deepEqual(遍历(条目).filter(node => node.type === 'button').map(node => node.children[0]), ['恢复', '永久删除']);
+  const 按钮 = 遍历(条目).filter(node => node.type === 'button');
+  assert.deepEqual(按钮.map(node => node.children[0].type), ['svg', 'svg']);
+  assert.deepEqual(按钮.map(node => node.props.title), ['恢复', '永久删除']);
+  assert.deepEqual(按钮.map(node => node.props['aria-label']), ['恢复 N3 旧节点', '永久删除 N3 旧节点']);
+  assert.equal(条目.children[0].props.title, 'N3 旧节点');
 });

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import childProcess, { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { WindowsAgent进程 } from './src/外部agent/WindowsAgent进程.js'
 import { 加载WindowsACL, 运行WindowsAgent } from './src/外部agent/WindowsAgent启动.mjs'
 
@@ -123,6 +125,57 @@ test('Windows Agent 在系统文档无法保护或初始化失败时不启动，
   assert.deepEqual(记录.map(项 => 项[0]), ['创建', '初始化', '启动', '清理'])
 })
 
+test('Windows ACP 连接由同一沙箱启动，只给测试项目与提供方状态目录写权限', async t => {
+  const { 临时目录 } = await 临时范围(t)
+  const 状态 = join(临时目录, 'Kimi 状态'), 原状态 = process.env.KIMI_CODE_HOME
+  const 平台 = Object.getOwnPropertyDescriptor(process, 'platform')
+  const 启动 = childProcess.spawn
+  let 范围
+  try {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    process.env.KIMI_CODE_HOME = 状态
+    childProcess.spawn = (_程序, 参数, 选项) => {
+      assert.match(参数[0], /WindowsAgent启动\.mjs$/)
+      范围 = JSON.parse(参数[1])
+      return 启动(参数[2], 参数.slice(3), 选项)
+    }
+    syncBuiltinESMExports()
+    const { ACP检查账号 } = await import('./src/外部agent/ACP会话.js')
+    const { 程序覆盖 } = await import('./src/外部agent/程序.js')
+    const { Agent按键 } = await import('./src/外部agent/目录.js')
+    const fake = `require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+      const { id } = JSON.parse(line)
+      console.log(JSON.stringify({ id, jsonrpc: '2.0', result: { protocolVersion: 1, authMethods: [] } }))
+    })`
+    程序覆盖.set('kimiCode', { 命令: [process.execPath, '-e', fake] })
+    try { assert.equal(await ACP检查账号(Agent按键.kimiCode), null) }
+    finally { 程序覆盖.delete('kimiCode') }
+    assert.deepEqual(范围.可写目录, [范围.项目, 状态])
+    assert.equal(范围.写权身份, 'kimiCode')
+    assert.notEqual(范围.临时目录, 范围.项目)
+    assert.ok((await stat(状态)).isDirectory())
+    await assert.rejects(stat(范围.临时目录), { code: 'ENOENT' })
+  } finally {
+    childProcess.spawn = 启动
+    syncBuiltinESMExports()
+    Object.defineProperty(process, 'platform', 平台)
+    if (原状态 === undefined) delete process.env.KIMI_CODE_HOME
+    else process.env.KIMI_CODE_HOME = 原状态
+  }
+})
+
+test('同一个 Windows 项目的不同 Agent 使用各自稳定的写入身份', async t => {
+  const 范围 = await 临时范围(t)
+  const 身份 = async 写权身份 => {
+    const 调用 = []
+    await 运行WindowsAgent({ ...范围, 写权身份 }, ['node.exe'], 模拟ACL(调用), () => {})
+    return 调用[0][1].writeSid
+  }
+  assert.equal(await 身份('claudeCode'), await 身份('claudeCode'))
+  assert.notEqual(await 身份('claudeCode'), await 身份('pi'))
+  assert.notEqual(await 身份('pi'), await 身份(undefined))
+})
+
 test('Windows 原生 ACL 允许项目与会话写入，经继承管道返回系统文档与项目外写入被拦截', {
   skip: process.platform !== 'win32', timeout: 40_000,
 }, async t => {
@@ -140,7 +193,8 @@ test('Windows 原生 ACL 允许项目与会话写入，经继承管道返回系�
       }
     })))
   `
-  const spec = WindowsAgent进程({ argv: [process.execPath, '--input-type=module', '-e', 探针] }, 范围)
+  const 宿主入口 = fileURLToPath(new URL('../../../app/package.json', import.meta.url))
+  const spec = WindowsAgent进程({ argv: [process.execPath, '--input-type=module', '-e', 探针] }, { ...范围, 写权身份: 'pi', 宿主入口 })
   const child = spawn(spec.argv[0], spec.argv.slice(1), { env: spec.env, stdio: ['pipe', 'pipe', 'pipe'], signal: t.signal })
   let 输出 = '', 错误 = ''
   child.stdout.setEncoding('utf8').on('data', chunk => { 输出 += chunk })

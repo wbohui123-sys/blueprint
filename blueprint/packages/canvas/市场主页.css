@@ -1,0 +1,30 @@
+.bpc-store-page:has(.bpc-author){background:var(--surface)}
+.bpc-author{
+  --market-font:var(--font-ui);--market-ink:var(--ink);--market-muted:var(--ink-2);--market-rule:var(--hairline);--market-paper:var(--surface);
+  max-width:1200px;margin:0 auto;padding-block:12px 40px
+}
+.bpc-author-head,.bpc-author-tools,.bpc-author-foot,.bpc-author-links,.bpc-author-hint{display:flex;align-items:center;gap:14px;min-width:0}
+.bpc-author-head{flex-wrap:wrap;border-block-end:1px solid var(--hairline);padding-block:10px 20px;margin-bottom:14px;--portrait-size:54px}
+.bpc-author-head .bpc-author-name{flex:1 1 170px;min-width:0;overflow-wrap:anywhere}
+.bpc-author-head h1{font-size:21px;letter-spacing:0;margin:0}
+.bpc-author-head p{white-space:pre-line;margin-block:4px}
+.bpc-author-head small,.bpc-author-foot small,.bpc-author-links,.bpc-author-hint{color:var(--ink-2);font:12px/1.6 var(--font-ui);font-variant-numeric:tabular-nums}
+.bpc-author-foot{flex-wrap:wrap;gap:4px 10px;margin-top:4px}
+.bpc-author-foot small{margin-inline-end:auto}
+.bpc-author-foot small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bpc-author .bp-market-grid{margin-block-start:16px}
+.bpc-author:has(>.bpc-gallery-results){
+  display:flex;flex-direction:column;flex:1;min-height:0;width:100%;padding-block-end:0
+}
+.bpc-author>.bpc-gallery-results>.bp-market-grid{margin-block-start:0}
+.bpc-author>.bp-shelves{flex:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.bpc-author>.bp-shelves button:focus-visible{outline-offset:-1px}
+.bpc-author :is(.bpc-author-head,.bpc-author-foot,.bpc-author-links,.bpc-author-hint) button{
+  display:block;min-width:0;padding:3px 0;border:0;background:none;color:var(--ink);font:500 12px/1.5 var(--font-ui);cursor:pointer;white-space:nowrap}
+.bpc-author .bpc-author-foot button{flex-shrink:0}
+.bpc-author-links{gap:8px;flex-wrap:wrap;margin-top:5px}
+.bpc-author .bpc-author-links button{max-width:100%;text-overflow:ellipsis;overflow:hidden;color:var(--ink-2)}
+.bpc-author :is(.bpc-author-head,.bpc-author-foot,.bpc-author-links,.bpc-author-hint) button:hover{text-decoration:underline;text-underline-offset:3px}
+.bpc-author .bpc-author-hint{padding-block:24px}
+.bpc-author .bp-market-cover .bp-market-node>svg{flex:none}
+@container (max-width:560px){.bpc-author-head{--portrait-size:42px}.bpc-author-tools{flex-basis:100%}.bpc-author{padding-top:0}}

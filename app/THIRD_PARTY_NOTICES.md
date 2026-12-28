@@ -16,6 +16,10 @@ The audio/video thumbnail component is a separate FFmpeg 9.0.2 executable, built
 
 The exact corresponding source archive, LGPL license, upstream LICENSE.md, configure arguments and SHA-256 integrity record are distributed in `runtime/native-resources/media/`. The reproducible preparation command is `node app/scripts/preview-media-assets.mjs`; the source and checksum are pinned in that script. Users do not need Homebrew or Python for file-gallery media previews.
 
+## Eclipse Layout Kernel
+
+Blueprint's drawing layout runs the unmodified Web Worker from [elkjs 0.12.2](https://www.npmjs.com/package/elkjs/v/0.12.2), distributed as a separate same-origin asset. The package declares EPL-2.0 OR GPL-3.0-or-later. Its license is retained beside the worker in `blueprint/packages/studio/vendor/elkjs/`. The corresponding source is available from the [elkjs v0.12.2 release](https://github.com/kieler/elkjs/tree/v0.12.2).
+
 ## DeepSeek Harness
 
 MIT License

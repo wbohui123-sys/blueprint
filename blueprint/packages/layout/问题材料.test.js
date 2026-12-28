@@ -76,6 +76,16 @@ test('安全文件入口补齐未登记的完整路径，缺失文件明确保�
     assert.equal(result.missing[0].path, '作品空间/缺失.md');
 });
 
+test('Windows 提问里的裸盘符路径和不同大小写的 UNC 能定位原文件，编码的井号保留', () => {
+    const refs = 问题材料引用({ question: '看 d:\\Work\\稿.md 和 [图](<\\\\SERVER\\共享\\图%231.png>)' });
+    assert.deepEqual(refs.map(ref => ref.path), ['d:/Work/稿.md', '//SERVER/共享/图#1.png']);
+    const draft = item('稿.md', 'document');
+    draft.history[0].input = 'D:\\WORK\\稿.md';
+    const picture = item('图#1.png');
+    picture.history[0].input = '\\\\server\\共享\\图#1.png';
+    assert.deepEqual(匹配问题材料(refs, [draft, picture], session).entries.map(entry => entry.item.path), ['稿.md', '图#1.png']);
+});
+
 test('多次引用同一材料只展示一次，不从思考或无关文件推断额外需要判断的内容', () => {
     const refs = 问题材料引用({ question: '[底图](作品空间/hero.png) 和 `作品空间/hero.png`', options: [{ label: '可以', description: '比较 sample.wav。' }] });
     const result = 匹配问题材料(refs, [item('作品空间/hero.png'), item('sample.wav', 'audio'), item('无关.png')], session);

@@ -532,6 +532,12 @@ function 注册就绪对话呈现(ctx, projectManager) {
     // 发话走平台「对节点说」、停止走平台「暂停」。链上数小的先选：比 dsh 自己的「子会话只读」（-10）还靠前，图上有这个队员就归我们管。
     ctx.slots.inject("conversation.composer", () => ctx.slots.register({ name: "conversation.composer", id: "blueprint-teammate", priority: -20, locale: "conversation",
         select: owner => 队员会话Of(owner?.sessionId) }, BlueprintTeammateComposer));
+    // 已修改的节点信息先按同一份写入队列保存，未确认写入之前不启动新的一轮。
+    复用入口("conversation.composer.bar", undefined, NativeInput => function BlueprintNodeInput(props) {
+        const pending = useBlueprintNodeInformationPending(props.sessionId);
+        const reason = 译("请先保存节点信息");
+        return h(NativeInput, pending && !props.blocked ? { ...props, blocked: { reason }, placeholder: reason } : props);
+    });
     // 固定模型入口的图标样式。菜单、键盘操作和会话模型仍由原生模型槽提供。
     复用入口("conversation.input.model", undefined, NativeModel => function ComposerModel(props) {
         return h("span", { style: {

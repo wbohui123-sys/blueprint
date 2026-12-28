@@ -32,6 +32,6 @@ test('几档收窄的宽度按让出 80px 圆点、多了「切到 dsh」重算�
     assert.match(找(980), /\.bp-brand-compact\{display:block\}/);
     assert.match(找(820), /\.bp-top \.bp-project-entry\{font-size:0;width:38px/);
     assert.match(找(820), /\.bp-frame \.bp-top \.bp-project-entry\{min-width:0\}/, '顶栏文字钮的最小宽要在最窄一档放开');
-    assert.match(找(820), /\.bp-project-entry\.bp-mode-to-dsh\{font-size:12px/, '「切到 dsh」没有图标，不能缩成空按钮');
+    assert.match(找(820), /\.bp-project-entry\.bp-mode-to-dsh\{font-size:12px/, '「切到 dsh」在窄窗仍保留文字');
     assert.match(找(820), /\.bp-project-entry\.bp-blueprint-name\{font-size:12px/, '蓝图名没有图标，不能缩成空按钮');
 });

@@ -10,6 +10,17 @@ let 读中 = null
 
 /** 和 dsh 账号设置页带的一样（ui-settings-account 的 accountClientMetadata）：版本、语言、时区（秒，东为正）。 */
 const 客户端 = () => ({ version: process.env.DSH_CLIENT_VERSION || '0.0.0', locale: 'zh-CN', timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60 })
+const DeepSeek账号 = ctx => ctx?.get?.('deepseekAccount') ?? ctx?.root?.get?.('deepseekAccount')
+
+/** 与原生头像共用账户资料，只读取用于公开署名的显示名。 */
+export async function 读DeepSeek署名(ctx) {
+  try {
+    const 账号 = DeepSeek账号(ctx)
+    const 资料 = await 账号?.getProfile?.(客户端())
+    const 名 = 资料?.status === 'ready' && typeof 资料.value?.name === 'string' ? 资料.value.name : ''
+    return 名.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 100).replace(/[\uD800-\uDBFF]$/, '')
+  } catch { return '' }
+}
 
 /** dsh 回的 AccountDetails['balance'] → 顶栏用的样子。 */
 export function 规整DeepSeek余额(b) {
@@ -21,7 +32,7 @@ export function 规整DeepSeek余额(b) {
 }
 
 export async function 读DeepSeek余额(ctx, now = Date.now()) {
-  const 账号 = ctx?.get?.('deepseekAccount') ?? ctx?.root?.get?.('deepseekAccount')
+  const 账号 = DeepSeek账号(ctx)
   if (typeof 账号?.getBalance !== 'function') return null
   if (缓.值 !== undefined && now - 缓.时 < DeepSeek余额设置.新鲜) return 缓.值
   读中 ||= Promise.resolve().then(() => 账号.getBalance(客户端())).then(规整DeepSeek余额, () => ({ 失败: true }))

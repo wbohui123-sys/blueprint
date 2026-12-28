@@ -1739,13 +1739,14 @@ function 画左栏页签(){
    ⚠️ 顺带:studio 那条路由上的 `X-Frame-Options: SAMEORIGIN` 也必须撤,
       不撤的话它会把这个跨源的 iframe 直接挡成一片空白。 */
 function 预览网址(会话, 位){
+  const path = String(位).replace(/\\/g, '/');
   if(window.blueprintDesktop?.previewURL) {
-    const url = window.blueprintDesktop.previewURL(会话, String(位));
+    const url = window.blueprintDesktop.previewURL(会话, path);
     if(!url) throw new Error(译('无法创建项目预览地址'));
     return url;
   }
   const 尾 = 'studio/preview/' + encodeURIComponent(会话) + '/'
-           + String(位).split('/').map(encodeURIComponent).join('/');
+           + path.split('/').map(encodeURIComponent).join('/');
   /* 独立 Web 服务的预览:回环有两个写法,谁在外面就用另一个。两个都不是就退回同源
      (局域网 IP 那种情况),那时候窗里存不了东西,但至少不黑屏。 */
   const 另一个 = location.hostname === '127.0.0.1' ? 'localhost'
@@ -1777,7 +1778,7 @@ async function 打开产物(item, reveal = false){
       const response = await fetch(locate ? 'api/artifact-reveal' : 'api/artifact-open', {
         method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({session:item.session, path:item.path})});
       const result = await response.json();
-      toast(result.ok ? locate ? 译('已在 Finder 中定位') : result.revealed ? 译('电脑上没有能打开它的应用，已在文件夹里选中它') : 译('已交给系统打开') : result.message || 译('打开失败'));
+      toast(result.ok ? locate ? 译('已在文件夹中定位') : result.revealed ? 译('电脑上没有能打开它的应用，已在文件夹里选中它') : 译('已交给系统打开') : result.message || 译('打开失败'));
     } catch { toast(译('打开失败，请确认 Blueprint 服务已更新并连接')); }
     return;
   }

@@ -5,11 +5,11 @@ import { createServer } from 'node:http'
 import { existsSync, mkdtempSync, rmSync, mkdirSync, realpathSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { 开信息库, 关信息库, 节点Of, 开节点, 待你的 } from './src/index.js'
+import { 开信息库, 关信息库, 节点Of, 开节点, 待你的, 开场段 } from './src/index.js'
 import { 改外部 } from './src/内核/节点.js'
 import { 程序覆盖 } from './src/外部agent/程序.js'
 import { 写子代理模型 } from './src/外部agent/开关.js'
-import { Codex说, Codex停, Codex在跑, Codex现场, Codex分叉, Codex当前模型, Codex连接参数, 读Codex对话, 关项目Codex, Codex清单, 对话记录相对 } from './src/外部agent/Codex会话.js'
+import { Codex说, Codex停, Codex在跑, Codex现场, Codex分叉, Codex技能目录, Codex当前模型, Codex连接参数, 读Codex对话, 关项目Codex, Codex清单, 对话记录相对, WindowsCodex沙箱参数 } from './src/外部agent/Codex会话.js'
 
 const 在mac = process.platform === 'darwin'
 const 歇 = ms => new Promise(好 => setTimeout(好, ms))
@@ -39,23 +39,26 @@ const 完 = (状 = 'completed') => {
 process.stdin.on('data', d => { 缓 += d; let i; while ((i = 缓.indexOf('\\n')) >= 0) { const l = 缓.slice(0, i); 缓 = 缓.slice(i + 1); if (!l.trim()) continue
   const m = JSON.parse(l), p = m.params || {}
   const 回 = result => out({ id: m.id, result })
+  const 沙箱 = { type: p.sandbox === 'workspace-write' && !剧本[0]?.无沙箱 ? 'workspaceWrite' : 'dangerFullAccess' }
   appendFileSync(${JSON.stringify(记)}, JSON.stringify({ method: m.method, params: m.params, argv: process.argv.slice(2), 网关令牌: !!process.env.BLUEPRINT_MAGPIE_TOKEN }) + '\\n')
   const 原 = 线程们[p.threadId] || { id: 'T1', modelProvider: 'openai', turns: [{ id: 'U1', status: 'completed' }, { id: 'U2', status: 'completed' }] }
   if (m.method === 'initialize') 回({ userAgent: 'fake' })
+  else if (m.method === 'skills/list') 回({ data: [{ cwd: p.cwds[0], skills: [{name:'review'}, {name:'off', enabled:false}], errors: [{message:'broken'}] }] })
   else if (m.method === 'config/read') 回({ config: { model: 'codex-host', model_reasoning_effort: 'ultra' } })
   else if (m.method === 'thread/start') {
     const thread = { id: 'T1', modelProvider: p.modelProvider || 'openai', turns: [] }
-    线程们.T1 = thread; 存(); 回({ thread })
-  } else if (m.method === 'thread/resume') 回({ thread: 原 })
+    线程们.T1 = thread; 存(); 回({ thread, sandbox: 沙箱 })
+  } else if (m.method === 'thread/resume') 回({ thread: 原, sandbox: 沙箱 })
   else if (m.method === 'thread/read') 回({ thread: 原 })
   else if (m.method === 'thread/fork') {
     const id = 'T' + (Object.keys(线程们).length + (线程们.T1 ? 1 : 2))
     const turns = p.lastTurnId ? 原.turns.slice(0, 原.turns.findIndex(turn => turn.id === p.lastTurnId) + 1) : 原.turns
     const thread = { id, modelProvider: p.modelProvider || 原.modelProvider, turns: turns.map(turn => ({ ...turn, id: 'Fork' + turn.id })) }
-    线程们[id] = thread; 存(); 回({ thread })
+    线程们[id] = thread; 存(); 回({ thread, sandbox: 沙箱 })
   } else if (m.method === 'turn/start') {
     第 = readFileSync(${JSON.stringify(记)}, 'utf8').split('\\n').filter(l => l.includes('"turn/start"')).length
     const 幕 = 剧本[Math.min(第 - 1, 剧本.length - 1)]
+    if (幕.fail) { out({ id: m.id, error: { message: '本轮无法启动' } }); continue }
     线 = p.threadId; 回合 = 'U' + 第
     回({ turn: { id: 回合, status: 'inProgress', items: [] } })
     告('turn/started', { turn: { id: 回合 } })
@@ -102,6 +105,14 @@ process.stdin.on('data', d => { 缓 += d; let i; while ((i = 缓.indexOf('\\n'))
   改外部(库, 号, 外 => ({ ...外, 模型: { model: 'codex-fixture', effort: 'medium' } }))
   return { 根, 库, 号, 家, 调用们: () => { try { return readFileSync(记, 'utf8').trim().split('\n').map(l => JSON.parse(l)) } catch { return [] } } }
 }
+
+test('Codex 技能只查询当前项目，不创建线程，排除停用项并保留部分失败状态', { skip: !在mac }, async t => {
+  const { 根, 调用们 } = 搭(t, [])
+  assert.deepEqual(await Codex技能目录(根), { 技能: [{ name: 'review' }], 部分失败: true })
+  const 调用 = 调用们()
+  assert.deepEqual(调用.find(m => m.method === 'skills/list').params.cwds, [根])
+  assert.ok(!调用.some(m => m.method.startsWith('thread/') || m.method.startsWith('turn/')))
+})
 
 test('Codex 原生连接在 macOS 上启用系统代理，保留调用方的网络环境', async () => {
   const env = { HTTPS_PROXY: 'http://127.0.0.1:7897', NO_PROXY: 'localhost' }
@@ -196,14 +207,15 @@ test('Codex 用原生线程接口从指定轮次分叉，保持待机', { skip: 
 
 test('Codex 会话：第一次开会话带开场、之后只送用户的话；做完挂收件（有问号待回答、没有待确认）；对话记录有你说的、它说的、改的文件', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
   const { 根, 库, 号, 调用们 } = 搭(t, [{ say: '三张概念图出好了。', img: 'gen.png', 实际: { model: 'codex-actual', effort: 'high' } }, { say: '要换成雨夜吗？', img: 'gen.png' }])
-  assert.equal(await Codex说(根, 号, '先出主角', { 开场: '你是图上的「美术概念」。' }), 'start')
+  const 开场 = 开场段(根, 号)
+  assert.equal(await Codex说(根, 号, '先出主角', { 开场 }), 'start')
   const 服务 = Codex清单().find(x => x.根 === 根)
   assert.ok(服务?.pid && 服务.起于 > 0, '在做的时候当前运行里有它（带起点）')
   await 等到(() => !Codex在跑(根, 号) && 节点Of(库, 号).外部?.state === 'done', '第一轮做完')
   assert.deepEqual(Codex清单().filter(x => x.根 === 根), [], '做完服务就关，不挂着')
   await 等到(() => { try { process.kill(服务.pid, 0); return false } catch { return true } }, '服务进程退了')
   const 一 = 调用们().find(c => c.method === 'turn/start')
-  assert.equal(一.params.input[0].text, '你是图上的「美术概念」。\n\n先出主角')
+  assert.equal(一.params.input[0].text, 开场 + '\n\n先出主角')
   assert.equal(调用们().find(c => c.method === 'thread/start').params.approvalPolicy, 'never')
   assert.deepEqual(调用们()[0].argv, ['app-server', ...(在mac ? ['--enable', 'respect_system_proxy'] : [])], '启动参数允许系统代理并保留 Codex 自己的记忆偏好')
   assert.equal(节点Of(库, 号).外部.线程, 'T1', '会话号记下')
@@ -221,6 +233,31 @@ test('Codex 会话：第一次开会话带开场、之后只送用户的话；�
   assert.equal(条们[0].文, '先出主角', '记录里只有用户的话，不带开场')
   assert.deepEqual([条们[4].model, 条们[4].effort], ['codex-actual', 'high'])
   assert.deepEqual(await Codex当前模型(根, { model: 'codex-selected' }), { model: 'codex-selected', effort: 'ultra' })
+})
+
+test('Windows Codex 开启、恢复和分叉均使用写入沙箱，拒绝未确认沙箱的会话', { skip: process.platform !== 'win32' }, async t => {
+  const { 根, 号, 库, 调用们 } = 搭(t, [{ say: '第一轮。' }, { say: '第二轮。' }])
+  assert.equal(await Codex说(根, 号, '第一次'), 'start')
+  await 等到(() => 节点Of(库, 号).外部?.state === 'done' && !Codex在跑(根, 号), '首轮完成')
+  assert.equal(await Codex说(根, 号, '续聊'), 'start')
+  await 等到(() => 节点Of(库, 号).外部?.state === 'done' && !Codex在跑(根, 号), '续聊完成')
+  assert.ok((await Codex分叉(根, 节点Of(库, 号), 'U1', '分支')).会话)
+  for (const 方法 of ['thread/start', 'thread/resume', 'thread/fork']) {
+    const 请求 = 调用们().find(调用 => 调用.method === 方法)
+    assert.equal(请求.params.sandbox, 'workspace-write')
+    assert.deepEqual(请求.argv.slice(-4), WindowsCodex沙箱参数())
+  }
+  for (const 请求 of 调用们().filter(调用 => 调用.method === 'turn/start')) {
+    assert.equal(请求.params.sandboxPolicy.type, 'workspaceWrite')
+    assert.deepEqual(请求.params.sandboxPolicy.writableRoots, [根])
+  }
+})
+
+test('Windows Codex 缺少工作区写入沙箱时不会下发用户任务', { skip: process.platform !== 'win32' }, async t => {
+  const { 根, 号, 调用们 } = 搭(t, [{ 无沙箱: true }])
+  await assert.rejects(Codex说(根, 号, '不应发送'), /未确认 Windows 工作区写入沙箱/)
+  assert.ok(调用们().some(调用 => 调用.method === 'thread/start'))
+  assert.ok(!调用们().some(调用 => 调用.method === 'turn/start'))
 })
 
 test('Codex 选 Low 时，开线程和恢复线程后的每一轮都显式使用 Low', { skip: !在mac }, async t => {
@@ -257,7 +294,7 @@ test('Codex 会话：在做的时候说话插进这一轮（steer）；暂停打
   await Codex停(根, 号)
 })
 
-test('Codex 会话（11-30 记 39）：图上的结构变过，下一次送话前面带上新的分工表；送过一次就算看到了', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
+test('Codex 会话：送话时只补自己的新关系，成功后不重复', { skip: !在mac && '项目边界只在 macOS 上做得到' }, async t => {
   const { 根, 库, 号, 调用们 } = 搭(t, [{ say: '好了。' }])
   await Codex说(根, 号, '先出主角', { 开场: '你是图上的「美术概念」。' })
   await 等到(() => !Codex在跑(根, 号) && 节点Of(库, 号).外部?.state === 'done', '第一轮做完')
@@ -265,8 +302,21 @@ test('Codex 会话（11-30 记 39）：图上的结构变过，下一次送话�
   await Codex说(根, 号, '再来一版', { 开场: '不该再带' })
   await 等到(() => !Codex在跑(根, 号) && 调用们().filter(c => c.method === 'turn/start').length === 2, '第二轮做完')
   const 二 = 调用们().filter(c => c.method === 'turn/start')[1].params.input[0].text
-  assert.ok(二.includes('后来的地图') && 二.endsWith('\n\n再来一版') && !二.includes('不该再带'), '带上新的分工表，不带开场')
+  assert.ok(二.includes('后来的地图') && 二.endsWith('\n\n再来一版') && !二.includes('不该再带'), '带上自己的新关系')
+  开节点(库, { 名字: '无相邻关系的节点' })
   await Codex说(根, 号, '第三版', { 开场: '不该再带' })
   await 等到(() => 调用们().filter(c => c.method === 'turn/start').length === 3, '第三轮发出')
   assert.equal(调用们().filter(c => c.method === 'turn/start')[2].params.input[0].text, '第三版', '没再变：只送用户的话')
+})
+
+test('Codex 拒绝启动本轮时，下一轮会重新发送未送达的关系', { skip: !在mac }, async t => {
+  const { 根, 库, 号, 调用们 } = 搭(t, [{ say: '先完成。' }, { fail: true }, { say: '重试成功。' }])
+  await Codex说(根, 号, '先开始', { 开场: 开场段(根, 号) })
+  await 等到(() => !Codex在跑(根, 号) && 节点Of(库, 号).外部?.state === 'done', '先完成一轮')
+  开节点(库, { 名字: '美术上游', 插在前面: 号 })
+  await assert.rejects(Codex说(根, 号, '这一轮发不出'), /本轮无法启动/)
+  await Codex说(根, 号, '重试')
+  await 等到(() => !Codex在跑(根, 号) && 节点Of(库, 号).外部?.state === 'done', '重试完成')
+  const 发送 = 调用们().filter(c => c.method === 'turn/start').map(c => c.params.input[0].text)
+  for (const 内容 of 发送.slice(1)) assert.match(内容, /直接上游 .*美术上游/)
 })

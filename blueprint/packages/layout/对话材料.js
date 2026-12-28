@@ -87,20 +87,17 @@ async function 读取对话材料(sessionId, { signal, fetcher = fetch } = {}) {
     }
 }
 function 对话材料预览(session, path) {
+    const normalized = path.replace(/\\/g, '/');
     if (window.blueprintDesktop?.previewURL) {
-        const url = window.blueprintDesktop.previewURL(session, path);
+        const url = window.blueprintDesktop.previewURL(session, normalized);
         if (!url) throw new Error(译('无法创建项目预览地址'));
         return url;
     }
-    const url = new URL('/studio/preview/' + encodeURIComponent(session) + '/' + path.split('/').map(encodeURIComponent).join('/'), location.href);
+    const url = new URL('/studio/preview/' + encodeURIComponent(session) + '/' + normalized.split('/').map(encodeURIComponent).join('/'), location.href);
     // 与文件廊的预览入口一致，回环地址换一个主机名，避免被内置浏览器当作应用页面拦截。
     if (url.hostname === '127.0.0.1') url.hostname = 'localhost';
     else if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
     return url.href;
-}
-function 对话材料文件地址(session, path) {
-    const segment = value => encodeURIComponent(value).replace(/%3A/gi, ':');
-    return 'dsh-resource://file/session/' + segment(session) + '/' + path.replace(/\\/g, '/').split('/').map(segment).join('/');
 }
 /** 交给电脑上的应用打开；没有应用能开时后台退一步在 Finder 里选中它（revealed）。 */
 async function 系统打开材料(item, reveal = false) {
@@ -134,13 +131,16 @@ async function 打开对话材料(ctx, item, 预览 = null) {
     }
     if (预览) return 预览(item);
     if (!sidebar) return 系统打开材料(item);
-    sidebar.openResource(对话材料文件地址(item.session, item.path));
+    const cwd = ctx.get('sessions')?.list?.getSnapshot?.()?.byId?.[item.session]?.cwd;
+    sidebar.openResource(await 预览文件地址(item.session, item.path, cwd));
 }
 // 对话里点名写过的文件，后来可能被删了（节点重排、删节点时连带删掉），点开只弹「文件不存在」，用户以为读不了（11-26 截图）。
 // 每段对话打开时建一份查询（新开、刷新才会再查），按路径记住结果：问 dsh 的 api/file（HEAD），只有回 404 才算删了，查不了的照旧当在。
-// 相对路径照会话的文件夹找；项目根下没有、记忆夹里有的，点开会去记忆夹那一份（工具栏.js 记忆夹地址），也算在。
+// 相对路径照会话的文件夹找；项目根下没有、记忆夹里有的，点开会去记忆夹那一份（文件预览.js），也算在。
 function 文件查询(根, 发 = fetch) {
     const 记 = new Map();
+    const Windows路径 = value => /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(value);
+    const Windows项目 = Windows路径(String(根 || ''));
     const 问 = 绝对 => {
         if (!记.has(绝对)) 记.set(绝对, (async () => {
             try {
@@ -153,11 +153,13 @@ function 文件查询(根, 发 = fetch) {
         return 记.get(绝对);
     };
     return async 路 => {
-        const p = String(路 || '').replace(/^\.\//, '');
+        let p = String(路 || '');
+        if (Windows项目 || Windows路径(p)) p = p.replace(/\\/g, '/');
+        p = p.replace(/^(?:\.\/)+/, '');
         if (!p) return null;
         if (/^(\/|[A-Za-z]:[\\/])/.test(p)) return 问(p);
         if (!根 || p.split(/[\\/]/).includes('..')) return null;
-        const 底 = String(根).replace(/\/+$/, ''), 在 = await 问(底 + '/' + p);
+        const 底 = (Windows项目 ? String(根).replace(/\\/g, '/') : String(根)).replace(/\/+$/, ''), 在 = await 问(底 + '/' + p);
         if (在 !== false || p.startsWith('.blueprint/')) return 在;
         return 问(底 + '/.blueprint/memory/' + p);
     };

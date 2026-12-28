@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, symlink, realpath, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { 检查产物, 允许产物路径 } from './src/借来的/产物.js'
+import { 检查产物, 允许产物路径, 项目内产物路径 } from './src/借来的/产物.js'
 import { 产物路径, 产物引用, 汇集产物, 安全产物文件, 打开本地产物 } from './src/产物.js'
 import { 列目录 } from './src/文件夹.js'
 import { Session, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
@@ -14,6 +14,17 @@ const nativeResult = (session, id, text, meta) => session.append('tool/result', 
   message: createToolResultMessage({ callId: ToolCallId(id), isError: false, content: [{ type: 'text', text }] }), ...(meta ? { meta } : {}) }, { surfaceOp: 'append' })
 const nativeText = (session, text) => session.append('assistant/message', { turn: 1, step: 1, stream: [],
   message: createAssistantMessage({ source: { provider: 'fixture', model: 'directory' }, content: [{ type: 'text', text }] }) }, { surfaceOp: 'append' })
+
+test('Windows 项目归属识别盘符、UNC、大小写和不同的斜杠', () => {
+  const root = 'C:\\Users\\测试 用户\\Blueprint'
+  assert.equal(项目内产物路径(root, 'c:/users/测试 用户/BLUEPRINT'), '')
+  assert.equal(项目内产物路径(root, 'c:/users/测试 用户/BLUEPRINT/作品\\封面.png'), '作品/封面.png')
+  assert.equal(项目内产物路径(root, 'C:/Users/测试 用户/Blueprint-另一个/封面.png'), null)
+  assert.equal(项目内产物路径(root, 'D:/Blueprint/封面.png'), null)
+  const share = '\\\\fileserver\\Team\\Blueprint'
+  assert.equal(项目内产物路径(share, '//FILESERVER/team/blueprint/素材/封面.png'), '素材/封面.png')
+  assert.equal(项目内产物路径(share, '//fileserver/other/blueprint/素材/封面.png'), null)
+})
 
 async function fixture(t) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'blueprint-worktree-artifacts-')))

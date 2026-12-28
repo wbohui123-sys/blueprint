@@ -1,12 +1,6 @@
 window.__ModuleLoader__.load({
   id: "@blueprint/platform",
   factory: (require) => {
-    // 驾驶舱的几页（11-13，平台说明 3.5、四、五、六）：左窗「插槽」页签（「任务」页签和全局设置里的「底座」「预设」11-21 撤了）。
-    // 11-14 夜插槽页重画，11-16 定成五个位置（节点前、轮前、轮中、轮后、节点后，样稿乙）；在它下面放一块挪到图纸卡后面的 ＋。
-    // 段二（11-22 晚）：关卡整个撤了（宿主 B 撤了「节点后」这个位置和 handover、human 两个底座）——插槽页只剩四个位置：
-    // 节点前 › 一轮（轮前 · 轮中 · 轮后）；"停不停（等你放行、跑检查）"那一栏、会停下的块右上的小黑块、跑哪条命令都撤了。
-    // 11-18 收敛：Chief of Staff（命令栏）开 Owner，Owner 请 Worker；节点、任务、状态都在内核里。
-    // 数据都从 /studio/api/platform 读写（studio 的 平台入口.js）；改完服务端推图纸，这里自己再读一遍。
     const React = require("react");
     const h = React.createElement;
 
@@ -108,481 +102,632 @@ function 接上语言(ctx) {
   }, 'blueprint: 界面语言')
 }
 
+const 节点标志们 = new Map([["普通","data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkRlZXBTZWVrPC90aXRsZT48cGF0aCBkPSJNMjMuNzQ4IDQuNDgyYy0uMjU0LS4xMjQtLjM2NC4xMTMtLjUxMi4yMzQtLjA1MS4wMzktLjA5NC4wOS0uMTM3LjEzNi0uMzcyLjM5Ny0uODA2LjY1Ny0xLjM3My42MjYtLjgyOS0uMDQ2LTEuNTM3LjIxNC0yLjE2My44NDgtLjEzMy0uNzgyLS41NzUtMS4yNDgtMS4yNDctMS41NDgtLjM1Mi0uMTU2LS43MDgtLjMxMS0uOTU1LS42NS0uMTcyLS4yNDEtLjIxOS0uNTEtLjMwNS0uNzc0LS4wNTUtLjE2LS4xMS0uMzIzLS4yOTMtLjM1LS4yLS4wMzEtLjI3OC4xMzYtLjM1Ni4yNzYtLjMxMy41NzItLjQzNCAxLjIwMi0uNDIyIDEuODQuMDI3IDEuNDM2LjYzMyAyLjU4IDEuODM4IDMuMzkzLjEzNy4wOTMuMTcyLjE4Ny4xMjkuMzIzLS4wODIuMjgtLjE4LjU1Mi0uMjY2LjgzMy0uMDU1LjE3OS0uMTM3LjIxNy0uMzI5LjE0YTUuNTI2IDUuNTI2IDAgMDEtMS43MzYtMS4xOGMtLjg1Ny0uODI4LTEuNjMxLTEuNzQyLTIuNTk3LTIuNDU4YTExLjM2NSAxMS4zNjUgMCAwMC0uNjg5LS40NzFjLS45ODUtLjk1Ny4xMy0xLjc0My4zODgtMS44MzYuMjctLjA5OC4wOTMtLjQzMi0uNzc5LS40MjgtLjg3Mi4wMDQtMS42Ny4yOTUtMi42ODcuNjg0YTMuMDU1IDMuMDU1IDAgMDEtLjQ2NS4xMzcgOS41OTcgOS41OTcgMCAwMC0yLjg4My0uMTAyYy0xLjg4NS4yMS0zLjM5IDEuMTAyLTQuNDk3IDIuNjIzQy4wODIgOC42MDYtLjIzMSAxMC42ODQuMTUyIDEyLjg1Yy40MDMgMi4yODQgMS41NjkgNC4xNzUgMy4zNiA1LjY1MyAxLjg1OCAxLjUzMyAzLjk5NyAyLjI4NCA2LjQzOCAyLjE0IDEuNDgyLS4wODUgMy4xMzMtLjI4NCA0Ljk5NC0xLjg2LjQ3LjIzNC45NjIuMzI3IDEuNzguMzk3LjYzLjA1OSAxLjIzNi0uMDMgMS43MDUtLjEyOC43MzUtLjE1Ni42ODQtLjgzNy40MTktLjk2MS0yLjE1NS0xLjAwNC0xLjY4Mi0uNTk1LTIuMTEzLS45MjYgMS4wOTYtMS4yOTYgMi43NDYtMi42NDIgMy4zOTItNy4wMDMuMDUtLjM0Ny4wMDctLjU2NSAwLS44NDUtLjAwNC0uMTcuMDM1LS4yMzcuMjMtLjI1NmE0LjE3MyA0LjE3MyAwIDAwMS41NDUtLjQ3NWMxLjM5Ni0uNzYzIDEuOTYtMi4wMTUgMi4wOTMtMy41MTcuMDItLjIzLS4wMDQtLjQ2Ny0uMjQ3LS41ODh6TTExLjU4MSAxOGMtMi4wODktMS42NDItMy4xMDItMi4xODMtMy41Mi0yLjE2LS4zOTIuMDI0LS4zMjEuNDcxLS4yMzUuNzYzLjA5LjI4OC4yMDcuNDg2LjM3MS43MzkuMTE0LjE2Ny4xOTIuNDE2LS4xMTMuNjAzLS42NzMuNDE2LTEuODQyLS4xNC0xLjg5Ny0uMTY3LTEuMzYxLS44MDItMi41LTEuODYtMy4zMDEtMy4zMDctLjc3NC0xLjM5My0xLjIyNC0yLjg4Ny0xLjI5OC00LjQ4Mi0uMDItLjM4Ni4wOTMtLjUyMi40NzctLjU5MmE0LjY5NiA0LjY5NiAwIDAxMS41MjktLjAzOWMyLjEzMi4zMTIgMy45NDYgMS4yNjUgNS40NjggMi43NzQuODY4Ljg2IDEuNTI1IDEuODg3IDIuMjAyIDIuODkxLjcyIDEuMDY2IDEuNDk0IDIuMDgyIDIuNDggMi45MTQuMzQ4LjI5Mi42MjUuNTE0Ljg5MS42NzctLjgwMi4wOS0yLjE0LjExLTMuMDU0LS42MTR6bTEtNi40NGEuMzA2LjMwNiAwIDAxLjQxNS0uMjg3LjMwMi4zMDIgMCAwMS4yLjI4OC4zMDYuMzA2IDAgMDEtLjMxLjMwNy4zMDMuMzAzIDAgMDEtLjMwNC0uMzA4em0zLjExIDEuNTk2Yy0uMi4wODEtLjM5OS4xNTEtLjU5LjE2YTEuMjQ1IDEuMjQ1IDAgMDEtLjc5OC0uMjU0Yy0uMjc0LS4yMy0uNDctLjM1OC0uNTUyLS43NThhMS43MyAxLjczIDAgMDEuMDE2LS41ODhjLjA3LS4zMjctLjAwOC0uNTM3LS4yMzktLjcyNy0uMTg3LS4xNTYtLjQyNi0uMTk5LS42ODgtLjE5OWEuNTU5LjU1OSAwIDAxLS4yNTQtLjA3OGMtLjExLS4wNTQtLjItLjE5LS4xMTQtLjM1OC4wMjgtLjA1NC4xNi0uMTg2LjE5Mi0uMjEuMzU2LS4yMDIuNzY3LS4xMzYgMS4xNDYuMDE2LjM1Mi4xNDQuNjE4LjQwOCAxLjAwMS43ODIuMzkxLjQ1MS40NjIuNTc2LjY4NS45MTQuMTc2LjI2NS4zMzYuNTM3LjQ0NS44NDguMDY3LjE5NS0uMDE5LjM1NC0uMjUuNDUyeiIgZmlsbD0iIzAwMCI+PC9wYXRoPjwvc3ZnPg=="],["codex","data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkNvZGV4PC90aXRsZT48cGF0aCBkPSJNMTkuNTAzIDBINC40OTZBNC40OTYgNC40OTYgMCAwMDAgNC40OTZ2MTUuMDA3QTQuNDk2IDQuNDk2IDAgMDA0LjQ5NiAyNGgxNS4wMDdBNC40OTYgNC40OTYgMCAwMDI0IDE5LjUwM1Y0LjQ5NkE0LjQ5NiA0LjQ5NiAwIDAwMTkuNTAzIDB6IiBmaWxsPSIjZmZmIj48L3BhdGg+PHBhdGggZD0iTTkuMDY0IDMuMzQ0YTQuNTc4IDQuNTc4IDAgMDEyLjI4NS0uMzEyYzEgLjExNSAxLjg5MS41NCAyLjY3MyAxLjI3NS4wMS4wMS4wMjQuMDE3LjAzNy4wMjFhLjA5LjA5IDAgMDAuMDQzIDAgNC41NSA0LjU1IDAgMDEzLjA0Ni4yNzVsLjA0Ny4wMjIuMTE2LjA1N2E0LjU4MSA0LjU4MSAwIDAxMi4xODggMi4zOTljLjIwOS41MS4zMTMgMS4wNDEuMzE1IDEuNTk1YTQuMjQgNC4yNCAwIDAxLS4xMzQgMS4yMjMuMTIzLjEyMyAwIDAwLjAzLjExNWMuNTk0LjYwNy45ODggMS4zMyAxLjE4MyAyLjE3LjI4OSAxLjQyNS0uMDA3IDIuNzEtLjg4NyAzLjg1NGwtLjEzNi4xNjZhNC41NDggNC41NDggMCAwMS0yLjIwMSAxLjM4OC4xMjMuMTIzIDAgMDAtLjA4MS4wNzZjLS4xOTEuNTUxLS4zODMgMS4wMjMtLjc0IDEuNDk0LS45IDEuMTg3LTIuMjIyIDEuODQ2LTMuNzExIDEuODM4LTEuMTg3LS4wMDYtMi4yMzktLjQ0LTMuMTU3LTEuMzAyYS4xMDcuMTA3IDAgMDAtLjEwNS0uMDI0Yy0uMzg4LjEyNS0uNzguMTQzLTEuMjA0LjEzOGE0LjQ0MSA0LjQ0MSAwIDAxLTEuOTQ1LS40NjYgNC41NDQgNC41NDQgMCAwMS0xLjYxLTEuMzM1Yy0uMTUyLS4yMDItLjMwMy0uMzkyLS40MTQtLjYxN2E1LjgxIDUuODEgMCAwMS0uMzctLjk2MSA0LjU4MiA0LjU4MiAwIDAxLS4wMTQtMi4yOTguMTI0LjEyNCAwIDAwLjAwNi0uMDU2LjA4NS4wODUgMCAwMC0uMDI3LS4wNDggNC40NjcgNC40NjcgMCAwMS0xLjAzNC0xLjY1MSAzLjg5NiAzLjg5NiAwIDAxLS4yNTEtMS4xOTIgNS4xODkgNS4xODkgMCAwMS4xNDEtMS42Yy4zMzctMS4xMTIuOTgyLTEuOTg1IDEuOTMzLTIuNjE4LjIxMi0uMTQxLjQxMy0uMjUxLjYwMS0uMzMuMjE1LS4wODkuNDMtLjE2NC42NDYtLjIyN2EuMDk4LjA5OCAwIDAwLjA2NS0uMDY2IDQuNTEgNC41MSAwIDAxLjgyOS0xLjYxNSA0LjUzNSA0LjUzNSAwIDAxMS44MzctMS4zODh6bTMuNDgyIDEwLjU2NWEuNjM3LjYzNyAwIDAwMCAxLjI3MmgzLjYzNmEuNjM3LjYzNyAwIDEwMC0xLjI3MmgtMy42MzZ6TTguNDYyIDkuMjNhLjYzNy42MzcgMCAwMC0xLjEwNi42MzFsMS4yNzIgMi4yMjQtMS4yNjYgMi4xMzZhLjYzNi42MzYgMCAxMDEuMDk1LjY0OWwxLjQ1NC0yLjQ1NWEuNjM2LjYzNiAwIDAwLjAwNS0uNjRMOC40NjIgOS4yM3oiIGZpbGw9InVybCgjbG9iZS1pY29ucy1jb2RleC1fUl8wXykiPjwvcGF0aD48ZGVmcz48bGluZWFyR3JhZGllbnQgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIGlkPSJsb2JlLWljb25zLWNvZGV4LV9SXzBfIiB4MT0iMTIiIHgyPSIxMiIgeTE9IjMiIHkyPSIyMSI+PHN0b3Agc3RvcC1jb2xvcj0iI0IxQTdGRiI+PC9zdG9wPjxzdG9wIG9mZnNldD0iLjUiIHN0b3AtY29sb3I9IiM3QTlERkYiPjwvc3RvcD48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMzOTQxRkYiPjwvc3RvcD48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48L3N2Zz4="],["claude-code","data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkNsYXVkZSBDb2RlPC90aXRsZT48cGF0aCBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yMC45OTggMTAuOTQ5SDI0djMuMTAyaC0zdjMuMDI4aC0xLjQ4N1YyMEgxOHYtMi45MjFoLTEuNDg3VjIwSDE1di0yLjkyMUg5VjIwSDcuNDg4di0yLjkyMUg2VjIwSDQuNDg3di0yLjkyMUgzVjE0LjA1SDBWMTAuOTVoM1Y1aDE3Ljk5OHY1Ljk0OXpNNiAxMC45NDloMS40ODhWOC4xMDJINnYyLjg0N3ptMTAuNTEgMEgxOFY4LjEwMmgtMS40OXYyLjg0N3oiIGZpbGw9IiNEOTc3NTciIGZpbGwtcnVsZT0iZXZlbm9kZCI+PC9wYXRoPjwvc3ZnPg=="],["antigravity","data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkFudGlncmF2aXR5PC90aXRsZT48bWFzayBoZWlnaHQ9IjIzIiBpZD0ibG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0wLV9SXzBfIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB3aWR0aD0iMjQiIHg9IjAiIHk9IjEiPjxwYXRoIGQ9Ik0yMS43NTEgMjIuNjA3YzEuMzQgMS4wMDUgMy4zNS4zMzUgMS41MDgtMS41MDhDMTcuNzMgMTUuNzQgMTguOTA0IDEgMTIuMDM3IDEgNS4xNyAxIDYuMzQyIDE1Ljc0LjgxNSAyMS4xYy0yLjAxIDIuMDA5LjE2NyAyLjUxMSAxLjUwNyAxLjUwNiA1LjE5Mi0zLjUxNyA0Ljg1Ny05LjcxNCA5LjcxNS05LjcxNCA0Ljg1NyAwIDQuNTIyIDYuMTk3IDkuNzE0IDkuNzE1eiIgZmlsbD0iI2ZmZiI+PC9wYXRoPjwvbWFzaz48ZyBtYXNrPSJ1cmwoI2xvYmUtaWNvbnMtYW50aWdyYXZpdHktMC1fUl8wXykiPjxnIGZpbHRlcj0idXJsKCNsb2JlLWljb25zLWFudGlncmF2aXR5LTEtX1JfMF8pIj48cGF0aCBkPSJNLTEuMDE4LTMuOTkyYy0uNDA4IDMuNTkxIDIuNjg2IDYuODkgNi45MSA3LjM3IDQuMjI1LjQ4IDcuOTgtMi4wNDMgOC4zODctNS42MzMuNDA4LTMuNTktMi42ODYtNi44OS02LjkxLTcuMzctNC4yMjUtLjQ3OS03Ljk4IDIuMDQzLTguMzg3IDUuNjMzeiIgZmlsbD0iI0ZGRTQzMiI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0yLV9SXzBfKSI+PHBhdGggZD0iTTE1LjI2OSA3Ljc0N2MxLjA1OCA0LjU1NyA1LjY5MSA3LjM3NCAxMC4zNDggNi4yOTMgNC42NTctMS4wODIgNy41NzUtNS42NTMgNi41MTYtMTAuMjEtMS4wNTgtNC41NTYtNS42OTEtNy4zNzQtMTAuMzQ4LTYuMjkyLTQuNjU3IDEuMDgyLTcuNTc1IDUuNjUzLTYuNTE2IDEwLjIxeiIgZmlsbD0iI0ZDNDEzRCI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0zLV9SXzBfKSI+PHBhdGggZD0iTS0xMi40NDMgMTAuODA0YzEuMzM4IDQuNzAzIDcuMzYgNy4xMSAxMy40NTMgNS4zNzggNi4wOTItMS43MzMgOS45NDctNi45NSA4LjYxLTExLjY1MkM4LjI4Mi0uMTczIDIuMjYtMi41OC0zLjgzMy0uODQ4LTkuOTI1Ljg4NC0xMy43OCA2LjEtMTIuNDQzIDEwLjgwNHoiIGZpbGw9IiMwMEI5NUMiPjwvcGF0aD48L2c+PGcgZmlsdGVyPSJ1cmwoI2xvYmUtaWNvbnMtYW50aWdyYXZpdHktNC1fUl8wXykiPjxwYXRoIGQ9Ik0tMTIuNDQzIDEwLjgwNGMxLjMzOCA0LjcwMyA3LjM2IDcuMTEgMTMuNDUzIDUuMzc4IDYuMDkyLTEuNzMzIDkuOTQ3LTYuOTUgOC42MS0xMS42NTJDOC4yODItLjE3MyAyLjI2LTIuNTgtMy44MzMtLjg0OC05LjkyNS44ODQtMTMuNzggNi4xLTEyLjQ0MyAxMC44MDR6IiBmaWxsPSIjMDBCOTVDIj48L3BhdGg+PC9nPjxnIGZpbHRlcj0idXJsKCNsb2JlLWljb25zLWFudGlncmF2aXR5LTUtX1JfMF8pIj48cGF0aCBkPSJNLTcuNjA4IDE0LjcwM2MzLjM1MiAzLjQyNCA5LjEyNiAzLjIwOCAxMi44OTYtLjQ4MyAzLjc3LTMuNjkgNC4xMDgtOS40NTkuNzU2LTEyLjg4M0MyLjY5LTIuMDg3LTMuMDgzLTEuODcxLTYuODUzIDEuODJjLTMuNzcgMy42OS00LjEwOCA5LjQ1OC0uNzU1IDEyLjg4M3oiIGZpbGw9IiMwMEI5NUMiPjwvcGF0aD48L2c+PGcgZmlsdGVyPSJ1cmwoI2xvYmUtaWNvbnMtYW50aWdyYXZpdHktNi1fUl8wXykiPjxwYXRoIGQ9Ik05LjkzMiAyNy42MTdjMS4wNCA0LjQ4MiA1LjM4NCA3LjMwMyA5LjcgNi4zIDQuMzE2LTEuMDAyIDYuOTcxLTUuNDQ4IDUuOTMtOS45My0xLjA0LTQuNDgzLTUuMzg0LTcuMzA0LTkuNy02LjMwMS00LjMxNiAxLjAwMi02Ljk3MSA1LjQ0OC01LjkzIDkuOTN6IiBmaWxsPSIjMzE4NkZGIj48L3BhdGg+PC9nPjxnIGZpbHRlcj0idXJsKCNsb2JlLWljb25zLWFudGlncmF2aXR5LTctX1JfMF8pIj48cGF0aCBkPSJNMi41NzItOC4xODVDLjM5Mi0zLjMyOSAyLjc3OCAyLjQ3MiA3LjkgNC43NzFjNS4xMjIgMi4zIDExLjA0Mi4yMjcgMTMuMjIyLTQuNjMgMi4xOC00Ljg1NS0uMjA1LTEwLjY1Ni01LjMyNy0xMi45NTUtNS4xMjItMi4zLTExLjA0Mi0uMjI3LTEzLjIyMiA0LjYzeiIgZmlsbD0iI0ZCQkMwNCI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS04LV9SXzBfKSI+PHBhdGggZD0iTS0zLjI2NyAzOC42ODZjLTUuMjc3LTIuMDcyIDMuNzQyLTE5LjExNyA1Ljk4NC0yNC44MyAyLjI0My01LjcxMiA4LjM0LTguNjY0IDEzLjYxNi02LjU5MiA1LjI3OCAyLjA3MSAxMS41MzMgMTMuNDgyIDkuMjkgMTkuMTk1LTIuMjQyIDUuNzEzLTIzLjYxMyAxNC4yOTgtMjguODkgMTIuMjI3eiIgZmlsbD0iIzMxODZGRiI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS05LV9SXzBfKSI+PHBhdGggZD0iTTI4LjcxIDE3LjQ3MWMtMS40MTMgMS42NDktNS4xLjgwOC04LjIzNi0xLjg3OC0zLjEzNS0yLjY4Ny00LjUzMS02LjIwMS0zLjExOC03Ljg1IDEuNDEyLTEuNjQ5IDUuMS0uODA4IDguMjM1IDEuODc4czQuNTMyIDYuMiAzLjExOSA3Ljg1eiIgZmlsbD0iIzc0OUJGRiI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0xMC1fUl8wXykiPjxwYXRoIGQ9Ik0xOC4xNjMgOS4wNzdjNS44MSAzLjkzIDEyLjUwMiA0LjE5IDE0Ljk0Ni41NzcgMi40NDMtMy42MTItLjI4Ny05LjcyNy02LjA5OC0xMy42NTgtNS44MS0zLjkzMS0xMi41MDItNC4xOS0xNC45NDYtLjU3Ny0yLjQ0MyAzLjYxMi4yODcgOS43MjcgNi4wOTggMTMuNjU4eiIgZmlsbD0iI0ZDNDEzRCI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0xMS1fUl8wXykiPjxwYXRoIGQ9Ik0tLjkxNSAyLjY4NGMtMS40NCAzLjQ3My0uOTcgNi45NjcgMS4wNSA3LjgwNCAyLjAyLjgzNyA0LjgyNC0xLjMgNi4yNjQtNC43NzIgMS40NC0zLjQ3My45Ny02Ljk2Ny0xLjA1LTcuODA0LTIuMDItLjgzNy00LjgyNCAxLjMtNi4yNjQgNC43NzJ6IiBmaWxsPSIjRkZFRTQ4Ij48L3BhdGg+PC9nPjwvZz48ZGVmcz48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjE3LjU4NyIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktMS1fUl8wXyIgd2lkdGg9IjE5LjgzOCIgeD0iLTMuMjg4IiB5PSItMTEuOTE3Ij48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSIxLjExNyI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjM4LjU2NSIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktMi1fUl8wXyIgd2lkdGg9IjM4LjkiIHg9IjQuMjUxIiB5PSItMTMuNDkzIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSI1LjQiPjwvZmVHYXVzc2lhbkJsdXI+PC9maWx0ZXI+PGZpbHRlciBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgaGVpZ2h0PSIzNi41MTciIGlkPSJsb2JlLWljb25zLWFudGlncmF2aXR5LTMtX1JfMF8iIHdpZHRoPSI0MC45NTUiIHg9Ii0yMS44ODkiIHk9Ii0xMC41OTIiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ij48L2ZlRmxvb2Q+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIj48L2ZlQmxlbmQ+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl85NzdfMTE1IiBzdGREZXZpYXRpb249IjQuNTkxIj48L2ZlR2F1c3NpYW5CbHVyPjwvZmlsdGVyPjxmaWx0ZXIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIGhlaWdodD0iMzYuNTE3IiBpZD0ibG9iZS1pY29ucy1hbnRpZ3Jhdml0eS00LV9SXzBfIiB3aWR0aD0iNDAuOTU1IiB4PSItMjEuODg5IiB5PSItMTAuNTkyIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSI0LjU5MSI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjM2LjU5NSIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktNS1fUl8wXyIgd2lkdGg9IjM2LjYzMiIgeD0iLTE5LjA5OSIgeT0iLTEwLjI3OCI+PGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiPjwvZmVGbG9vZD48ZmVCbGVuZCBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiPjwvZmVCbGVuZD48ZmVHYXVzc2lhbkJsdXIgcmVzdWx0PSJlZmZlY3QxX2ZvcmVncm91bmRCbHVyXzk3N18xMTUiIHN0ZERldmlhdGlvbj0iNC41OTEiPjwvZmVHYXVzc2lhbkJsdXI+PC9maWx0ZXI+PGZpbHRlciBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgaGVpZ2h0PSIzNC4wODciIGlkPSJsb2JlLWljb25zLWFudGlncmF2aXR5LTYtX1JfMF8iIHdpZHRoPSIzMy41MzMiIHg9Ii45ODEiIHk9IjguNzU4Ij48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSI0LjM2MyI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjM1LjI3NiIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktNy1fUl8wXyIgd2lkdGg9IjM1Ljk3OCIgeD0iLTYuMTQzIiB5PSItMjEuNjU5Ij48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSIzLjk1NCI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjQ2LjUyMyIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktOC1fUl8wXyIgd2lkdGg9IjQ1LjExNCIgeD0iLTExLjk2IiB5PSItLjQ2Ij48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSIzLjUzMSI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjI0LjA1NCIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktOS1fUl8wXyIgd2lkdGg9IjI1LjA5NCIgeD0iMTAuNDg1IiB5PSIuNTgiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ij48L2ZlRmxvb2Q+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIj48L2ZlQmxlbmQ+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl85NzdfMTE1IiBzdGREZXZpYXRpb249IjMuMTU5Ij48L2ZlR2F1c3NpYW5CbHVyPjwvZmlsdGVyPjxmaWx0ZXIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIGhlaWdodD0iMzAuMDA3IiBpZD0ibG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0xMC1fUl8wXyIgd2lkdGg9IjMzLjUwOCIgeD0iNS44MzMiIHk9Ii0xMi40NjciPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ij48L2ZlRmxvb2Q+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIj48L2ZlQmxlbmQ+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl85NzdfMTE1IiBzdGREZXZpYXRpb249IjIuNjY5Ij48L2ZlR2F1c3NpYW5CbHVyPjwvZmlsdGVyPjxmaWx0ZXIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIGhlaWdodD0iMjYuMTUxIiBpZD0ibG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0xMS1fUl8wXyIgd2lkdGg9IjIyLjE5NCIgeD0iLTguMzU1IiB5PSItOC44NzYiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ij48L2ZlRmxvb2Q+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIj48L2ZlQmxlbmQ+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl85NzdfMTE1IiBzdGREZXZpYXRpb249IjMuMzAzIj48L2ZlR2F1c3NpYW5CbHVyPjwvZmlsdGVyPjwvZGVmcz48L3N2Zz4="],["pi","data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjE2NS4yOSAxNjUuMjkgNDY5LjQzIDQ2OS40MyI+CiAgPHBhdGggZmlsbD0iI0YwOTA4MiIgZD0iTTE2NS4yOSAxNjUuMjlINTE3LjM2VjQwMEg0MDBWMjgyLjY1SDE2NS4yOVoiLz4KICA8cGF0aCBmaWxsPSIjNEQ5QUJGIiBkPSJNMTY1LjI5IDI4Mi42NUgyODIuNjVWNDAwSDQwMFY1MTcuMzZIMjgyLjY1VjYzNC43MkgxNjUuMjlaIi8+CiAgPHBhdGggZmlsbD0iI0YxQkU1OCIgZD0iTTUxNy4zNiA0MDBINjM0LjcyVjYzNC43Mkg1MTcuMzZaIi8+Cjwvc3ZnPgo="],["kimi-code","data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjUiIHZpZXdCb3g9IjAgMCAyNCAyNSIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICA8c3R5bGU+QG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyayl7LmxvZ29tYXJre2ZpbGw6I2ZmZn19PC9zdHlsZT4KICA8cGF0aCBkPSJNMjEuNzIwMiAwLjkzOTk0MUMyMi45NTAyIDAuOTM5OTQxIDIzLjk1MDIgMS45Mzk5NCAyMy45NTAyIDMuMTY5OTRDMjMuOTUwMiA0LjM5OTk0IDIyLjk1MDIgNS4zOTk5NCAyMS43MjAyIDUuMzk5OTRIMTkuNzUwMkMxOS42MDAyIDUuMzk5OTQgMTkuNDkwMiA1LjI3OTk0IDE5LjQ5MDIgNS4xMzk5NFYzLjE2OTk0QzE5LjQ5MDIgMS45Mzk5NCAyMC40OTAyIDAuOTM5OTQxIDIxLjcyMDIgMC45Mzk5NDFaIiBmaWxsPSIjMTc4M0ZGIi8+CiAgPHBhdGggZD0iTTkuMzkgMTMuOTUwMUwxNy44MiA1LjU5MDEyQzE3Ljk4IDUuNDMwMTIgMTcuODkgNS4xMjAxMiAxNy42OCA1LjEyMDEySDEzLjE0QzEzLjE0IDUuMTIwMTIgMTMuMDQgNS4xNDAxMiAxMyA1LjE4MDEyTDMuOTIgMTQuMTkwMUMzLjc4IDE0LjMzMDEgMy41NyAxNC4yMTAxIDMuNTcgMTMuOTgwMVY1LjM5MDEyQzMuNTcgNS4yNDAxMiAzLjQ3IDUuMTIwMTIgMy4zNSA1LjEyMDEySDAuMjE5OTk5QzAuMDk5OTk5MyA1LjEyMDEyIDAgNS4yNDAxMiAwIDUuMzkwMTJWMjMuOTIwMUMwIDI0LjA3MDEgMC4wOTk5OTkzIDI0LjE5MDEgMC4yMTk5OTkgMjQuMTkwMUgzLjM1QzMuNDcgMjQuMTkwMSAzLjU3IDI0LjA3MDEgMy41NyAyMy45MjAxVjIwLjE0MDFDMy41NyAyMC4wNjAxIDMuNiAxOS45ODAxIDMuNjUgMTkuOTMwMUw2LjQ3IDE3LjE0MDFDNi41NCAxNy4wNzAxIDYuNjMgMTcuMDYwMSA2LjcxIDE3LjExMDFMMTQuMjQgMjIuNjUwMUMxNS40NyAyMy40ODAxIDE2Ljg1IDIzLjk5MDEgMTguMjUgMjQuMTQwMUMxOC4zNyAyNC4xNTAxIDE4LjQ4IDI0LjAzMDEgMTguNDggMjMuODcwMVYyMC4zMTAxQzE4LjQ4IDIwLjE3MDEgMTguNCAyMC4wNjAxIDE4LjI5IDIwLjA1MDFDMTcuNDcgMTkuOTIwMSAxNi42NiAxOS42MDAxIDE1Ljk0IDE5LjExMDFMOS40MiAxNC4zOTAxQzkuMjggMTQuMzAwMSA5LjI3IDE0LjA3MDEgOS4zOSAxMy45NTAxWiIgY2xhc3M9ImxvZ29tYXJrIiBmaWxsPSIjMTIxMjEyIi8+Cjwvc3ZnPgo="],["minimax-code","data:image/png;base64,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"],["grok","data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjMTY4NTc4IiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGhlaWdodD0iMWVtIiBzdHlsZT0iZmxleDpub25lO2xpbmUtaGVpZ2h0OjEiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjFlbSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+R3JvazwvdGl0bGU+PHBhdGggZD0iTTkuMjcgMTUuMjlsNy45NzgtNS44OTdjLjM5MS0uMjkuOTUtLjE3NyAxLjEzNy4yNzIuOTggMi4zNjkuNTQyIDUuMjE1LTEuNDEgNy4xNjktMS45NTEgMS45NTQtNC42NjcgMi4zODItNy4xNDkgMS40MDZsLTIuNzExIDEuMjU3YzMuODg5IDIuNjYxIDguNjExIDIuMDAzIDExLjU2Mi0uOTUzIDIuMzQxLTIuMzQ0IDMuMDY2LTUuNTM5IDIuMzg4LTguNDJsLjAwNi4wMDdjLS45ODMtNC4yMzIuMjQyLTUuOTI0IDIuNzUtOS4zODMuMDYtLjA4Mi4xMi0uMTY0LjE3OS0uMjQ4bC0zLjMwMSAzLjMwNXYtLjAxTDkuMjY3IDE1LjI5Mk03LjYyMyAxNi43MjNjLTIuNzkyLTIuNjctMi4zMS02LjgwMS4wNzEtOS4xODQgMS43NjEtMS43NjMgNC42NDctMi40ODMgNy4xNjYtMS40MjVsMi43MDUtMS4yNWE3LjgwOCA3LjgwOCAwIDAwLTEuODI5LTFBOC45NzUgOC45NzUgMCAwMDUuOTg0IDUuODNjLTIuNTMzIDIuNTM2LTMuMzMgNi40MzYtMS45NjIgOS43NjQgMS4wMjIgMi40ODctLjY1MyA0LjI0Ni0yLjM0IDYuMDIyLS41OTkuNjMtMS4xOTkgMS4yNTktMS42ODIgMS45MjVsNy42Mi02LjgxNSI+PC9wYXRoPjwvc3ZnPg=="],["zcode","data:image/png;base64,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"]]);
+
     const 接口 = "/studio/api/platform";
     const 会话Of = node => node?.nodeSession || node?.session || "";
-    /** 认项目用的会话：图纸给的项目根会话优先（还没开始的那一块没有自己的会话，也能打开它的页）。 */
-    const 项目Of = node => node?.root || 会话Of(node);
+    const 目标Of = node => {
+      const 项目 = node?.root, session = 会话Of(node);
+      if (!项目 && !session) return null;
+      return { ...(项目 ? { 项目 } : { session }), ...(node?.id != null ? { 编号: node.id, 单节点: "1" } : {}) };
+    };
+    const 能挂 = 钩 => 钩.插法 === "mount";
+    const 自带技能名 = 技 => 技.名 === "divide" ? 译("Blueprint 节点分工") : 技.名;
+    const 是规则 = 钩 => 钩.时机 === "start" && 钩.插法 === "insert";
 
-    /** `session` 是项目的会话；也可以是 `{ 大师 }`（11-23 专家自己那一层插槽，所有项目共用，不带项目）。 */
-    async function 平台请求(session, body) {
-      const 专 = session && typeof session === "object" ? session.大师 : null;
-      const url = body ? 接口 : 专 != null ? `${接口}?大师=${encodeURIComponent(专)}` : `${接口}?session=${encodeURIComponent(session)}`;
-      const response = await fetch(url, { method: body ? "POST" : "GET", credentials: "same-origin", cache: "no-store",
-        ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(专 != null ? { 大师: 专, ...body } : { session, ...body }) } : {}) });
+    async function 平台请求(查询, 动作, signal) {
+      const url = 动作 ? 接口 : 接口 + "?" + new URLSearchParams(查询);
+      const response = await fetch(url, { method: 动作 ? "POST" : "GET", credentials: "same-origin", cache: "no-store", signal,
+        ...(动作 ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...查询, ...动作 }) } : {}) });
       const data = await response.json().catch(() => null);
       if (!data) throw new Error(译("这一页的服务还没加载，重启 Blueprint 后再打开"));
       if (!data.ok) throw new Error(data.message || 译("操作失败"));
       return data.value;
     }
 
-    /** 读平台视图；active 时每 5 秒再读一次（节点跑着时剩余任务会变）。返回 [value, 错, 改]。 */
-    function use平台(session, active) {
+    function use平台(目标, active, 写插槽) {
       use界面语言(React);
-      const [value, setValue] = React.useState(null), [错, set错] = React.useState(""), [忙, set忙] = React.useState(false);
-      const alive = React.useRef(true);
-      React.useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-      const 键 = session && typeof session === "object" ? "大师:" + session.大师 : session;
-      const 读 = React.useCallback(() => session ? 平台请求(session).then(v => { if (alive.current) { setValue(v); set错(""); } }, e => { if (alive.current) set错(e.message); }) : null, [键]);
-      React.useEffect(() => { if (!active) return; void 读(); const t = setInterval(读, 5000); return () => clearInterval(t); }, [active, 读]);
-      const 改 = async body => {
+      const [value, setValue] = React.useState(null);
+      const [错, set错] = React.useState("");
+      const [忙, set忙] = React.useState(false);
+      const 读请求 = React.useRef(null);
+      const 正在改 = React.useRef(false);
+      React.useEffect(() => {
+        if (!active || !目标) return;
+        const 读 = async () => {
+          if (正在改.current || 读请求.current) return;
+          const 请求 = new AbortController();
+          读请求.current = 请求;
+          try {
+            const v = await 平台请求(目标, null, 请求.signal);
+            if (!请求.signal.aborted) { setValue(v); set错(""); }
+          } catch (e) {
+            if (!请求.signal.aborted) set错(e.message);
+          } finally {
+            if (读请求.current === 请求) 读请求.current = null;
+          }
+        };
+        void 读();
+        const timer = setInterval(读, 5000);
+        const 更新 = event => {
+          if (!目标.项目 || event.detail?.root !== 目标.项目 || String(event.detail.id) !== String(目标.编号)) return;
+          读请求.current?.abort();
+          读请求.current = null;
+          void 读();
+        };
+        window.addEventListener("blueprint-node-information-changed", 更新);
+        return () => {
+          clearInterval(timer);
+          window.removeEventListener("blueprint-node-information-changed", 更新);
+          读请求.current?.abort();
+          读请求.current = null;
+        };
+      }, [active]);
+      const 改 = async 动 => {
+        if (正在改.current) return null;
+        正在改.current = true;
+        读请求.current?.abort();
         set忙(true);
-        try { const v = await 平台请求(session, body); if (alive.current) { setValue(v); set错(""); } return v; }
-        catch (e) { if (alive.current) set错(e.message); return null; }
-        finally { if (alive.current) set忙(false); }
+        try {
+          const 请求 = 平台请求(目标, 目标.大师 ? { 基于:value?.插槽指纹, 已有稿:value?.已有稿, ...动 } : 动);
+          if (目标.大师) 写插槽?.(请求);
+          const v = await 请求;
+          setValue(v); set错("");
+          return v;
+        } catch (e) { set错(e.message); return null; }
+        finally { 正在改.current = false; set忙(false); }
       };
       return [value, 错, 改, 忙];
     }
 
-    // 11-18：三种节点（Chief of Staff 开部门；Owner 请自己的 Worker）。Platform（11-20 由 Integrator 改名）是岗位叫 Platform 的 Owner。
-    const 种类名 = { chief: "Chief of Staff", owner: "Owner", worker: "Worker" };
-    const 标题名 = 节 => 节.种类 === "chief" ? "Chief of Staff" : 节.名字;
-    const 节点类型名 = 节 => 节.类型 === "普通" ? 译("通用")
-      : 节.类型 === "专家" ? 节.大师 || 译("自定义节点")
-      : 节.类型 || 种类名[节.种类] || 节.种类 || 译("节点");
-    const 头 = 节 => h("header", { className: "bpp-head" }, h("span", null, `${节点类型名(节)} · ${节.编号}`), h("h2", null, 标题名(节)));
-    const 空 = 文 => h("p", { className: "bpp-empty" }, 文);
-    const 段 = (题, 说明, ...内容) => h("section", { className: "bpp-section" }, h("h3", null, 题), 说明 ? h("p", { className: "bpp-note" }, 说明) : null, ...内容);
+    const 空 = 文 => h("p", { className: "bpp-none" }, 文);
     const 错条 = 错 => 错 ? h("p", { className: "bpp-error", role: "alert" }, 错) : null;
+    const 框 = (名, 内, key) => h("label", { className: "bpp-seg-f", key }, h("span", null, 名), 内);
+    const 选框 = (值, 改, 项们, 忙 = false) => h("select", { value: 值, disabled: 忙, onChange: e => 改(e.target.value) },
+      项们.map(([v, 名]) => h("option", { key: v, value: v }, 名)));
 
-    /** 一个设置的输入：布尔用勾，列表用逗号分开的字，数字用数字框，其余用字。 */
-    function 设置框({ 设, 值, 改 }) {
-      const 默认 = 设.默认;
-      if (typeof 默认 === "boolean") return h("label", { className: "bpp-setting" }, h("input", { type: "checkbox", checked: 值 ?? 默认, onChange: e => 改(e.target.checked) }), h("span", null, 设.说明 || 设.键));
-      if (Array.isArray(默认)) return h("label", { className: "bpp-setting is-text" }, h("span", null, 设.说明 || 设.键),
-        h("input", { type: "text", defaultValue: (值 ?? 默认).join(", "), onBlur: e => 改(e.target.value.split(/[，,\s]+/).map(x => x.trim()).filter(Boolean)) }));
-      if (typeof 默认 === "number") return h("label", { className: "bpp-setting is-text" }, h("span", null, 设.说明 || 设.键),
-        h("input", { type: "number", defaultValue: 值 ?? 默认, onBlur: e => 改(Number(e.target.value)) }));
-      return h("label", { className: "bpp-setting is-text" }, h("span", null, 设.说明 || 设.键), h("input", { type: "text", defaultValue: 值 ?? 默认 ?? "", onBlur: e => 改(e.target.value) }));
-    }
-
-    // ── 插槽（11-14 夜起；11-16 定成五个位置，用户认的样稿乙）──
-    // 用户 11-16：「一个节点，一发言轮，一次工作」；五个位置 节点前、轮前、轮中、轮后、节点后，每处能插很多块；「轮前有一个 salience 选择机」「不要单一个通用轮前，没有意义」。
-    // 轮前＝页（一页＝一个 when: tactic 的插件）：两页以上每一轮选择机挑一页，一页每一轮都放它（host 的 selector.js）；别的四处插几块全放，轮中每块自己定时机（每一步、跑命令前……）。
-    // 「所有要填的东西都变成图片中的一个结构，图之外没有结构」：插着的每一条都是图上的一块，图下面只放选中那一块的编辑。
-    // 改的都存进这个项目那一层（host 的 条.js），自带的第一次存时整份拷过来。带代码的几条，时刻、停不停由代码定，只改字。
-    const 工具字 = () => ({ bash: 译("跑命令"), open_node: 译("开新一块"), write: 译("写文件"), edit: 译("改文件"), state: 译("改状态") });
-    const 是段 = 项 => (项.插.钩们 || []).some(钩 => 钩.时机 === "tactic");
-    const 段时 = 项 => (项.插.钩们 || []).find(钩 => 钩.时机 === "tactic")?.什么时候 || "";
-    /** 一个钩子的时刻键（工具、词按名字分）：和 host 条.js 的 时刻键 一样。 */
-    const 格键 = 钩 => 钩.插法 === "mount" ? "mount"
-      : 钩.时机 === "on-tool" ? `tool:${(钩.工具们 || []).join(",")}${钩.之后 ? ":after" : ""}`
-      : 钩.时机 === "on-content" ? `content:${(钩.词们 || []).join(",")}`
-      : 钩.时机;
-    /** 时刻落在图上哪一处：开头（压缩以后算重新开头）、结尾，别的都在每一轮里。 */
-    const 处Of = 键 => 键 === "start" || 键 === "after-compaction" ? "start" : "round";
-    /** 「轮中」一格里有好几个时刻；节点前、轮后各只有一个，点开的那一格就说明了时刻（11-24 用户：「把在那个时刻去掉，因为用户点开的位置就有这个信息了」）。 */
-    const 轮中时刻 = ["step", "tool:bash", "tool:open_node", "tool:write,edit"];
-    const 在轮中 = 键 => !["start", "after-compaction", "turn-end", "finish", "tactic"].includes(键);
-    /** 一处、一个时刻给人看的名字和一句解释。 */
-    function 格名(键) {
-      if (键 === "start") return [译("节点开工时"), 译("节点开工的时候")];
-      if (键 === "tactic") return ["Tactic", 译("只有一条 Tactic，每一轮都做它；两条以上，每一轮由选择机挑一条")];
-      if (键 === "turn-start") return [译("每一轮开头"), 译("每次被叫醒")];
-      if (键 === "step") return [译("每一步"), 译("每做一步之前")];
-      if (键 === "turn-end") return [译("这一轮停下前"), 译("一轮做完、要停下的时候")];
-      if (键 === "after-compaction") return [译("压缩以后"), 译("上下文被压缩以后，重新开头")];
-      if (键 === "mount") return [译("放在手边"), 译("当成技能放在旁边，它要用时自己取")];
-      if (键 === "switch") return [译("开关"), 译("不挂在哪个时刻，装上就算开着")];
-      if (键.startsWith("tool:")) {
-        const [, 们, 后] = 键.split(":"), 名 = 们.split(",").map(t => 工具字()[t] || t).join("、");
-        return 后 ? [译("{tool}以后", { tool: 名 }), 译("{tool}以后", { tool: 名 })] : [译("{tool}前", { tool: 名 }), 译("要{tool}之前", { tool: 名 })];
-      }
-      if (键.startsWith("content:")) {
-        const 词 = 键.slice(8).split(",").map(w => `「${w}」`).join("");
-        return [译("说到{words}时", { words: 词 }), 译("这一轮进来的话里有{words}", { words: 词 })];
-      }
-      return [键, ""];
-    }
-    /** 这一块的插槽图：开头、每一轮、结尾三处各插着的、还能插的（现成的、没装上的）；中间的页插着的、还能加的（哪种节点都能装）。 */
-    function 插槽图(value, 节) {
-      const 目录 = new Map(value.目录.map(插 => [插.名, 插]));
-      const 可用 = 插 => 插 && !插.底座 && !插.错们.length && (!插.适用 || 插.适用.includes(节.种类));
-      const 收到 = 节.插件们.map(项 => ({ ...项, 插: 目录.get(项.plugin) })).filter(项 => 可用(项.插));
-      // 这条线上说了不要的（删掉的）：图上不画（11-25 用户：「不要这个残留，直接删掉」），只在那一处 ＋ 的「用现成的」里列着，选了就放回来。
-      const 不要 = (节.不要们 || []).map(项 => ({ ...项, 插: 目录.get(项.plugin), 不要: true })).filter(项 => 可用(项.插));
-      const 插着 = 收到;
-      // 11-16 起目录里有框架的块（名＝编号）和架子上的（名＝架子:插件名）；能插的从架子拿，已经有同名的不再列。
-      const 有名 = new Set([...收到, ...不要].map(项 => 项.插.原名 || 项.插.名));
-      const 能插 = [...value.目录.filter(插 => String(插.名).startsWith("架子:") && 可用(插) && !有名.has(插.原名)).map(插 => ({ plugin: 插.名, 插 })), ...不要];
-      const 处们 = { start: { 插着: [], 能插: [] }, round: { 插着: [], 能插: [] } };
-      const 摆 = (项, 边) => {
-        if (是段(项)) return;
-        const 钩们 = (项.插.钩们 || []).filter(钩 => 钩.时机 !== "tactic");
-        if (!钩们.length) { 处们.round[边].push({ ...项, 钩: null }); return; }
-        const 放过 = new Set();
-        for (const 钩 of 钩们) { const 处 = 处Of(格键(钩)); if (!放过.has(处)) { 放过.add(处); 处们[处][边].push({ ...项, 钩 }); } }
+    const 编辑草稿们 = new Map();
+    const 空编辑草稿 = Object.freeze({});
+    const 草稿监听们 = new Set();
+    const 订阅编辑草稿 = fn => { 草稿监听们.add(fn); return () => 草稿监听们.delete(fn); };
+    function use编辑草稿(键, 本机 = false) {
+      const 本机键 = "blueprint.slotDraft." + 键;
+      React.useState(() => {
+        if (本机 && !编辑草稿们.has(键)) try {
+          const 值 = JSON.parse(localStorage.getItem(本机键));
+          if (值 && typeof 值 === "object") 编辑草稿们.set(键, 值);
+        } catch {}
+        return null;
+      });
+      const 稿 = React.useSyncExternalStore(订阅编辑草稿, () => 编辑草稿们.get(键) || 空编辑草稿);
+      const 改稿 = 文 => {
+        if (Object.keys(文).length) 编辑草稿们.set(键, 文);
+        else 编辑草稿们.delete(键);
+        if (本机) try {
+          if (编辑草稿们.has(键)) localStorage.setItem(本机键,JSON.stringify(文));
+          else localStorage.removeItem(本机键);
+        } catch {}
+        for (const fn of 草稿监听们) fn();
       };
-      插着.forEach(项 => 摆(项, "插着"));
-      能插.forEach(项 => 摆(项, "能插"));
-      return { 处们, 段们: 收到.filter(是段), 不要段们: [], 能加段: 能插.filter(是段) };
+      const 清稿 = () => {
+        if (编辑草稿们.get(键) === 稿) 改稿({});
+      };
+      return [稿, 改稿, 清稿];
     }
-    /** 装在哪一处：调设置从那一处（装在谁身上管谁和它下面）。 */
-    const 装处 = (来自, 节) => 是专家层(节.编号) && 来自 === `专家 ${节.编号.slice(7)}` ? 节.编号 : 来自 === 节.编号 ? `node:${节.编号}` : 来自 === "整个项目" ? "project"
-      : /^所有 /.test(来自) ? `kind:${来自.slice(3)}` : /^专家 /.test(来自) ? `master:${来自.slice(3)}` : `node:${来自}`;
-    // ── 逐层（11-18 用户：保存、删掉都能选层；看的时候每块是哪一层的要一眼分得清，挑的样稿甲；11-24 改成逐层查找，host 框架.js 开头）──
-    // 一条线从远到近：builtin 自带（只读）、everywhere 所有项目、project 本项目；类型三层（builtin-kind:、everywhere-kind:、kind:）；
-    // 专家两层（builtin-master: 自带、master: 用户那层）；node:编号 只这个节点。同一块几层里可以各有一份，节点收到最近的一份。
-    const 层前缀们 = [["builtin-kind:", "自带", "类型"], ["everywhere-kind:", "用户", "类型"], ["kind:", "项目", "类型"],
-      ["builtin-master:", "自带", "专家"], ["master:", "用户", "专家"], ["node:", "项目", "节点"]];
-    /** 拆开一层：{ 源: 自带|用户|项目, 底: 所有|类型|专家|节点, 名 }。节点卡的编号（N1）也当「节点」那一层认。 */
-    const 拆层 = 层 => {
-      const s = String(层 || "");
-      if (s === "builtin") return { 源: "自带", 底: "所有", 名: "" };
-      if (s === "everywhere") return { 源: "用户", 底: "所有", 名: "" };
-      if (s === "project") return { 源: "项目", 底: "所有", 名: "" };
-      const 前 = 层前缀们.find(([p]) => s.startsWith(p));
-      return 前 ? { 源: 前[1], 底: 前[2], 名: s.slice(前[0].length) } : { 源: "项目", 底: "节点", 名: s };
-    };
-    const 是只读 = 层 => 拆层(层).源 === "自带";
-    const 是专家层 = 层 => 拆层(层).底 === "专家";
-    const 是类型层 = 层 => 拆层(层).底 === "类型";
-    // 11-24 用户：「本节点，本项目，所有项目」——保存、删掉的框只列这三档（专家节点多一档专家那层）；「这一类」不再列（这块原来就住在那一层的照旧列出来，好就地存）。
-    const 所有项目 = "everywhere";
-    // 后台给每个节点它的线（线Of，host 框架.js）；没给照最简单的。
-    const 线Of = 节 => Array.isArray(节.线) && 节.线.length ? 节.线 : ["builtin", "everywhere", "project", `node:${节.编号}`];
-    const 类名 = 层 => { const 名 = 拆层(层).名; return 种类名[名] || 名; };
-    // 只有一个的那一种（Chief of Staff）：没有"这一类"和"只这个节点"之分，只有两层——全部节点、它自己（11-19 用户：「cos 没有存到同一种的选项，只有这个和全部」）。
-    // 它自己那一层存在 kind:chief（模板里它的块本来就在那儿，存预设也带得走）；以前存成 node:0 的也算它自己的。
-    const 独一 = 节 => !!节 && 节.种类 === "chief";
-    const 独标 = { chief: "CoS" };
-    /** 给人看的叫法：Chief of Staff 叫名字，别的叫编号。 */
-    const 称Of = 节 => 专家页(节) ? 译("专家「{n}」", { n: 节.编号.slice(7) }) : 独一(节) ? (种类名[节.种类] || 节.编号) : 节.编号;
-    /** 写到哪一层：用户能写的照旧；自带的只读，换成用户那层对应的（自带→所有项目、自带·某类→所有项目·某类、专家自带→这位专家）。 */
-    const 写处 = 层 => !是只读(层) ? 层 : 层 === "builtin" ? 所有项目 : 层.replace(/^builtin-master:/, "master:").replace(/^builtin-kind:/, "everywhere-kind:");
-    /** 这一层是不是这个节点自己的那一层。 */
-    // 11-24：点「dsh 自带」这类虚块时没传节点，以前读 节.编号 就整页崩（专家页「高级」里点它白屏）。
-    const 自己层 = (层, 节) => 层.startsWith("node:") || 层 === 节?.编号 || (独一(节) && 层 === `kind:${节.种类}`);
-    /** 保存、删掉、图例里列出来的层，从远到近。`在`：这一块现在住的那一层（Chief of Staff 以前存成 node:0 的，就地认）。 */
-    const 列层Of = (节, 在) => 独一(节) ? ["project", 在 && 在.startsWith("node:") ? 在 : `kind:${节.种类}`] : 线Of(节);
-    /** 这一页是不是专家自己那一层（不是某个项目里的节点）。 */
-    function 专家页(节) { return String(节?.编号 || "").startsWith("master:"); }
-    /** 一层给人看的名字：自带、所有项目、本项目、所有 Worker、专家「plan」、只 N3；Chief of Staff 自己那层是「只 Chief of Staff」。 */
-    const 层字 = (层, 节) => {
-      if (独一(节) && 自己层(层, 节)) return 译("只 {n}", { n: 称Of(节) });
-      const { 源, 底, 名 } = 拆层(层);
-      if (底 === "所有") return 源 === "自带" ? 译("自带") : 源 === "用户" ? 译("所有项目") : 译("本项目");
-      if (底 === "类型") return 源 === "自带" ? 译("自带 · 所有 {kind}", { kind: 类名(层) }) : 源 === "用户" ? 译("所有项目 · 所有 {kind}", { kind: 类名(层) }) : 译("所有 {kind}", { kind: 类名(层) });
-      if (底 === "专家") return 源 === "自带" ? 译("专家「{n}」自带", { n: 名 }) : 译("专家「{n}」", { n: 名 });
-      return 译("只 {n}", { n: 名 });
-    };
-    /** 角标上的字：自带 sys、所有项目 all、本项目 prj、这一类 ro、专家 ex、只这个节点写它的编号（Chief of Staff 写 CoS）。 */
-    const 层标 = (层, 节) => { if (独一(节) && 自己层(层, 节)) return 独标[节.种类] || 节.编号;
-      const { 源, 底, 名 } = 拆层(层);
-      return 源 === "自带" ? "sys" : 源 === "用户" ? (底 === "专家" ? "ex" : "all") : 底 === "所有" ? "prj" : 底 === "类型" ? "ro" : 名; };
-    const 层类 = (层, 节) => 自己层(层, 节) ? "t-node" : 是只读(层) || 拆层(层).底 === "所有" ? "t-sys" : "t-ro";
-    const 层签 = (层, 节) => h("i", { className: "bpp-lv " + 层类(层, 节) }, 层标(层, 节));
-    const 无 = 文 => h("p", { className: "bpp-none" }, 文);
-    const 字名 = (字们, 字) => 字们.length > 1 ? 字.文件.replace(/\.md$/, "") : 译("放什么");
-    const 框 = (名, 内) => h("label", { className: "bpp-seg-f" }, h("span", null, 名), 内);
-    const 选框 = (值, 设, 们) => h("select", { value: 值, onChange: e => 设(e.target.value) }, 们.map(([v, 名]) => h("option", { key: v, value: v }, 名)));
 
-    /**
-     * 一条的编辑（新写一条也用它）：标题、时刻（页是"什么时候挑它"）、放什么。带代码的时刻只读。（"停不停"段二随关卡撤了。）
-     * 11-18 保存分层（用户：「任何一条保存的时候，可以选择仅限此节点／仅限此类节点／全部节点」），删掉也分层（这一块住到哪一层，就列到哪一层）。
-     * 11-19 用户：「就一个小的保存按钮，点击之后弹出一个框，选择存成那种形式」——下面只留一个小的「保存」，点了在它上面弹一个框，一层一行，
-     * 没有默认的那一个，每行写着点了谁会变；「删掉」也弹同一个框。Chief of Staff 只有两行：它自己、全部节点。
-     */
-    function 条编辑({ value, 节, 项, 新, 忙, 存, 拿走, 收 }) {
-      const 钩 = 项 ? (项.钩 || 项.插.钩们[0]) : null;
-      const 程序 = !!项?.插.程序, 段 = 新 ? 新.时刻 === "tactic" : 是段(项);
-      const 能挪 = !新 && !程序 && (项.插.钩们 || []).length === 1;
-      /** 这一块现在住的那一份（新写的没有）。 */
-      const 在 = 新 ? null : (项.范围 || 装处(项.来自, 节));
-      // 每一块只有一份，改就是全改（11-24 用户：「是不是应该不要那么多版本，就是只有一个版本，改就是全改」「改吧，就一个保存键，没有那么多」）：
-      // 保存、删掉都作用在它住的那一份；自带的只读，存成用户那层对应的一份（自带原文留着，还原用）。
-      // 新写一条：专家（专家页、专家节点）放这位专家那层，别的放所有项目。
-      const 原地 = 新 ? (节.大师 ? `master:${节.大师}` : 所有项目) : 写处(在);
-      const 原 = 新 ? { 题: "", 时刻: 新.时刻, 什么时候: "", 字们: { "放什么.md": "" } }
-        : { 题: 项.插.标题, 时刻: 格键(钩), 什么时候: 段时(项),
-          字们: Object.fromEntries((项.插.字们 || []).map(字 => [字.文件, 字.文.replace(/\s+$/, "")])) };
-      const [稿, set稿] = React.useState(原);
-      const 设 = 键 => v => set稿({ ...稿, [键]: v });
-      const 改过 = JSON.stringify(稿) !== JSON.stringify(原);
-      const 字们 = 新 ? [{ 文件: "放什么.md" }] : (项.插.字们 || []);
-      const 缺字 = 字们.length && !Object.values(稿.字们).some(文 => String(文).trim());
-      const 齐 = 稿.题.trim() && !缺字 && !忙;
-      // 只在「轮中」那一格里选是哪一刻；别的格点开的位置就是时刻，不再问。
-      const 时刻名们 = (新 ? 新.可选 : 能挪 && 在轮中(原.时刻) ? [...new Set([...轮中时刻, 原.时刻])] : [原.时刻]).map(键 => [键, 格名(键)[0]]);
-      const 保存到 = 层 => () => {
-        if (新) return 存({ 标题: 稿.题, 时刻: 稿.时刻, 什么时候: 稿.什么时候, 文字: 稿.字们["放什么.md"], 位置: 层 });
-        const 动 = { 插件: 项.plugin, 编号: 节.编号, 到: 层 };
+    function 设置框({ 设, 值, 改, 忙 }) {
+      const 当前 = 值 ?? 设.默认, 名 = 设.说明 || 设.键;
+      if (typeof 设.默认 === "boolean") return h("label", { className: "bpp-setting" },
+        h("input", { type: "checkbox", checked: 当前, disabled: 忙, onChange: e => 改(e.target.checked) }), 名);
+      const 列表 = Array.isArray(设.默认), 数字 = typeof 设.默认 === "number";
+      return 框(名, h("input", { type: 数字 ? "number" : "text", disabled: 忙, defaultValue: 列表 ? 当前.join(", ") : 当前 ?? "",
+        onBlur: e => {
+          const 文 = e.target.value;
+          const 新 = 列表 ? 文.split(/[，,\s]+/).filter(Boolean) : 数字 ? Number(文) : 文;
+          if (JSON.stringify(新) !== JSON.stringify(当前)) void 改(新);
+        } }));
+    }
+
+    function 条编辑({ 项, 边, 忙, 存, 保存名, 还原, 草稿键, 插槽指纹, active }) {
+      const 新 = !项, 插 = 项?.插;
+      const 原 = { 题: 插?.标题 || "",
+        字们: Object.fromEntries((插?.字们 || []).map(字 => [字.文件, 字.文])) };
+      const 字们 = 新 ? [边 === "skill" ? "SKILL.md" : "放什么.md"] : Object.keys(原.字们);
+      const 本机节点 = 插槽指纹 != null;
+      const [改动, 记改动, 清稿] = use编辑草稿(草稿键, 本机节点);
+      const 手动改过 = React.useRef(false);
+      const set改动 = 值 => {
+        手动改过.current = true;
+        const { 基于, ...字段 } = 值;
+        记改动(本机节点 && Object.keys(字段).length ? { ...字段, 基于:基于 ?? 插槽指纹 } : 字段);
+      };
+      const 冲突 = 本机节点 && 改动.基于 != null && 改动.基于 !== 插槽指纹;
+      const 稿 = { ...原, ...改动, 字们: { ...原.字们, ...改动.字们 } };
+      const [正文, set正文] = React.useState(字们[0]);
+      const 改 = (键, 值) => {
+        const 余 = { ...改动 };
+        if (值 === 原[键]) delete 余[键]; else 余[键] = 值;
+        set改动(余);
+      };
+      const 改字 = (文件, 文) => {
+        const { 字们: 旧, ...余 } = 改动;
+        const 字 = { ...旧 };
+        if (文 === 原.字们[文件]) delete 字[文件]; else 字[文件] = 文;
+        set改动(Object.keys(字).length ? { ...余, 字们: 字 } : 余);
+      };
+      const 变 = JSON.stringify(稿) !== JSON.stringify(原);
+      const 有文 = !字们.length || 字们.some(文件 => String(稿.字们[文件] || "").trim());
+      const 可提交 = !忙 && !冲突 && 稿.题.trim() && 有文 && 变;
+      const 保存 = async (自动 = false) => {
+        if (!可提交) return;
+        手动改过.current = false;
+        const 校验 = 本机节点 ? { 基于:插槽指纹, 自动 } : {};
+        if (新) {
+          if (await 存({ 标题: 稿.题, 时刻: 边 === "skill" ? "mount" : "start", 文字: 稿.字们[正文], ...校验 })) 清稿();
+          return;
+        }
+        const 动 = {};
         if (稿.题 !== 原.题) 动.标题 = 稿.题;
         const 改字 = Object.fromEntries(Object.entries(稿.字们).filter(([文件, 文]) => 文 !== 原.字们[文件]));
         if (Object.keys(改字).length) 动.字们 = 改字;
-        if (能挪 && 稿.时刻 !== 原.时刻) 动.时刻 = 稿.时刻;
-        if (段 && 稿.什么时候 !== 原.什么时候) 动.什么时候 = 稿.什么时候;
-        return 存(动);
+        if (await 存({ ...动, ...校验 })) 清稿();
       };
-      const 时刻栏 = 段
-        ? 框(译("什么时候挑它"), h("textarea", { rows: 3, value: 稿.什么时候, placeholder: 译("空着就拿下面那段的开头当说明"), onChange: e => 设("什么时候")(e.target.value) }))
-        : 时刻名们.length > 1 ? 框(译("轮中哪一刻"), 选框(稿.时刻, 设("时刻"), 时刻名们))
-        : null;
-      return h("div", { className: "bpp-seg-edit" },
-        框(译("标题"), h("input", { type: "text", value: 稿.题, onChange: e => 设("题")(e.target.value) })),
-        时刻栏,
-        字们.map(字 => 框(字名(字们, 字), h("textarea", { key: 字.文件, rows: 段 ? 24 : 10, className: "is-body", value: 稿.字们[字.文件] ?? "",
-          onChange: e => set稿({ ...稿, 字们: { ...稿.字们, [字.文件]: e.target.value } }) }))),
-        !新 && 改过 && 是只读(在) ? h("p", { className: "bpp-note" }, 译("这一份是自带的。保存后用到它的节点都用你改的这一份；自带的原文留着，能还原。")) : null,
+      // 新插槽在明确提交前只保留草稿。项目覆盖层沿用原有的手动保存。
+      const 待写 = React.useRef(null);
+      待写.current = !新 && 本机节点 && 可提交 && 手动改过.current ? () => 保存(true) : null;
+      React.useEffect(() => {
+        if (!本机节点 || !active) return;
+        const 快捷键 = e => {
+          if (e.defaultPrevented || e.isComposing || !(e.metaKey || e.ctrlKey) || e.key?.toLowerCase() !== "s" || e.altKey || e.shiftKey) return;
+          e.preventDefault(); e.stopImmediatePropagation(); void 保存();
+        };
+        window.addEventListener("keydown",快捷键,true);
+        const 计时 = 待写.current && setTimeout(() => 待写.current?.(),1200);
+        return () => { clearTimeout(计时); window.removeEventListener("keydown",快捷键,true); };
+      }, [本机节点, active, 改动, 忙, 冲突]);
+      React.useEffect(() => {
+        if (active && 本机节点) return () => { if (手动改过.current) void 待写.current?.(); };
+      }, [active, 本机节点]);
+      return h("form", { className: "bpp-seg-edit", onSubmit: e => { e.preventDefault(); void 保存(); } },
+        冲突 && h("div", { className:"bpp-note", role:"alert" }, 译("插槽已在别处修改，本机草稿已保留"),
+          h("button", {type:"button", className:"bpp-link", onClick:() => { if (window.confirm(译("丢弃这份本机草稿？"))) 清稿(); }},译("丢弃草稿"))),
+        框(译("标题"), h("input", { value: 稿.题, readOnly: 忙, onChange: e => 改("题", e.target.value) })),
+        字们.length > 1 ? 框(译("文件"), 选框(正文, set正文, 字们.map(文件 => [文件, 文件]))) : null,
+        正文 ? 框(译("正文"), h("textarea", { className: "bpp-body", rows: 7, spellCheck: false,
+          value: 稿.字们[正文] || "", readOnly: 忙, onChange: e => 改字(正文, e.target.value) })) : null,
         h("div", { className: "bpp-seg-act" },
-          h("button", { type: "button", className: "bpp-button is-primary", disabled: !齐 || !(新 || 改过), onClick: 保存到(原地) }, 译("保存")),
-          改过 && !新 ? h("button", { type: "button", className: "bpp-link", onClick: () => set稿(原) }, 译("不改了")) : null,
-          h("span", { className: "bpp-seg-del" }, 新 ? h("button", { type: "button", className: "bpp-link", onClick: 收 }, 译("不写了"))
-            : h("button", { type: "button", className: "bpp-link", disabled: 忙, onClick: () => 拿走(原地) }, 译("删掉")))));
+          还原 ? h("button", { type: "button", className: "bpp-link", disabled: 忙, onClick: 还原 }, 译("恢复原版")) : null,
+          h("button", { type: "submit", className: "bpp-button is-primary bpp-save", disabled: !可提交 },
+            忙 ? 译("保存中…") : 保存名)));
     }
 
-    /** 这一份盖住了上面一层的：说一句，能看上面那一份（只读）、能还原（不要自己这一份，用回上面的）。 */
-    function 盖注({ 节, 项, 上, 忙, 还原 }) {
-      const [看, set看] = React.useState(false);
-      const 上层 = 层字(项.盖范围, 节), 自层 = 层字(项.范围, 节);
-      const 上字 = (上?.字们 || []).map(字 => 字.文).join("\n\n").trim();
-      return h("div", { className: "bpp-over" },
-        h("p", { className: "bpp-note" }, 译("它盖住了「{up}」的那一份，{n} 收到的是这一份。", { up: 上层, n: 称Of(节) }), " ",
-          上字 ? h("button", { type: "button", className: "bpp-link", onClick: () => set看(!看) }, 看 ? 译("收起那一份") : 译("看「{up}」那一份", { up: 上层 })) : null, "　",
-          h("button", { type: "button", className: "bpp-link", disabled: 忙, onClick: 还原 }, 译("还原（不要「{own}」这一份，用回「{up}」的）", { own: 自层, up: 上层 }))),
-        看 && 上字 ? h("div", { className: "bpp-live" }, h("span", null, 译("「{up}」的那一份（只能看）", { up: 上层 })), h("pre", null, 上字)) : null);
-    }
-
-    /** 程序现拼的块、系统自带的块：这个节点此刻实际收到的那段字（只读；studio 平台入口.js 的 块现在的字）。 */
-    /** 「开场」那一块的字（开场.md 里开场、开工、继续三段，所有节点共用一份；{…} 开工时由程序填）。11-24 用户：「开场也要能改」。 */
-    function 开场编辑() {
-      const [段们, set段们] = React.useState(null), [话, set话] = React.useState(""), [忙, set忙] = React.useState(false);
-      React.useEffect(() => { let 活 = true;
-        fetch(`${接口}?开场字=1`, { credentials: "same-origin", cache: "no-store" }).then(r => r.json())
-          .then(d => { if (活) d?.ok ? set段们(d.value) : set话(d?.message || 译("读不到")); }, e => { if (活) set话(e.message); });
-        return () => { 活 = false; }; }, []);
-      const 存 = async () => { set忙(true); set话("");
-        try { const d = await fetch(接口, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ 动作: "改开场", 段们 }) }).then(r => r.json());
-          if (!d?.ok) throw new Error(d?.message || 译("操作失败")); set段们(d.value); set话(译("存好了，下一个开工的节点就用新的。")); }
-        catch (e) { set话(e.message); } finally { set忙(false); } };
-      if (!段们) return 话 ? h("p", { className: "bpp-error" }, 话) : h("p", { className: "bpp-none" }, 译("正在读取…"));
-      const 格 = (名, 说) => h("label", { key: 名, className: "bpp-seg-f" }, h("span", null, 说),
-        h("textarea", { className: "is-body is-short", value: 段们[名], onChange: e => set段们({ ...段们, [名]: e.target.value }) }));
-      return h("div", { className: "bpp-open-edit" },
-        h("p", { className: "bpp-note" }, 译("所有节点共用这一份；{名字} 这类到开工时由程序填。")),
-        格("开场", 译("开场")), 格("开工", 译("第一次开工，接在后面")), 格("继续", 译("停过再开始，接在后面")),
-        h("div", { className: "bpp-seg-act" }, h("button", { type: "button", className: "bpp-button is-primary", disabled: 忙, onClick: () => void 存() }, 忙 ? 译("保存中…") : 译("保存")),
-          话 ? h("span", { className: "bpp-note" }, 话) : null));
-    }
-
-    /** 项目里专家节点的「专家」那一块：直接改这位专家的岗位页（11-24 用户：「改不了 prompt 啊，没有光标怎么回事」）。改就是全改：所有用它的节点都变。 */
-    function 岗位编辑({ 名 }) {
-      const [卡, set卡] = React.useState(null), [话, set话] = React.useState(""), [忙, set忙] = React.useState(false);
-      React.useEffect(() => { let 活 = true;
-        fetch("/studio/api/masters", { credentials: "same-origin", cache: "no-store" }).then(r => r.json())
-          .then(d => { if (!活) return; const 大 = (d?.value?.大师们 || []).find(x => x.名 === 名); 大 ? set卡(大) : set话(d?.message || 译("找不到专家「{n}」", { n: 名 })); }, e => { if (活) set话(e.message); });
-        return () => { 活 = false; }; }, [名]);
-      const 存 = async () => { set忙(true); set话("");
-        try { const d = await fetch("/studio/api/masters", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ 动作: "存", 原名: 卡.名, 名: 卡.名, 一句: 卡.一句, 技能们: 卡.技能们, 岗位页: 卡.岗位页 }) }).then(r => r.json());
-          if (!d?.ok) throw new Error(d?.message || 译("操作失败")); set卡(d.value.大师); set话(译("存好了，用这位专家的节点下次开工就用新的。")); }
-        catch (e) { set话(e.message); } finally { set忙(false); } };
-      if (!卡) return 话 ? h("p", { className: "bpp-error" }, 话) : h("p", { className: "bpp-none" }, 译("正在读取…"));
-      return h("div", { className: "bpp-open-edit" },
-        h("label", { className: "bpp-seg-f" }, h("span", null, 译("专家「{n}」的岗位页（所有用它的节点共用这一份）", { n: 名 })),
-          h("textarea", { className: "is-body is-short", value: 卡.岗位页, onChange: e => set卡({ ...卡, 岗位页: e.target.value }) })),
-        h("div", { className: "bpp-seg-act" }, h("button", { type: "button", className: "bpp-button is-primary", disabled: 忙, onClick: () => void 存() }, 忙 ? 译("保存中…") : 译("保存")),
-          话 ? h("span", { className: "bpp-note" }, 话) : null));
-    }
-
-    function 现在的字({ 项目, 编号, 块 }) {
+    function 当前正文({ 查询, 提取 = v => v?.文, 空提示 = 译("暂无原文") }) {
       const [文, set文] = React.useState(null), [错, set错] = React.useState("");
       React.useEffect(() => {
-        let 活 = true;
-        fetch(`${接口}?session=${encodeURIComponent(项目)}&看=${encodeURIComponent(编号)}&块=${encodeURIComponent(块)}`, { credentials: "same-origin", cache: "no-store" })
-          .then(r => r.json()).then(d => { if (!活) return; if (d?.ok) set文(String(d.value?.文 ?? "")); else set错(d?.message || 译("读不到")); }, e => { if (活) set错(e.message); });
-        return () => { 活 = false; };
-      }, [项目, 编号, 块]);
-      return h("div", { className: "bpp-live" }, h("span", null, 译("这个节点现在收到的（程序现拼，只能看）")),
-        错 ? h("p", { className: "bpp-error" }, 错) : 文 === null ? h("p", { className: "bpp-none" }, 译("正在读取…")) : h("pre", null, 文));
+        const 请求 = new AbortController();
+        平台请求(查询, null, 请求.signal).then(
+          v => { if (!请求.signal.aborted) set文(String(提取(v) ?? "")); },
+          e => { if (!请求.signal.aborted) set错(e.message); });
+        return () => 请求.abort();
+      }, []);
+      return h("div", { className: "bpp-live" },
+        错 ? 错条(错) : 文 === null ? 空(译("正在读取…")) : 文.trim() ? h("pre", { tabIndex: 0 }, 文) : 空(空提示));
     }
 
-    /**
-     * 插槽页。给 `大师`（11-23 用户：「修改专家和新建专家……高级 tab 完整的插槽界面，所有插槽都能修改」）就是那位专家自己那一层：
-     * 读写 `/studio/api/platform?大师=`，不带项目；只有「只这位专家」一层，没有"这个节点现在收到的"。
-     */
-    // 岗位：专家页传进来的这位专家的岗位页（字、带的技能、改、存），「专家」那一块点开就是它（11-24 用户：「这个插槽不应该是专家，而是节点的专家类型的名字」「为什么不显示」）。
-    function 插槽页({ node, active, 大师 = null, 岗位 = null }) {
-      const session = 会话Of(node);
-      const 目标 = 大师 != null ? { 大师 } : 项目Of(node);
-      const [value, 错, 改, 忙] = use平台(目标, active);
-      const [选们, set选们] = React.useState({});
-      if (!目标) return h("div", { className: "bpp-page" }, 空(译("先在图纸上点一个节点")));
-      if (!value) return h("div", { className: "bpp-page" }, 错条(错) || 空(译("正在读取…")));
-      const 节 = 大师 != null ? value.节点们?.[0] : value.节点们.find(n => String(n.编号) === String(node?.id)) || (session ? value.节点们.find(n => n.会话 === session) : null);
-      if (!节) return h("div", { className: "bpp-page" }, 空(译("这个会话不是 Blueprint 的节点")));
-      if (!value.目录.every(插 => Array.isArray(插.钩们) && Array.isArray(插.字们))) return h("div", { className: "bpp-page" }, 头(节), 错条(译("插槽页换了新样子，后端还是旧的：重起 Blueprint 后再打开")));
-      const 图 = 插槽图(value, 节);
+    function 原文({ 标题 = 译("查看原文"), children }) {
+      const [打开过, set打开过] = React.useState(false);
+      return h("details", { className: "bpp-raw-toggle", onToggle: e => { if (e.currentTarget.open) set打开过(true); } },
+        h("summary", null, 标题),
+        打开过 ? h("div", { className: "bpp-raw" }, children) : null);
+    }
 
-      // ── 四个位置（11-16 用户认的样稿乙，段二撤了节点后）：节点前 › 一轮（浅灰底：轮前 · 轮中 · 轮后 三块白卡）──
-      // 插着的每一条是它那个位置里的一块（最多四个字，全名在编辑里）；各列的块按高度居中，对齐到同一条中线。
-      // 轮前是伞：选择机下面一个点，分线连到每一页，最后一根虚线连 ＋。选中的一块墨底白字。
-      // 点一块，图下面就是它的编辑；点 ＋，图下面是新写一块（也能从现成的里选）。
-      const 刻Of = 项 => 项.钩 ? 格键(项.钩) : "switch";
-      // 还挂在「交出去前」的旧块（节点后段二撤了）算轮后，不丢。
-      const 位Of = 项 => { const 刻 = 刻Of(项); return 刻 === "start" || 刻 === "after-compaction" ? "before" : 刻 === "turn-end" || 刻 === "finish" ? "after" : "mid"; };
-      const 位们 = { before: [], mid: [], after: [] }, 现成 = { before: [], mid: [], after: [] };
-      // 一块只放一处：节点前的块（意义、记忆）下一轮开头补的那一句也归它自己，不在轮中再出现一次。
-      const 放过 = new Set(), 现成过 = new Set();
-      for (const 处 of ["start", "round"]) {
-        图.处们[处].插着.forEach(项 => { if (!放过.has(项.plugin)) { 放过.add(项.plugin); 位们[位Of(项)].push(项); } });
-        图.处们[处].能插.forEach(项 => { if (!现成过.has(项.plugin)) { 现成过.add(项.plugin); 现成[位Of(项)].push(项); } });
-      }
-      // 节点前的块照各自的 order 排（和程序拼开场的先后一样）。
-      const 序Of = 项 => (项.插.钩们 || []).find(钩 => 钩.时机 === "start")?.顺序 ?? 100;
-      位们.before.sort((a, b) => 序Of(a) - 序Of(b));
-      const 位名 = { before: 译("节点前"), mid: 译("轮中"), after: 译("轮后"), page: 译("轮前") };
-      const 新时刻 = { before: ["start"], mid: 轮中时刻, after: ["turn-end"], page: ["tactic"] };
-      const 键Of = 项 => (项.不要 ? "off:" : 是段(项) ? "page:" : "item:") + 项.plugin;
-      const 键们 = new Set(["new:before", "new:mid", "new:after", "new:page", "virt:@dsh", "virt:@selector", "virt:@open", "virt:@events",
-        ...Object.values(位们).flat().map(键Of), ...图.段们.map(键Of), ...图.不要段们.map(键Of)]);
-      const 选 = 键们.has(选们[节.编号]) ? 选们[节.编号] : null;
-      const 选上 = 键 => set选们({ ...选们, [节.编号]: 选 === 键 ? null : 键 });
-      /** 从哪一层拿走（只这个节点不要、这一类都不要、全部节点都不要）：host 框架.js 的 从层拿走。 */
+    function 详情({ 标题, 用途, 操作, children }) {
+      return h("div", { className: "bpp-inspector" },
+        h("header", { className: "bpp-inspector-head" },
+          h("h2", { className: "bpp-panel-title" }, 标题),
+          操作 ? h("div", { className: "bpp-inspector-actions" }, 操作) : null),
+        用途 ? h("p", { className: "bpp-purpose" }, 用途) : null,
+        children);
+    }
+
+    const 条按钮 = (名, 点击, { 忙 = false, 主要 = false } = {}) =>
+      h("button", { type: "button", className: "bpp-button" + (主要 ? " is-primary" : ""), disabled: 忙, onClick: 点击 }, 名);
+
+    function 技能目录({ 目标, 节, Agent名, 面板 }) {
+      const [目录, set目录] = React.useState(null);
+      const [失败, set失败] = React.useState(false);
+      const [刷新, set刷新] = React.useState(0);
+      const [搜索, set搜索] = React.useState("");
+      const [选, set选] = React.useState(null);
+      const 目录位置 = React.useRef(0);
+      React.useLayoutEffect(() => {
+        if (面板.current) 面板.current.scrollTop = 选 ? 0 : 目录位置.current;
+      }, [选]);
+      const 查询 = { ...目标, 节点技能: 节.编号 };
+      React.useEffect(() => {
+        const 请求 = new AbortController();
+        set失败(false);
+        set目录(null);
+        平台请求(查询, null, 请求.signal).then(
+          v => { if (!请求.signal.aborted) set目录(v?.范围 ? v : { 范围: "旧服务" }); },
+          () => { if (!请求.signal.aborted) set失败(true); });
+        return () => 请求.abort();
+      }, [刷新]);
+      const 标题 = 译("{agent} 技能", { agent: Agent名 });
+      const 操作 = 条按钮(失败 ? 译("重试") : 译("刷新"), () => set刷新(n => n + 1), { 忙: !失败 && !目录 });
+      if (失败) return h(详情, { 标题, 操作 }, 错条(译("技能目录读取失败。")));
+      if (!目录) return h(详情, { 标题 }, 空(译("正在读取…")));
+      if (目录.范围 === "旧服务") return h(详情, { 标题, 操作 }, 空(译("重启 Blueprint 后可查询技能目录。")));
+      if (目录.范围 === "未提供") return h(详情, { 标题, 操作 }, 空(译("{agent} 当前未提供技能目录。", { agent: Agent名 })));
+      const 用途 = 目录.范围 === "会话" ? 译("当前会话报告的技能") : 译("这个项目已启用的技能");
+      const 显示名 = 技 => Agent名 === "DSH" ? 自带技能名(技) : 技.名;
+      if (选) return h(详情, { 标题: 显示名(选), 用途: 选.说明 || 用途, 操作: 条按钮(译("返回目录"), () => set选(null)) },
+        选.可读 ? h(原文, { key: 选.名 }, h(当前正文, { 查询: { ...查询, 技能原文: 选.名 } })) : null);
+      const 技能们 = 目录.技能们 || [];
+      const 词 = 搜索.trim().toLowerCase();
+      const 可见 = 技能们.filter(技 => [显示名(技), 技.名, 技.说明].some(文 => 文.toLowerCase().includes(词)));
+      return h(详情, { 标题, 用途, 操作 },
+        目录.部分失败 ? 错条(译("部分技能读取失败，可刷新重试。")) : null,
+        技能们.length > 6 ? h("input", { className: "bpp-filter", value: 搜索, type: "search", "aria-label": 译("搜索技能"),
+          placeholder: 译("搜索技能"), onChange: e => set搜索(e.target.value) }) : null,
+        可见.length ? h("div", { className: "bpp-rule-list" },
+          h("ul", null, 可见.map(技 => h("li", { key: 技.名 },
+            h("button", { type: "button", onClick: () => { 目录位置.current = 面板.current.scrollTop; set选(技); } },
+              h("span", null, 显示名(技), 技.说明 ? h("small", null, 技.说明) : null), h("span", { "aria-hidden": true }, "›"))))))
+          : 技能们.length ? 空(译("没有匹配的技能")) : !目录.部分失败 ? 空(译("暂无 Skill")) : null);
+    }
+
+    const 档名 = 模型 => {
+      const 档 = 模型?.reasoningEffort || 模型?.effort;
+      if (档 === "off") return 译("关闭思考");
+      if (档 && 档 !== "default") return 档;
+      if (模型?.档位状态 === "无档位") return 译("无思考档位");
+      return 模型?.档位状态 === "未选" ? 译("请选择思考强度") : 译("思考档未记录");
+    };
+
+    const 节点状态色 = { 在做: "run", 等你: "ask", 等节点: "wait", 交了: "done", 停了: "stop" };
+
+    function 图({ 左, 右, 节, nodeStatus, 打开信息, 中心选中 }) {
+      const 根 = React.useRef(null);
+      const 线 = React.useRef(null);
+      const 中心 = React.useRef(null);
+      React.useLayoutEffect(() => {
+        const 图 = 根.current, svg = 线.current, 卡 = 中心.current;
+        const Prompt列 = 图.querySelector(".bpp-graph-side");
+        const 块们 = [...图.querySelectorAll("[data-wire]")];
+        const 画 = () => {
+          const o = 图.getBoundingClientRect(), k = 卡.getBoundingClientRect();
+          const 紧凑 = k.bottom <= Prompt列.getBoundingClientRect().top;
+          const 条 = 块们.map(块 => {
+            const r = 块.getBoundingClientRect();
+            const 左边 = 块.dataset.wire === "prompt";
+            const x = (左边 ? r.right : r.left) - o.left;
+            const y = r.top + r.height / 2 - o.top;
+            const cx = (紧凑 ? k.left + k.width / 2 : 左边 ? k.left : k.right) - o.left;
+            const cy = (紧凑 ? k.bottom : k.top + k.height / 2) - o.top;
+            const 弯 = 紧凑 ? cx : (x + cx) / 2;
+            return { 选: 块.classList.contains("is-selected"), d: `M${x} ${y}H${弯}V${cy}H${cx}` };
+          });
+          条.sort((a, b) => Number(a.选) - Number(b.选));
+          svg.replaceChildren(...条.map(({ 选, d }) => {
+            const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            p.setAttribute("d", d);
+            if (选) p.setAttribute("class", "is-selected");
+            return p;
+          }));
+        };
+        画();
+        const resize = new ResizeObserver(画);
+        resize.observe(图); resize.observe(卡);
+        for (const 块 of 块们) resize.observe(块);
+        return () => resize.disconnect();
+      }, [左, 右]);
+
+      const 配置 = Object.hasOwn(节, "模型显示") ? 节.模型显示 : 节.模型;
+      const 记录 = !!nodeStatus && Object.hasOwn(节, "运行模型");
+      const 模型 = 记录 ? 节.运行模型 : 配置;
+      const 模型名 = 模型?.model || (nodeStatus ? 译("模型未记录") : 译("请选择模型"));
       const 专 = 专家页(节);
-      const 拿走 = 项 => async 层 => { if (await 改(专 ? { 动作: "拿走", 插件: 项.plugin, 层 } : { 动作: "拿走", 编号: 节.编号, 插件: 项.plugin, 层 })) set选们({ ...选们, [节.编号]: null }); };
-      /** 还原：不要自己这一份，用回上面那一份；选中跟到上面那一份。 */
-      const 还原 = async 项 => { if (await 改({ 动作: "卸", 插件: 项.plugin })) set选们({ ...选们, [节.编号]: (是段(项) ? "page:" : "item:") + 项.盖号 }); };
-      /** 放回来：拿掉那一层的「不要」，选中跟到放回来的那一块。 */
-      const 放回 = async 项 => { if (await 改({ 动作: "放回", 插件: 项.plugin, 层: 项.在范围 })) set选们({ ...选们, [节.编号]: (是段(项) ? "page:" : "item:") + 项.plugin }); };
-      const 插上 = async 项 => { if (项.不要) return 放回(项); const v = await 改(专 ? { 动作: "装", 插件: 项.plugin } : { 动作: "装", 位置: `node:${节.编号}`, 插件: 项.plugin }); if (v?.结果?.插件) set选们({ ...选们, [节.编号]: (是段(项) ? "page:" : "item:") + v.结果.插件 }); };
-      /** 存一块：存到别的一层、时刻变了，块会落到框架里别的文件夹、换编号，选中跟过去。 */
-      const 存条 = (项, 前缀) => async 动 => { const v = await 改({ 动作: "改条", ...动 }); if (v?.结果?.插件 && v.结果.插件 !== 项.plugin) set选们({ ...选们, [节.编号]: 前缀 + v.结果.插件 }); return v; };
-      const 新写 = async 写 => {
-        const v = await 改(专 ? { 动作: "新条", ...写 } : { 动作: "新条", 编号: 节.编号, ...写 });
-        if (v?.结果?.插件) set选们({ ...选们, [节.编号]: (写.时刻 === "tactic" ? "page:" : "item:") + v.结果.插件 });
-      };
-      // 最多四个字宽：汉字算一个，字母、空格算半个。
-      const 四字 = 文 => { let 宽 = 0, 出 = ""; for (const 字 of String(文 || "")) { 宽 += /[\u0000-ÿ]/.test(字) ? 0.5 : 1; if (宽 > 4) break; 出 += 字; } return 出; };
-      // 角标（11-18 用户挑的样稿甲）：三层都有——全部节点 sys（灰框）、这一类 ro（黑框）、只这个节点写它的编号（黑底）；远的淡、近的重。
-      // 自己这一份盖住了上面一层的：块后面露出一道边。这条线上说了不要的：划掉，还在原来的位置，点开能放回来。
-      const 层Of = 项 => 项.范围 || 装处(项.来自, 节);
-      const 谁 = 层 => 自己层(层, 节) ? 称Of(节) : 层字(层, 节);
-      /** 程序现拼的块（带代码、自己没有一份字）：虚线，点开看这个节点此刻收到的那段。 */
-      const 现拼 = 项 => !!项.插.程序 && !(项.插.字们 || []).length;
-      const 块 = (键, 名, 释, 层, 虚, 态) => h("button", { key: 键, type: "button",
-          className: "bpp-b5" + (虚 ? " is-live" : "") + (态 === "盖" ? " is-over" : 态 === "不要" ? " is-off" : ""),
-          "aria-pressed": 选 === 键, title: [名, 层 ? 层字(层, 节) : "", 释].filter(Boolean).join(" · "), onClick: () => 选上(键) },
-        四字(名), 层 ? h("i", { className: "bpp-tag " + 层类(层, 节) }, 层标(层, 节)) : null);
-      const 加 = 键 => h("button", { key: 键, type: "button", className: "bpp-b5 is-add", "aria-pressed": 选 === 键, title: 译("在这里加一块"), onClick: () => 选上(键) }, "＋");
-      // 「专家」那一块叫这个节点的专家名（专家页叫这位专家）。
-      const 块名 = 项 => 项.插.原名 === "experts" && 节.大师 ? 节.大师 : 项.插.标题;
-      // 右上角的小删除键（11-25 用户：「所有可以用户修改的插入页，右上角都有一个小删除按键，点击询问一下是否删除，然后删掉」）：
-      // 和编辑里那个「删掉」是同一件事——删它住的那一份（自带的记成所有项目那层不要）。只读的虚块、划掉的、专家那块（改的是岗位页）不带。
-      const 能删 = 项 => !项.不要 && !(项.插.原名 === "experts" && (节.大师 || 专));
-      const 删键 = 项 => h("button", { type: "button", className: "bpp-b5-del", disabled: 忙, title: 译("删掉"), "aria-label": 译("删掉「{name}」", { name: 块名(项) }),
-        onClick: () => { const 处 = 写处(层Of(项));
-          if (window.confirm(译("删掉「{name}」？删的是「{where}」那一份，用到它的节点都不再收到这一块。", { name: 块名(项), where: 谁(处) }))) void 拿走(项)(处); } }, "×");
-      const 条块 = 项 => 项.不要
-        ? 块(键Of(项), 项.插.标题, 译("{who} 不要这一块，点开能放回来", { who: 谁(项.在范围) }), 层Of(项), false, "不要")
-        : h("span", { key: 键Of(项), className: "bpp-b5w" },
-          块(键Of(项), 块名(项), [项.盖号 ? 译("盖住了「{up}」的那一份", { up: 层字(项.盖范围, 节) }) : "", 是段(项) ? 段时(项) : 项.插.一句].filter(Boolean).join(" · "),
-            层Of(项), !是段(项) && 现拼(项), 项.盖号 ? "盖" : null),
-          能删(项) ? 删键(项) : null);
-      const 卡 = (位, 说, 内) => h("div", { key: 位, className: "bpp-c5" }, h("div", { className: "bpp-c5-l" }, 说), h("div", { className: "bpp-c5-b" }, 内));
-      const 页数 = 图.段们.length;
-      const 伞 = h("div", { className: "bpp-umb" },
-        h("button", { type: "button", className: "bpp-umb-top", "aria-pressed": 选 === "virt:@selector", title: 页数 >= 2 ? 译("每一轮由选择机挑一条 Tactic；点开看它问的话") : 译("只有一条 Tactic，就每一轮都放它"), onClick: () => 选上("virt:@selector") },
-          页数 >= 2 ? 译("选择机") : 页数 ? 译("每轮都放") : 译("还没有"), h("i", { className: "bpp-tag t-sys" }, "sys")),
-        h("div", { className: "bpp-umb-list" }, [...图.段们, ...图.不要段们].map(条块), 加("new:page")));
-      const 图块 = h("div", { className: "bpp-map5" },
-        h("div", { className: "bpp-side5" }, h("div", { className: "bpp-h5" }, 译("节点前")), 卡("before", 译("开工时"), [块("virt:@dsh", "dsh 自带", 译("dsh 给它的系统提示、项目说明、工具和技能"), "project", true), 块("virt:@open", 译("开场"), 译("它是谁、在哪、分工表、它那份；第一句话前面那段"), "project", true), ...位们.before.map(条块), 加("new:before")])),
-        h("span", { className: "bpp-to5", "aria-hidden": true }, "›"),
-        h("div", { className: "bpp-round5" }, h("div", { className: "bpp-h5 is-round" }, 译("一轮"), h("i", null, " ↻ "), h("span", null, 译("每次叫醒走一遍"))),
-          h("div", { className: "bpp-round5-b" },
-            卡("page", 译("轮前 · 挑一块"), 伞),
-            卡("mid", 译("轮中 · 到点"), [块("virt:@events", 译("插进来的话"), 译("结构变了、你回了它、派活给它……程序在这些时候插给它的话"), "project", true), ...位们.mid.map(条块), 加("new:mid")]),
-            卡("after", 译("轮后 · 停前"), [...位们.after.map(条块), 加("new:after")]))));
-      // 图下面一行图例：三层的角标、盖住上层的、不要的。
-      const 图例 = h("div", { className: "bpp-leg" },
-        // 图例只列常见的几层：类型那两层远处的（自带 · 所有 X、所有项目 · 所有 X）很少用到，不占地方。
-        列层Of(节).filter(层 => !(是类型层(层) && 拆层(层).源 !== "项目")).map(层 => h("span", { key: 层 }, 层签(层, 节), 层字(层, 节))),
-        h("span", { key: "over" }, h("i", { className: "bpp-leg-over", "aria-hidden": true }), 译("自己的一份，盖住了上层的")));
-
-      // ── 图下面：选中那一块的编辑；没选就一句怎么用 ──
-      const 全部 = [...Object.values(位们).flat(), ...图.段们, ...图.不要段们];
-      const 项 = 选 && /^(item|page|off):/.test(选) ? 全部.find(x => 键Of(x) === 选) : null;
-      const 新位 = 选 && 选.startsWith("new:") ? 选.slice(4) : null;
-      const 位置句 = 项 => 是段(项) ? 译("一轮 › 轮前") : `${位Of(项) === "mid" || 位Of(项) === "after" ? 译("一轮 › ") : ""}${位名[位Of(项)]}`;
-      /** 这一块是哪一层的：角标＋一句（盖着上层的叫"一份"）。 */
-      const 层句 = 项 => [" · ", 层签(层Of(项), 节), " ", 项.盖号 ? 译("「{where}」的一份", { where: 层字(层Of(项), 节) }) : 译("「{where}」的一块", { where: 层字(层Of(项), 节) })];
-      let 详 = null;
-      if (选 && 选.startsWith("virt:")) {
-        // 11-24 加了两块只读的：开场（节点前）、插进来的话（轮中）。字在 defaults/提示词/开场.md。
-        const 虚名 = { "virt:@dsh": [译("dsh 自带"), 译("节点前 · 系统提示、项目说明、工具和技能")],
-          "virt:@selector": [译("选择机"), 译("一轮 › 轮前 · 选择机：问的话和选中后接的那句")],
-          "virt:@open": [译("开场"), 译("节点前 · 第一句话前面那段，此刻拼出来的样子（字在 defaults/提示词/开场.md）")],
-          "virt:@events": [译("插进来的话"), 译("一轮 › 轮中 · 程序在这些时候插给它，{…} 到时候填（字在 defaults/提示词/开场.md）")] }[选];
-        详 = [h("div", { key: "h", className: "bpp-detail-h" }, h("b", null, 虚名[0]),
-            h("span", null, 虚名[1], " · ", 层签("project", 节), " ", 译("「{where}」的一块", { where: 层字("project", 节) }))),
-          选 === "virt:@open" ? h(开场编辑, { key: "open-edit" }) : null,
-          专 ? (选 === "virt:@open" ? null : h("p", { key: "n", className: "bpp-note" }, 译("这一块由程序在节点开工时现拼，专家这里改不了它的字；可以在项目的插槽页里看某个节点此刻收到的。")))
-            : h(现在的字, { key: 选 + 节.编号, 项目: 项目Of(node), 编号: 节.编号, 块: 选.slice(5) })];
-      } else if (项 && 项.不要) {
-        详 = [h("div", { key: "h", className: "bpp-detail-h" }, h("b", { className: "is-off" }, 项.插.标题), h("span", null, 位置句(项), ...层句(项))),
-          h("p", { key: "n", className: "bpp-note" }, 译("{who} 不要这一块，别的节点照常收到。", { who: 谁(项.在范围) })),
-          h("div", { key: "a", className: "bpp-seg-act" }, h("button", { type: "button", className: "bpp-button", disabled: 忙, onClick: () => 放回(项) }, 译("放回来")))];
-      } else if (项) {
-        const 是页 = 是段(项);
-        const 岗位块 = 专 && 岗位 && 项.插.原名 === "experts";
-        const 项目岗位 = !专 && 节.大师 && 项.插.原名 === "experts";
-        详 = [h("div", { key: "h", className: "bpp-detail-h" }, h("b", null, 块名(项)),
-            h("span", null, 是页 ? (页数 >= 2 ? 译("一轮 › 轮前 · 选择机照「什么时候」挑") : 译("一轮 › 轮前 · 只有这一条 Tactic，每一轮都放它"))
-              : `${位置句(项)} · ${格名(刻Of(项))[0]}`, ...层句(项))),
-          项.盖号 ? h(盖注, { key: "over" + 项.plugin, 节, 项, 上: value.目录.find(插 => 插.名 === 项.盖号), 忙, 还原: () => 还原(项) }) : null,
-          项.插.一句 && !是页 ? h("p", { key: "s", className: "bpp-note" }, 项.插.一句) : null,
-          现拼(项) && !专 && !项目岗位 ? h(现在的字, { key: "live" + 项.plugin + 节.编号, 项目: 项目Of(node), 编号: 节.编号, 块: 项.plugin }) : null,
-          岗位块 ? h("div", { key: "role", className: "bpp-seg-f" },
-            h("span", null, 译("岗位页") + (岗位.技能们.length ? " · " + 译("另外带上这些技能的全文：{list}", { list: 岗位.技能们.join(" · ") }) : "")),
-            h("textarea", { className: "is-body is-short", value: 岗位.文, onChange: e => 岗位.改(e.target.value) }),
-            h("div", { className: "bpp-seg-act" }, h("button", { type: "button", className: "bpp-button is-primary", disabled: 岗位.忙, onClick: () => void 岗位.存() }, 岗位.忙 ? 译("保存中…") : 译("保存")))) :
-          项目岗位 ? h(岗位编辑, { key: "role" + 节.大师, 名: 节.大师 }) :
-          h(条编辑, { key: JSON.stringify([项.plugin, 项.插.标题, 项.来自, 项.插.钩们, 项.插.字们]), value, 节, 项, 忙, 拿走: 拿走(项), 存: 存条(项, 是页 ? "page:" : "item:") }),
-          项.插.设置.length ? h("div", { key: "set", className: "bpp-settings" }, 项.插.设置.map(设 => h(设置框, { key: 设.键, 设, 值: 项.settings?.[设.键],
-            改: v => 改(专 ? { 动作: "装", 插件: 项.plugin, 设置: { [设.键]: v } } : { 动作: "装", 位置: 层Of(项), 插件: 项.plugin, 设置: { [设.键]: v } }) }))) : null];
-      } else if (新位) {
-        const 们 = 新位 === "page" ? 图.能加段 : 现成[新位];
-        详 = [h("div", { key: "h", className: "bpp-detail-h" }, h("b", null, 译("在{where}加一块", { where: 位名[新位] })),
-            h("span", null, 新位 === "page" ? (页数 ? 译("两条以上，每一轮由选择机挑一条") : 译("只有一条时，每一轮都放它")) : 格名(新时刻[新位][0])[1])),
-          们.length ? h("label", { key: "ready", className: "bpp-seg-f bpp-ready" }, h("span", null, 译("用现成的")),
-            h("select", { value: "", disabled: 忙, onChange: e => { const x = 们.find(y => y.plugin === e.target.value); if (x) 插上(x); } },
-              h("option", { value: "" }, 译("选一个，直接插上")), 们.map(x => h("option", { key: x.plugin, value: x.plugin }, x.插.标题)))) : null,
-          h(条编辑, { key: "new:" + 新位 + 节.编号, value, 节, 新: { 时刻: 新时刻[新位][0], 可选: 新时刻[新位] }, 忙, 存: 新写, 收: () => set选们({ ...选们, [节.编号]: null }) })];
-      }
-      const 坏的 = value.目录.filter(插 => 插.错们.length);
-
-      return h("div", { className: "bpp-page" },
-        专 ? h("header", { className: "bpp-head" }, h("span", null, 称Of(节)), h("h2", null, 译("插槽")),
-            h("p", { className: "bpp-note" }, 译("这里每一块都存在这位专家自己那一层，所有项目里它开出来的节点都收到；全部节点、所有专家那几层在项目的插槽页里改。")))
-          : h("header", { className: "bpp-head" }, h("span", null, `${节点类型名(节)} · ${节.编号}`), h("h2", null, 译("插槽")),
-          h("p", { className: "bpp-note" }, 译("图上每一块是插在这个节点上的一条，点它就能改、能删；点 ＋ 加一块。"))),
-        错条(错),
-        图块,
-        图例,
-        h("section", { className: "bpp-detail", "aria-live": "polite" }, 详 || 无(译("点图上的一块，在这里改它；点 ＋，在这里写新的。"))),
-        坏的.length ? 段(译("用不了的插件"), null, h("ul", { className: "bpp-list" }, 坏的.map(插 => h("li", { key: 插.名 || 插.夹, className: "bpp-plugin is-broken" },
-          h("div", { className: "bpp-plugin-text" }, h("strong", null, 插.名 || 译("（没有名字）")), h("span", null, 插.错们.join("；"))))))) : null);
+      const 类型 = 节.类型 || "普通";
+      const 类型名 = 节.Agent && 节.Agent !== "dsh" ? 节.Agent : 专 ? "Agent" : 节.大师 || "Agent";
+      const 标志 = 节点标志们.get(类型 === "专家" ? "普通" : 类型);
+      const 状态色 = nodeStatus?.state === "等你" && nodeStatus.waitReason === "确认"
+        ? "wait" : 节点状态色[nodeStatus?.state];
+      return h("div", { className: "bpp-graph", ref: 根 },
+        h("svg", { className: "bpp-wires", ref: 线, "aria-hidden": true }),
+        h("section", { className: "bpp-graph-side", "aria-label": "Prompt" }, h("h2", { className: "bpp-graph-title" }, "Prompt"), 左),
+        h(打开信息 ? "button" : "div", { className: "bpp-graph-node", ref: 中心, "data-state": 状态色,
+          ...(打开信息 ? { type: "button", onClick: 打开信息, title: 译("节点信息"), "aria-pressed": 中心选中 } : {}) },
+          h("span", { className: "bpp-node-tag" },
+            h("span", { className: "bpp-node-kind", title: 类型名 }, 类型名), h("b", null, 专 ? 译("专家") : 节.编号),
+            nodeStatus?.text ? h("span", { className: "bpp-node-status", title: nodeStatus.text }, nodeStatus.text) : null),
+          h("span", { className: "bpp-node-name" }, 标志 ? h("img", { src: 标志, alt: "", width: 14, height: 14 }) : null,
+            h("strong", { title: 节.名字 }, 节.名字)),
+          h("span", { className: "bpp-node-model" }, h("span", { title: 译("模型") }, 模型名),
+            模型?.model || 模型?.effort ? h("span", { className: "bpp-node-effort", title: 译("思考") }, 档名(模型)) : null)),
+        h("section", { className: "bpp-graph-side", "aria-label": "Skill" }, h("h2", { className: "bpp-graph-title" }, "Skill"), 右));
     }
 
-    // 左窗「大师」页（media 包）的「高级」页签借这一页画专家自己那一层：放在一个共用的地方，它拿得到就用（同一个 React）。
-    const 共用 = globalThis.__blueprintShared || (globalThis.__blueprintShared = {});
-    共用.专家插槽页 = props => h(插槽页, { ...props, active: props.active !== false, 大师: props.大师 });
-    function apply(ctx) {
-      for (const [key, Comp] of [["slots", 插槽页]]) {
-        ctx.effect(() => ctx.slots.inject("blueprint.left.tab", () => ctx.slots.register({ name: "blueprint.left.tab", key }, Comp)), `${key} tab`);
+    function 分隔({ 高度, 设高度 }) {
+      const 起 = React.useRef(null);
+      const 调 = 值 => 设高度(Math.max(25, Math.min(74, 值)));
+      return h("div", { className: "bpp-graph-split", role: "separator", tabIndex: 0, "aria-orientation": "horizontal",
+        "aria-label": 译("调整上下高度"), "aria-valuemin": 25, "aria-valuemax": 74, "aria-valuenow": Math.round(高度),
+        onPointerDown: e => {
+          if (e.button !== 0 || !e.isPrimary) return;
+          起.current = { y: e.clientY, 高度, 总高: e.currentTarget.parentElement.clientHeight };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        },
+        onPointerMove: e => { if (起.current && 起.current.总高) 调(起.current.高度 + 100 * (e.clientY - 起.current.y) / 起.current.总高); },
+        onLostPointerCapture: () => { 起.current = null; },
+        onKeyDown: e => {
+          const 值 = { ArrowUp: 高度 - 5, ArrowDown: 高度 + 5, Home: 25, End: 74 }[e.key];
+          if (值 !== undefined) { e.preventDefault(); 调(值); }
+        } });
+    }
+
+    const 专家页 = 节 => String(节.编号).startsWith("master:");
+    const 插件键 = (项, 边) => 边 + ":" + 项.plugin;
+    const 序Of = 插 => 插.钩们.find(钩 => 钩.时机 === "start")?.顺序 ?? 100;
+    function 插槽页(props) {
+      const { node, 大师 = null } = props;
+      const 目标 = 大师 != null ? { 大师 } : 目标Of(node);
+      const [高度, 设高度] = React.useState(40);
+      if (!目标) return h("div", { className: "bpp-page" }, 空(译("先在图纸上点一个节点")));
+      return h(节点插槽, { ...props, 目标, 高度, 设高度, key: JSON.stringify([目标, node?.id, node?.当前版 ?? 会话Of(node)]) });
+    }
+
+    function 节点插槽({ node, active, 大师 = null, 岗位 = null, 写插槽, onOpenNodeInformation, renderDetail, focusRequest, nodeStatus, 目标, 高度, 设高度 }) {
+      const [value, 错, 改, 忙] = use平台(目标, active, 写插槽);
+      const [选, set选] = React.useState(() => focusRequest?.field === "name" && renderDetail ? "node:core" : "node:file");
+      const [在改, set在改] = React.useState(null);
+      const [状态, set状态] = React.useState("");
+      const [预览中, set预览中] = React.useState(false);
+      const 面板 = React.useRef(null);
+      const 编辑位置 = React.useRef(0);
+      const 切换排版 = next => {
+        if (next === 预览中) return;
+        if (next) 编辑位置.current = 面板.current.scrollTop;
+        set预览中(next);
+      };
+      React.useLayoutEffect(() => {
+        if (面板.current) 面板.current.scrollTop = 预览中 ? 0 : 编辑位置.current;
+      }, [预览中]);
+      const 选上 = 键 => { 编辑位置.current = 0; set预览中(false); set选(键); set在改(null); set状态(""); };
+      React.useLayoutEffect(() => {
+        if (focusRequest && renderDetail) 选上(focusRequest.field === "file" ? "node:file" : "node:core");
+      }, [focusRequest]);
+      React.useLayoutEffect(() => {
+        if (面板.current) 面板.current.scrollTop = 0;
+      }, [选, 在改]);
+      // 节点原文先到就放在原位置。图和模型随后补齐，保留同一个编辑框、光标和输入法状态。
+      const 工作区 = (图形, 详, 坏的 = []) => h("div", { className: "bpp-slots", style: { "--bpp-map-height": 高度 + "%" } },
+        h("div", { className: "bpp-graph-scroll" }, 图形),
+        h(分隔, { 高度, 设高度 }),
+        h("section", { className: "bpp-panel", ref: 面板, "aria-label": 译("选中项的详情") },
+          错条(错), 详 || 空(译("选择一个 Prompt 或 Skill")), 状态 ? h("p", { className: "bpp-note bpp-status", role: "status" }, 状态) : null,
+          坏的.length ? h("details", { className: "bpp-broken" }, h("summary", null, 译("用不了的插件")),
+            h("ul", null, 坏的.map(插 => h("li", { key: 插.名 || 插.夹 }, 插.标题 || 插.名 || 插.夹, " · ", 插.错们.join("；"))))) : null));
+      const 节点原文 = (模型, 预览 = null) => h("div", { className: "bpp-inspector is-document" },
+        renderDetail("file", 模型, { preview: 预览中, onPreview: 切换排版 }), 预览);
+      if (!value && renderDetail && 选 === "node:file") return 工作区(错 ? null : 空(译("正在读取…")), 节点原文());
+      if (!value) return h("div", { className: "bpp-page" }, 错条(错) || 空(译("正在读取…")));
+      const 节 = 大师 != null ? value.节点们?.[0] : value.节点们.find(n =>
+        node?.id != null ? String(n.编号) === String(node.id) : 会话Of(node) && n.会话 === 会话Of(node));
+      if (!节) return h("div", { className: "bpp-page" }, 空(译("这个会话不是 Blueprint 的节点")));
+
+      const 专 = 专家页(节);
+      const 外部 = !!node?.外部 || !!节.Agent && 节.Agent !== "dsh";
+      const 范围 = 专 ? 节.编号 : `node:${节.编号}`;
+      const 目录 = new Map(value.目录.map(插 => [插.名, 插]));
+      const 可用 = 插 => 插 && !插.底座 && !插.错们.length && !插.程序 && 插.钩们.some(钩 => 能挂(钩) || 是规则(钩))
+        && (!插.适用 || 插.适用.includes(节.类型 ?? 节.种类));
+      const 装配 = 们 => (们 || []).map(项 => ({ ...项, 插: 目录.get(项.plugin) })).filter(项 => 可用(项.插));
+      const 装着 = 装配(节.插件们).sort((a, b) => 序Of(a.插) - 序Of(b.插));
+      const 移除的 = 装配(节.不要们).map(项 => ({ ...项, 移除: true }));
+      const 已有 = new Set([...装着, ...移除的].map(项 => 项.插.原名));
+      const 现成 = [...移除的, ...value.目录.filter(插 => 插.名.startsWith("架子:") && 可用(插) && !已有.has(插.原名))
+        .map(插 => ({ 插, plugin: 插.名 }))];
+      const 块名 = 项 => 项.插.标题;
+      const 已写技能 = new Set(装着.filter(项 => 项.插.钩们.some(能挂)).map(项 => 项.插.原名));
+      const 自带 = (专 ? [] : value.自带技能们 || []).filter(技 => !已写技能.has(技.名));
+      const 岗位技能 = (专 ? 岗位?.技能们 || 节.岗位技能们 || [] : 节.岗位技能们 || [])
+        .filter(名 => !已写技能.has(名) && !自带.some(技 => 技.名 === 名));
+      const Agent提示名 = 外部 ? 节.Agent : "DSH";
+      const 自带技能 = 自带.find(技 => `builtin-skill:${技.名}` === 选);
+      const 岗位技能名 = 岗位技能.find(名 => `role-skill:${名}` === 选);
+      const 岗位技能说明 = value.专家们?.find(专家 => 专家.名 === 岗位技能名)?.一句;
+      const 边 = 选?.split(":")[0] === "skill" || 选 === "+skill" ? "skill" : "prompt";
+      const 项 = 装着.find(项 => 插件键(项, 边) === 选);
+      const 草稿键 = JSON.stringify([目标.项目 || 目标.session || 目标.大师, 节.编号, 选]);
+      const 保存名 = 专 ? 译("保存") : 译("保存到这个节点");
+      const 完成 = (v, 技能改 = false) => {
+        if (v) set状态(技能改 ? 译("已保存，重新加载会话后生效。") : 译("已保存"));
+        return v;
+      };
+      const 改条 = (项, 动) => 改({ 动作: "改条", 插件: 项.plugin, 编号: 节.编号, 到: 范围, ...动 });
+      const 存条 = async (项, 动) => {
+        const v = await 改条(项, 动);
+        if (v?.结果?.插件) {
+          const 键 = 插件键({ plugin: v.结果.插件 }, 边);
+          set选(前 => 前 === 选 ? 键 : 前);
+          if (动.自动) set在改(前 => 前 === 选 ? 键 : 前);
+        }
+        return 完成(v, 项.插.钩们.some(能挂));
+      };
+      const 新写 = async 写 => {
+        const v = await 改({ 动作: "新条", 编号: 节.编号, 位置: 范围, 独立提示: 边 === "prompt", ...写 });
+        if (v?.结果?.插件) set选(前 => 前 === 选 ? 插件键({ plugin: v.结果.插件 }, 边) : 前);
+        return 完成(v, 边 === "skill");
+      };
+      const 插上 = async 项 => {
+        let v;
+        if (!项.移除) v = await 改({ 动作: "装", 位置: 范围, 插件: 项.plugin });
+        else if (项.在范围 === 范围) v = await 改({ 动作: "放回", 插件: 项.plugin, 层: 范围 });
+        else v = await 改条(项, {});
+        if (v) set选(前 => 前 === 选 ? 插件键({ plugin: v.结果?.插件 || 项.plugin }, 边) : 前);
+        return 完成(v, 边 === "skill");
+      };
+      const 拿走 = async 项 => {
+        const name = 块名(项);
+        if (!window.confirm(专 ? 译("从这个专家移除「{name}」？", { name }) : 译("从这个节点移除「{name}」？", { name }))) return;
+        const v = await 改({ 动作: "拿走", 编号: 节.编号, 插件: 项.plugin, 层: 范围 });
+        if (v) set选(前 => 前 === 插件键(项, "prompt") ? (项.插.独立提示 ? "node:file" : "@blueprint-prompt")
+          : 前 === 插件键(项, "skill") ? "node:file" : 前);
+        return 完成(v, 项.插.钩们.some(能挂));
+      };
+      const 块 = (键, 名, 边, { 内置 = false, 项 = null, 标题 = 名, 分类 = false, 类型 } = {}) => {
+        const on = 选 === 键;
+        return h("div", { key: 键, "data-wire": 边, className: "bpp-graph-block" + (分类 ? " is-category" : "") + (内置 ? " is-builtin" : "") + (on ? " is-selected" : "") },
+          h("button", { type: "button", className: "bpp-graph-pick", "aria-pressed": on, title: 标题, onClick: () => 选上(键) },
+            h("span", null, 名), 类型 ? h("small", null, 类型) : null),
+          项 ? h("button", { type: "button", className: "bpp-graph-cut", "aria-label": 译("移除「{name}」", { name: 名 }),
+            disabled: 忙, onClick: () => void 拿走(项) }, "×") : null);
+      };
+      const 条块 = (项, 边) => 块(插件键(项, 边), 块名(项), 边, { 内置: 项.范围?.startsWith("builtin"), 项 });
+      const 加 = (边, 名) => h("button", { key: "+" + 边, type: "button", className: "bpp-graph-add", "aria-pressed": 选 === "+" + 边,
+        title: 名, "aria-label": 名, onClick: () => 选上("+" + 边) }, "+");
+      const 规则们 = 装着.filter(项 => !项.插.独立提示 && 项.插.钩们.some(是规则));
+      const 左 = [
+        块("@agent-prompt", Agent提示名, "prompt", { 内置: true, 分类: true }),
+        块("@blueprint-prompt", 译("Blueprint Prompt"), "prompt", { 分类: true }),
+        块("@graph-prompt", 译("图纸信息"), "prompt", { 内置: true, 分类: true }),
+        块("node:file", 译("节点 Prompt"), "prompt", { 分类: true }),
+        ...装着.filter(项 => 项.插.独立提示 && 项.插.钩们.some(是规则)).map(项 => 条块(项, "prompt")),
+        加("prompt", 译("添加 Prompt")),
+      ];
+      const 工具们 = [
+        { 键: "propose_nodes", 名: 译("分工"), 提取: v => v?.description, 用途: 译("把任务拆成几个可独立进行的部分，提出新节点的分工方案，交给你确认。") },
+        { 键: "pass_note", 名: 译("递纸条"), 提取: v => v?.纸条?.description, 用途: 译("向图纸上的其他节点发消息，需要时请求回复。") },
+        { 键: "media_catalog", 名: 译("媒体目录"), 提取: v => v?.媒体?.目录?.description, 用途: 译("查看项目可以调用的图像、视频和音频服务。") },
+        { 键: "media_call", 名: 译("生成媒体"), 提取: v => v?.媒体?.调用?.description, 用途: 译("调用已配置的媒体服务，生成项目素材。") },
+      ];
+      const 工具 = 工具们.find(工 => 选 === "tool:" + 工.键);
+      const 目录块 = 块("@skills", 译("{agent} 技能", { agent: Agent提示名 }), "skill", { 内置: true, 分类: true });
+      const 右 = 外部 ? [
+        目录块,
+        ...(节.共享工具 ? 工具们.map(工 => 块("tool:" + 工.键, 工.名, "skill", { 内置: true, 类型: 译("工具") }))
+          : [块("@shared", 译("共享工具"), "skill", { 内置: true })]),
+      ] : [
+        ...自带.map(技 => 块(`builtin-skill:${技.名}`, 自带技能名(技), "skill", { 内置: true, 分类: true, 标题: 技.说明 || 自带技能名(技) })),
+        ...岗位技能.map(名 => 块(`role-skill:${名}`, 名, "skill", { 内置: true })),
+        ...装着.filter(项 => 项.插.钩们.some(能挂)).map(项 => 条块(项, "skill")),
+        节.团队协作 ? 块("@team", 译("团队协作"), "skill", { 内置: true }) : null,
+        专 ? null : 目录块,
+        加("skill", 译("添加 Skill")),
+      ];
+
+      const 预览 = (键, 标题) => h(原文, { key: 键, 标题 }, h(当前正文, { 查询: { ...目标, 看: 节.编号, 块: 键 } }));
+      const 项目预览 = 键 => 专 ? 空(译("在项目的节点上可查看实际收到的内容。")) : 预览(键);
+      const 规则目录 = () => 选上("@blueprint-prompt");
+      const 返回规则 = 条按钮(译("返回规则列表"), 规则目录);
+      const 返回节点 = 条按钮(译("返回节点 Prompt"), () => 选上("node:file"));
+      const 落点 = h("p", { className: "bpp-scope" },
+        专 ? 译("影响所有使用此自定义节点的项目。") : 译("改动仅对这个节点生效。"));
+      const 技能用途 = 译("供这个节点在处理相关任务时调用。");
+      const 显示模型 = Object.hasOwn(节, "模型显示") ? 节.模型显示 : 节.模型 ?? null;
+      let 详;
+      if (选 === "node:file") {
+        详 = renderDetail ? 节点原文(显示模型, 节.岗位可改 ? 预览("@node-prompt", 译("查看完整节点 Prompt")) : null)
+          : h(详情, { 标题: 译("节点 Prompt") }, 岗位 ? h("div", { className: "bpp-seg-edit" },
+            h("textarea", { className: "bpp-body", rows: 7, "aria-label": 译("岗位页"), value: 岗位.文, onChange: e => 岗位.改(e.target.value) }),
+            h("div", { className: "bpp-seg-act" }, h("button", { type: "button", className: "bpp-button is-primary bpp-save",
+              disabled: 岗位.忙, onClick: () => void 岗位.存() }, 岗位.忙 ? 译("保存中…") : 译("保存"))))
+          : 项目预览("@node-prompt"));
+      } else if (选 === "node:core" && renderDetail) {
+        const 记录 = 节.运行模型;
+        详 = h(详情, { 标题: 译("节点设置"), 操作: 返回节点 },
+          nodeStatus ? h("div", { className: "bpp-run-model" },
+            h("span", null, nodeStatus.state === "在做" ? 译("本次运行") : 译("上次运行")),
+            h("strong", null, 记录?.model || 译("模型未记录")),
+            记录 ? h("span", null, 档名(记录)) : null) : null,
+          h("div", { className: "bpp-next-run" }, h("h3", null, 译("下次运行")), renderDetail("core", 显示模型)));
+      } else if (选 === "@skills") {
+        详 = h(技能目录, { 目标, 节, Agent名: Agent提示名, 面板 });
+      } else if (选 === "@shared" || 工具 && !节.共享工具) {
+        详 = h(详情, { 标题: 译("共享工具"), 用途: 节.共享工具 === false
+          ? 译("此 Agent 的共享工具已关闭。可在 Agent 设置中开启。") : 译("重启 Blueprint 后可查询共享工具。") });
+      } else if (工具) {
+        详 = h(详情, { 标题: 工具.名, 用途: 工具.用途 },
+          h("div", { className: "bpp-run-model" }, h("span", null, 译("已启用共享工具")), h("code", null, 工具.键)),
+          h(原文, { key: 工具.键 }, h(当前正文, { 查询: { ...目标, 分工工具: "1", 编号: 节.编号 }, 提取: 工具.提取 })));
+      } else if (选 === "@team") {
+        详 = h(详情, { 标题: 译("团队协作"), 用途: 译("节点开工时启用 DSH 团队协作，可以创建队员、分配任务和汇总结果。") });
+      } else if (选 === "@agent-prompt") {
+        详 = h(详情, { 标题: Agent提示名, 操作: h("span", { className: "bpp-scope" }, 译("只读")) },
+          专 ? 空(译("在项目的节点上可查看实际收到的内容。"))
+            : 外部 && 节.类型 !== "codex" ? 空(译("此 Agent 未提供系统规则原文。"))
+            : h("div", { className: "bpp-raw bpp-agent-text" },
+              h(当前正文, { key: 选, 查询: { ...目标, 看: 节.编号, 块: 选 } })));
+      } else if (选 === "@graph-prompt") {
+        详 = h(详情, { 标题: 译("图纸信息"), 用途: 译("让节点了解它在图纸上的位置和协作关系。") },
+          renderDetail ? renderDetail("graph", 显示模型) : null, 项目预览(选));
+      } else if (选 === "@blueprint-prompt") {
+        详 = renderDetail && !专 ? h("div", { className: "bpp-inspector is-document" }, renderDetail("blueprint", 显示模型))
+          : h(详情, { 标题: 译("Blueprint Prompt"), 用途: 译("告诉节点如何在 Blueprint 里协作、分工和交付。") },
+          规则们.length ? h("div", { className: "bpp-rule-list" },
+            h("h3", null, 译("附加规则")),
+            h("ul", null, 规则们.map(项 => h("li", { key: 项.plugin },
+              h("button", { type: "button", onClick: () => 选上(插件键(项, "prompt")) },
+                h("span", null, 块名(项)), h("span", { "aria-hidden": true }, "›")))))) : null,
+          项目预览(选));
+      } else if (自带技能 || 岗位技能名) {
+        const 名 = 自带技能 ? 自带技能名(自带技能) : 岗位技能名;
+        const 用途 = 自带技能?.名 === "divide" ? 译("把任务拆成几个可独立进行的部分，提出新节点的分工方案，交给你确认。")
+          : 自带技能?.说明 || 岗位技能说明 || 技能用途;
+        详 = h(详情, { 标题: 名, 用途 }, 预览(选));
+      } else if (边 === "prompt" && 项?.插.独立提示) {
+        详 = h(详情, { 标题: 块名(项) },
+          h(条编辑, { key: 草稿键, 草稿键, 项, 边, 忙, 保存名, active, 插槽指纹: value.插槽指纹, 存: 动 => 存条(项, 动) }));
+      } else if (项) {
+        const 还原 = !专 && 项.范围 === 范围 && 项.盖号 ? async () => {
+          const v = await 改({ 动作: "卸", 插件: 项.plugin });
+          if (v) set选(前 => 前 === 选 ? 插件键({ plugin: 项.盖号 }, 边) : 前);
+          完成(v, 项.插.钩们.some(能挂));
+        } : null;
+        const 编辑 = 在改 === 选;
+        const 用途 = (项.插.一句 !== 块名(项) && 项.插.一句) ||
+          (边 === "skill" ? 技能用途 : 译("在节点开场时加入 Blueprint Prompt。"));
+        详 = h(详情, { 标题: 块名(项), 用途: 编辑 ? null : 用途,
+          操作: 编辑 ? 条按钮(译("返回详情"), () => set在改(null), { 忙 })
+            : h(React.Fragment, null, 边 === "prompt" ? 返回规则 : null,
+              条按钮(边 === "skill" ? 译("编辑 Skill") : 译("编辑规则"), () => set在改(选), { 忙 }),
+              边 === "prompt" ? 条按钮(译("移除"), () => void 拿走(项), { 忙 }) : null) },
+          编辑 ? h(React.Fragment, null, 落点,
+            h(条编辑, { key: 草稿键, 草稿键, 项, 边, 忙, 保存名, 还原, active, 插槽指纹: value.插槽指纹,
+              存: async 动 => {
+                const v = await 存条(项, 动);
+                if (v && !动.自动) set在改(前 => 前 === 选 ? null : 前);
+                return v;
+              } }),
+            项.插.设置?.length ? h("div", { className: "bpp-settings" }, 项.插.设置.map(设 => h(设置框, {
+              key: JSON.stringify([项.plugin, 设.键, 项.settings?.[设.键]]), 设, 值: 项.settings?.[设.键], 忙,
+              改: 值 => 存条(项, { 设置: { [设.键]: 值 } }),
+            }))) : null)
+            : h(原文, { key: 选 }, 项.插.字们.map(字 => h("figure", { key: 字.文件 },
+              项.插.字们.length > 1 ? h("figcaption", null, 字.文件) : null, h("pre", { tabIndex: 0 }, 字.文)))));
+      } else if (选 === "+prompt" || 选 === "+skill") {
+        const 候选 = 现成.filter(项 => 边 === "skill" ? 项.插.钩们.some(能挂) : 项.插.独立提示 && 项.插.钩们.some(是规则));
+        详 = h(详情, { 标题: 边 === "skill" ? 译("添加 Skill") : 译("添加 Prompt"), 操作: 边 === "skill" ? 返回节点 : null },
+          落点,
+          h(条编辑, { key: 草稿键, 草稿键, 边, 忙, 保存名, active, 插槽指纹: value.插槽指纹, 存: 新写 }),
+          候选.length ? h("details", { className: "bpp-ready" },
+            h("summary", null, 译("用现成的")),
+            h("ul", null, 候选.map(项 => h("li", { key: 项.plugin }, 条按钮(块名(项), () => void 插上(项), { 忙 }))))) : null);
       }
+      const 坏的 = 外部 ? [] : value.目录.filter(插 => 插.错们.length);
+      return 工作区(h(图, { 左, 右, 节, nodeStatus, 中心选中: 选 === "node:core",
+        打开信息: renderDetail ? () => 选上("node:core") : !专 && onOpenNodeInformation }), 详, 坏的);
+    }
+
+    const 共用 = globalThis.__blueprintShared || (globalThis.__blueprintShared = {});
+    共用.节点面板 = 插槽页;
+    共用.专家插槽页 = props => h(插槽页, { ...props, active: props.active !== false });
+    function apply(ctx) {
+      ctx.effect(() => ctx.slots.inject("blueprint.left.tab", () => ctx.slots.register({ name: "blueprint.left.tab", key: "slots" }, 插槽页)), "slots tab");
     }
     return { name: "@blueprint/platform", inject: ["slots"], apply };
   }
 });
 
-{ const tag = document.getElementById("blueprint-platform/page.css") ?? document.createElement("style"); tag.id = "blueprint-platform/page.css"; tag.textContent = ".bpp-page{flex:1;min-height:0;overflow:auto;background:#fff;padding:20px 20px 32px;font:13px/1.65 var(--bp-font-ui, system-ui, -apple-system, sans-serif);color:var(--bp-ink, #171717);container:bpp/inline-size}\n.bpp-page button:focus-visible{outline:2px solid #2F6FEB;outline-offset:1px}\n.bpp-head{margin-bottom:14px}.bpp-head>span{font:500 11px/1.4 var(--bp-font-mach, ui-monospace, monospace);letter-spacing:.04em;color:var(--bp-ink-3, #8a8a8a);text-transform:uppercase}\n.bpp-head h2{margin:4px 0 0;font:600 20px/1.35 var(--bp-font-ui, system-ui)}\n.bpp-head>.bpp-note{margin:4px 0 0}\n.bpp-section{margin-top:22px}.bpp-section>h3{margin:0 0 6px;font:600 14px/1.6 var(--bp-font-ui, system-ui)}\n.bpp-note{margin:0 0 10px;color:var(--bp-ink-2, #626262);font-size:12.5px}\n.bpp-empty{margin:0;padding:10px 12px;border:1px dashed var(--bp-line, #e6e6e6);color:var(--bp-ink-3, #8a8a8a);font-size:12.5px}\n.bpp-none{margin:0;color:var(--bp-ink-3, #8a8a8a);font-size:12.5px;line-height:1.65}\n.bpp-error{margin:8px 0;padding:8px 12px;border:1px solid #c9b4b4;background:#fbf6f6;color:#7a2e2e;font-size:12.5px}\n.bpp-list{list-style:none;margin:0;padding:0;border:1px solid var(--bp-line, #e6e6e6)}\n.bpp-list>li+li{border-top:1px solid var(--bp-line, #e6e6e6)}\n.bpp-plugin,.bpp-task,.bpp-socket{display:grid;grid-template-columns:auto 1fr auto;column-gap:10px;align-items:start;padding:10px 12px}\n.bpp-socket{grid-template-columns:1fr auto;align-items:center}\n.bpp-plugin.is-broken{grid-template-columns:1fr}\n.bpp-plugin-text{display:flex;flex-direction:column;min-width:0;gap:1px}\n.bpp-plugin-text strong{font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}\n.bpp-plugin-text span{color:var(--bp-ink-2, #626262)}.bpp-plugin-text small{color:var(--bp-ink-3, #8a8a8a);font-size:11.5px}\n.bpp-tag{font:500 10.5px/1.4 var(--bp-font-mach, ui-monospace, monospace);padding:0 5px;border:1px solid var(--bp-ink, #171717)}\n.bpp-tag.is-layer{border-color:var(--bp-line-strong, #bdbdbd);color:var(--bp-ink-2, #626262)}\n.bpp-button{height:28px;padding:0 10px;border:1px solid var(--bp-line-strong, #bdbdbd);background:#fff;color:var(--bp-ink, #171717);font:500 12px/1 var(--bp-font-ui, system-ui);border-radius:0;cursor:pointer;white-space:nowrap}\n.bpp-button:hover:not(:disabled){border-color:var(--bp-ink, #171717)}\n.bpp-button.is-primary{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}\n.bpp-button:disabled{opacity:.45;cursor:default}\n.bpp-settings{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--bp-line, #e6e6e6)}\n.bpp-setting{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--bp-ink-2, #626262)}\n.bpp-setting.is-text{flex-direction:column;align-items:stretch;gap:3px}\n.bpp-setting input[type=text],.bpp-setting input[type=number],.bpp-form input,.bpp-form textarea,.bpp-socket select{border:1px solid var(--bp-line-strong, #bdbdbd);border-radius:0;padding:6px 8px;font:12.5px/1.5 var(--bp-font-ui, system-ui);color:var(--bp-ink, #171717);background:#fff;min-width:0}\n.bpp-socket select{height:30px;padding:0 8px;max-width:190px}\n.bpp-form select{height:30px;padding:0 8px;border:1px solid var(--bp-line-strong, #bdbdbd);border-radius:0;background:#fff;color:var(--bp-ink, #171717);font:12.5px/1.5 var(--bp-font-ui, system-ui);min-width:0}\n.bpp-form select:disabled{color:var(--bp-ink-3, #8a8a8a)}\n.bpp-form{display:flex;flex-direction:column;gap:6px}.bpp-form .bpp-button{align-self:flex-start;margin-top:2px}\n.bpp-task-id{font:500 11px/22px var(--bp-font-mach, ui-monospace, monospace);color:var(--bp-ink-3, #8a8a8a)}\n.bpp-task.is-done strong{color:var(--bp-ink-3, #8a8a8a);font-weight:500}\n.bpp-task-text{white-space:pre-wrap;word-break:break-word;color:var(--bp-ink, #171717) !important}\n@container bpp (max-width:360px){.bpp-plugin{grid-template-columns:auto 1fr}.bpp-plugin>.bpp-button{grid-column:2}}\n\n.bpp-map{margin-top:16px;border:1px solid var(--bp-line, #e6e6e6);padding:10px 10px 12px}\n.bpp-scope{font-size:11px;line-height:16px;color:var(--bp-ink-3, #8a8a8a);white-space:nowrap}\n.bpp-scope.is-own{color:var(--bp-ink, #171717)}\n.bpp-link{border:0;background:none;padding:0;font:11px/16px var(--bp-font-ui, system-ui);color:var(--bp-ink-2, #626262);cursor:pointer;text-decoration:underline;text-decoration-color:var(--bp-line-strong, #bdbdbd);text-underline-offset:3px;white-space:nowrap}\n.bpp-link:hover:not(:disabled){color:var(--bp-ink, #171717);text-decoration-color:var(--bp-ink, #171717)}\n.bpp-link:disabled{opacity:.45;cursor:default}\n@media (prefers-reduced-motion:no-preference){.bpp-button,.bpp-b5{transition:background-color .14s,border-color .14s,color .14s}}\n\n.bpp-seg-edit{display:flex;flex-direction:column;gap:9px}\n.bpp-seg-f{display:flex;flex-direction:column;gap:3px;min-width:0}\n.bpp-seg-f>span{font:11.5px/16px var(--bp-font-ui, system-ui);color:var(--bp-ink-3, #8a8a8a)}\n.bpp-seg-f input,.bpp-seg-f textarea{border:1px solid var(--bp-line-strong, #bdbdbd);border-radius:0;padding:6px 8px;font:12.5px/1.6 var(--bp-font-ui, system-ui);color:var(--bp-ink, #171717);background:#fff;min-width:0;resize:vertical}\n.bpp-seg-f input:focus,.bpp-seg-f textarea:focus{outline:none;border-color:var(--bp-ink, #171717)}\n.bpp-seg-f textarea.is-body{font:12px/1.65 var(--bp-font-mach, ui-monospace, monospace)}\n/* 11-24 用户：「把这个修改的输入框改成最大整页高，这样我好直接在这里修改」——正文框跟着字长高，最高到整页（窗口高减去上下的标题和按钮），再多在框里滚；最矮照原来十来行。 */\n.bpp-seg-f textarea.is-body{field-sizing:content;min-height:calc(10lh + 14px);max-height:calc(100dvh - 140px)}\n.bpp-seg-act{display:flex;align-items:center;gap:10px;flex-wrap:wrap}\n.bpp-seg-del{display:inline-flex;align-items:center;gap:8px;margin-left:auto}\n\n.bpp-row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}\n.bpp-seg-f select{height:30px;border:1px solid var(--bp-line-strong, #bdbdbd);border-radius:0;padding:0 6px;font:12.5px/1.5 var(--bp-font-ui, system-ui);color:var(--bp-ink, #171717);background:#fff;min-width:0}\n.bpp-fixed{margin:0;padding:5px 0;font-size:12.5px;color:var(--bp-ink-2, #626262)}.bpp-fixed em{font-style:normal;color:var(--bp-ink-3, #8a8a8a);margin-left:4px}\n\n.bpp-scope.is-when{color:var(--bp-ink-2, #626262);border:1px solid var(--bp-line, #e6e6e6);padding:0 4px}\n\n\n\n.bpp-detail{margin-top:16px}\n.bpp-detail-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--bp-line, #e6e6e6);padding-bottom:6px;margin-bottom:10px}\n.bpp-detail-h b{font:600 14px/20px var(--bp-font-ui, system-ui)}\n.bpp-detail-h span{font-size:12px;color:var(--bp-ink-3, #8a8a8a)}\n.bpp-detail>.bpp-note{margin:0 0 10px}\n.bpp-detail>.bpp-ready{margin-bottom:12px}\n.bpp-detail>.bpp-settings{margin-top:12px}\n\n/* 插槽（11-16 用户认的样稿乙）：节点前 › 一轮（浅灰底，轮前 · 轮中 · 轮后 三块白卡）› 节点后。每块宽 60、最多四个字；\n   各列的块在卡里上下居中，几列对齐到同一条中线。轮前是伞：上面一个小框（选择机），下面左边一根竖线分出横线连到每一页，末尾虚线 ＋。\n   会停下的块右上一个小黑块；选中的墨底白字。 */\n.bpp-map5{display:grid;grid-template-columns:68px 10px minmax(0,1fr);align-items:stretch;margin-top:16px}\n.bpp-side5,.bpp-round5{display:flex;flex-direction:column;min-width:0}\n.bpp-h5{height:24px;display:flex;align-items:center;justify-content:center;gap:2px;font:600 12px/1 var(--bp-font-ui, system-ui);color:var(--bp-ink, #171717);white-space:nowrap}\n.bpp-h5.is-round{justify-content:flex-start;padding:0 8px}\n.bpp-h5 i{font-style:normal;font-weight:400;color:var(--bp-ink-3, #8a8a8a)}\n.bpp-h5 span{font-weight:400;font-size:11px;color:var(--bp-ink-3, #8a8a8a)}\n.bpp-round5{background:#F1F3F5;padding:0 6px 6px}\n.bpp-round5-b{flex:1;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:6px}\n.bpp-side5>.bpp-c5{border:0.5px solid var(--bp-line-strong, #bdbdbd)}\n.bpp-c5{flex:1;display:flex;flex-direction:column;min-width:0;background:#fff;padding:6px 4px 8px}\n.bpp-c5-l{text-align:center;font:11px/14px var(--bp-font-ui, system-ui);color:var(--bp-ink-3, #8a8a8a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.bpp-c5-b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding-top:6px}\n.bpp-to5{align-self:center;text-align:center;color:var(--bp-ink-3, #8a8a8a);font:13px/1 var(--bp-font-ui, system-ui);margin-top:24px}\n.bpp-b5{position:relative;width:60px;height:24px;padding:0 2px;border:0.5px solid var(--bp-line-strong, #bdbdbd);border-radius:0;background:#fff;color:var(--bp-ink, #171717);font:12px/1 var(--bp-font-ui, system-ui);white-space:nowrap;overflow:hidden;cursor:pointer}\n.bpp-b5:hover{border-color:var(--bp-ink, #171717)}\n.bpp-b5[aria-pressed=true]{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}\n.bpp-b5.is-add{height:20px;border-style:dashed;color:var(--bp-ink-3, #8a8a8a)}\n.bpp-b5.is-add[aria-pressed=true]{border-style:solid;background:#fff;color:var(--bp-ink, #171717)}\n.bpp-umb{display:flex;flex-direction:column;align-items:center}\n.bpp-umb-top{width:72px;height:20px;display:flex;align-items:center;justify-content:center;border:0.5px solid var(--bp-ink-3, #8a8a8a);font:11px/1 var(--bp-font-ui, system-ui);color:var(--bp-ink-2, #626262);white-space:nowrap}\n.bpp-umb-list{position:relative;display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-left:14px}\n.bpp-umb-list::before{content:\"\";position:absolute;left:4px;top:-10px;bottom:10px;border-left:1px solid var(--bp-ink-3, #8a8a8a)}\n.bpp-umb-list .bpp-b5{overflow:visible}\n.bpp-umb-list .bpp-b5::before{content:\"\";position:absolute;left:-10px;top:50%;width:9px;border-top:1px solid var(--bp-ink-3, #8a8a8a)}\n.bpp-umb-list .bpp-b5.is-add::before{border-top-style:dashed}\n/* 11-16：标签（管多大）sys 装在整个项目、ro 装在这一类，这一块自己的不加；程序现拼的块虚线；点开看这个节点此刻收到的那段（只读）。 */\n.bpp-b5,.bpp-umb-top{overflow:visible}\n.bpp-tag{position:absolute;top:-6px;left:-4px;padding:0 2px;border:0.5px solid var(--bp-line-strong, #bdbdbd);background:#fff;color:var(--bp-ink-3, #8a8a8a);font:500 9px/10px var(--bp-font-mach, ui-monospace, monospace);font-style:normal}\n.bpp-tag.is-ro{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}\n.bpp-b5[aria-pressed=true] .bpp-tag{border-color:var(--bp-ink, #171717)}\n.bpp-b5.is-live{border-style:dashed;color:var(--bp-ink-2, #626262)}\n.bpp-b5.is-live[aria-pressed=true]{border-style:solid;color:#fff}\n.bpp-c5-b{gap:9px}\n.bpp-umb-top{position:relative;background:#fff;cursor:pointer;padding:0}\n.bpp-umb-top:hover{border-color:var(--bp-ink, #171717)}\n.bpp-umb-top[aria-pressed=true]{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}\n.bpp-live{margin:0 0 12px;border:0.5px dashed var(--bp-line-strong, #bdbdbd);padding:8px 10px}\n.bpp-live>span{display:block;font-size:11px;color:var(--bp-ink-3, #8a8a8a);margin-bottom:4px}\n.bpp-live pre{margin:0;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11.5px/1.6 var(--bp-font-mach, ui-monospace, monospace);color:var(--bp-ink, #171717)}\n\n/* 11-18 三层（用户挑的样稿甲）：角标三层都有——全部节点 sys 灰框、这一类 ro 黑框、只这个节点写编号黑底；远的淡、近的重。\n   自己这一份盖住了上面一层的：块后面露出一道边。这条线上说了不要的：划掉，还在原来的位置。 */\n.bpp-tag{line-height:11px;padding:0 3px}\n.bpp-tag.t-sys,.bpp-lv.t-sys{background:#fff;border-color:var(--bp-line-strong, #bdbdbd);color:var(--bp-ink-3, #8a8a8a)}\n.bpp-tag.t-ro,.bpp-lv.t-ro{background:#fff;border-color:var(--bp-ink, #171717);color:var(--bp-ink, #171717)}\n.bpp-tag.t-node,.bpp-lv.t-node{background:var(--bp-ink, #171717);border-color:var(--bp-ink, #171717);color:#fff}\n.bpp-b5[aria-pressed=true] .bpp-tag.t-node{border-color:#fff}\n.bpp-b5.is-over{box-shadow:3px 3px 0 0 #fff,3px 3px 0 1px var(--bp-ink-2, #626262)}\n.bpp-b5.is-off{color:#A1A8B0;text-decoration:line-through;border-color:var(--bp-line, #e6e6e6);background:transparent}\n.bpp-b5.is-off[aria-pressed=true]{background:var(--bp-ink-3, #8a8a8a);border-color:var(--bp-ink-3, #8a8a8a);color:#fff}\n.bpp-b5.is-off .bpp-tag{color:#A1A8B0;border-color:var(--bp-line, #e6e6e6);background:#fff;text-decoration:none}\n/* 写在字里的层标（图例、图下面那一行）。 */\n.bpp-lv{display:inline-block;font:500 10px/13px var(--bp-font-mach, ui-monospace, monospace);font-style:normal;padding:0 4px;border:.5px solid var(--bp-line-strong, #bdbdbd);vertical-align:1px}\n.bpp-leg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-top:10px;font-size:11.5px;color:var(--bp-ink-2, #626262)}\n.bpp-leg>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}\n.bpp-leg s{color:#A1A8B0}\n.bpp-leg-over{display:inline-block;width:22px;height:12px;margin-right:3px;border:.5px solid var(--bp-line-strong, #bdbdbd);background:#fff;box-shadow:3px 3px 0 0 #fff,3px 3px 0 1px var(--bp-ink-2, #626262)}\n.bpp-detail-h b.is-off{color:#A1A8B0;text-decoration:line-through}\n.bpp-over>.bpp-note{margin:0 0 10px}\n/* 保存、删掉：一层一行，左边按钮、右边写点了会怎样。\n   11-19 用户：「就一个小的保存按钮，点击之后弹出一个框，选择存成那种形式」——这几行收进一个框，点「保存」「删掉」时在按钮行上面弹出来。 */\n.bpp-seg-act{position:relative}\n\n/* 岗位页、开场这类长字：随字长高，但最多 22 行（11-24 用户：「输入框你改的太大了」）。 */\n.bpp-seg-f textarea.is-body.is-short{min-height:calc(3lh + 14px);max-height:calc(22lh + 14px)}\n.bpp-open-edit{display:grid;gap:10px}\n/* 右上角的小删除键（11-25）：块外面包一层好摆它（按钮里不能套按钮）。 */\n.bpp-b5w{position:relative;display:inline-flex}\n.bpp-b5-del{position:absolute;top:-6px;right:-6px;z-index:1;width:13px;height:13px;padding:0;display:flex;align-items:center;justify-content:center;border:0.5px solid var(--bp-line-strong, #bdbdbd);border-radius:0;background:#fff;color:var(--bp-ink-3, #8a8a8a);font:11px/1 var(--bp-font-ui, system-ui);cursor:pointer}\n.bpp-b5-del:hover{border-color:var(--bp-ink, #171717);background:var(--bp-ink, #171717);color:#fff}\n.bpp-b5-del:disabled{opacity:.4;cursor:default}\n"; if (!tag.isConnected) document.head.appendChild(tag); }
+{ const tag = document.getElementById("blueprint-platform/page.css") ?? document.createElement("style"); tag.id = "blueprint-platform/page.css"; tag.textContent = ".bpp-page,\n.bpp-slots {\n  flex: 1;\n  min-height: 0;\n  background: #fff;\n  color: var(--bp-ink, #171717);\n  font: 13px/1.6 var(--bp-font-ui, system-ui, sans-serif);\n}\n.bpp-page { padding: 16px; overflow: auto; }\n.bpp-slots {\n  --bpp-border: var(--bp-line-strong, #cfcfcf);\n  --bpp-muted: var(--bp-ink-2, #626262);\n  --bpp-wire: #a8a8a8;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  container: bpp / inline-size;\n}\n.bpp-slots :focus-visible {\n  outline: 2px solid var(--bp-ink, #171717);\n  outline-offset: 2px;\n}\n\n.bpp-graph-scroll {\n  flex: 0 0 var(--bpp-map-height);\n  min-height: 0;\n  overflow: auto;\n  background-color: #f6f6f6;\n  background-image:\n    linear-gradient(#17171712 1px, transparent 1px),\n    linear-gradient(90deg, #17171712 1px, transparent 1px),\n    linear-gradient(#17171709 1px, transparent 1px),\n    linear-gradient(90deg, #17171709 1px, transparent 1px);\n  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;\n  background-attachment: local;\n}\n.bpp-graph {\n  position: relative;\n  display: grid;\n  align-items: center;\n  grid-template-columns: minmax(0, 1fr) minmax(136px, 156px) minmax(0, 1fr);\n  column-gap: clamp(16px, 5cqi, 28px);\n  min-height: 100%;\n  box-sizing: border-box;\n  padding: 12px 16px 14px 9px;\n}\n.bpp-wires {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  pointer-events: none;\n}\n.bpp-wires path { fill: none; stroke: var(--bpp-wire); stroke-width: 1; }\n.bpp-wires path.is-selected { stroke: var(--bp-ink, #171717); stroke-width: 2; }\n.bpp-graph-side {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  min-width: 0;\n}\n.bpp-graph-title {\n  margin: 0 0 2px;\n  color: var(--bpp-muted);\n  font: 500 12px/18px var(--bp-font-ui, system-ui);\n}\n.bpp-graph-block, .bpp-graph-add {\n  display: flex;\n  min-width: 0;\n  min-height: 28px;\n  border: 1px solid var(--bpp-border);\n  border-radius: 0;\n  background: #fff;\n  color: inherit;\n}\n.bpp-graph-block.is-builtin { background: #ededed; }\n.bpp-graph-block:hover { border-color: var(--bp-ink, #171717); }\n.bpp-graph-block.is-selected {\n  background: var(--bp-ink, #171717);\n  border-color: var(--bp-ink, #171717);\n  color: #fff;\n}\n.bpp-graph-pick, .bpp-graph-cut {\n  border: 0;\n  padding: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  cursor: pointer;\n}\n.bpp-graph-pick { flex: 1; min-width: 0; text-align: start; padding: 3px 9px; }\n.bpp-graph-pick > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.bpp-graph-block.is-category .bpp-graph-pick > span { white-space: normal; overflow-wrap: anywhere; }\n.bpp-graph-cut { flex: 0 0 24px; font-size: 16px; opacity: 0; }\n.bpp-graph-block:hover .bpp-graph-cut,\n.bpp-graph-block.is-selected .bpp-graph-cut,\n.bpp-graph-cut:focus-visible { opacity: 1; }\n.bpp-graph-cut:disabled { opacity: .35; cursor: default; }\n.bpp-graph-add {\n  position: sticky;\n  bottom: 0;\n  justify-content: center;\n  align-items: center;\n  border-style: dashed;\n  border-color: var(--bpp-wire);\n  color: var(--bpp-muted);\n  font: 16px/1 var(--bp-font-ui, system-ui);\n  cursor: pointer;\n}\n.bpp-graph-add:hover, .bpp-graph-add[aria-pressed=true] {\n  border-color: var(--bp-ink, #171717);\n  border-style: solid;\n  color: var(--bp-ink, #171717);\n}\n.bpp-graph-node {\n  position: relative;\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  min-width: 0;\n  padding: 0;\n  border: 1px solid var(--bpp-border);\n  border-radius: 0;\n  background: var(--bp-surface, #fff);\n  color: inherit;\n  text-align: start;\n  font: inherit;\n}\nbutton.bpp-graph-node { cursor: pointer; }\n.bpp-graph-node:is(:hover, [aria-pressed=true]) { border-color: var(--bp-ink, #171717); }\n.bpp-graph-node[aria-pressed=true] { box-shadow: 0 2px 6px #0002; }\n.bpp-graph-node[data-state=run] { --bpp-status-bg: var(--st-run-rail, #8fddbd); --bpp-status-ink: var(--st-run-ink, #0b2820); }\n.bpp-graph-node[data-state=done] { --bpp-status-bg: var(--st-done-paper, #eaf4ef); --bpp-status-ink: var(--st-done-ink, #183d2d); }\n.bpp-graph-node[data-state=wait] { --bpp-status-bg: var(--st-wait-paper, #fff7e2); --bpp-status-ink: var(--st-wait-ink, #3a2600); }\n.bpp-graph-node[data-state=ask] { --bpp-status-bg: var(--st-ask-paper, #fff0e6); --bpp-status-ink: var(--st-ask-ink, #3a1400); }\n.bpp-graph-node[data-state=stop] { --bpp-status-bg: var(--st-stop-paper, #fff0ee); --bpp-status-ink: var(--st-stop-ink, #110300); }\n.bpp-node-tag, .bpp-node-name {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  padding-inline: 8px;\n}\n.bpp-node-tag {\n  min-height: 19px;\n  background: var(--bp-soft, #ededed);\n  color: var(--bp-secondary, #626262);\n  text-transform: uppercase;\n  font: 500 10px/15px var(--bp-font-mono, ui-monospace, monospace);\n}\n.bpp-node-tag b { color: var(--bp-ink, #171717); white-space: nowrap; }\n.bpp-node-name { min-height: 26px; border-bottom: 1px solid var(--bp-line, #dedede); }\n.bpp-node-name img { flex: none; object-fit: contain; }\n.bpp-node-name strong { font-size: 13px; line-height: 18px; font-weight: 650; }\n.bpp-node-kind, .bpp-node-status, .bpp-node-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.bpp-node-status {\n  flex: none;\n  max-width: 50%;\n  margin-inline-start: auto;\n  padding-inline: 3px;\n  background: var(--bpp-status-bg, transparent);\n  color: var(--bpp-status-ink, inherit);\n  font: 500 10px/14px var(--bp-font-ui, system-ui);\n  text-transform: none;\n}\n.bpp-node-model {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 2px 5px;\n  min-width: 0;\n  padding: 4px 8px;\n  color: var(--bp-secondary, #626262);\n  overflow-wrap: anywhere;\n  font: 500 10px/14px var(--bp-font-mono, ui-monospace, monospace);\n}\n.bpp-node-effort { padding-inline: 4px; background: var(--bp-soft, #ededed); }\n\n.bpp-graph-split {\n  flex: 0 0 8px;\n  display: grid;\n  place-items: center;\n  box-sizing: border-box;\n  border-block: 1px solid var(--bpp-border);\n  background: #fff;\n  cursor: row-resize;\n  touch-action: none;\n}\n.bpp-graph-split::after { content: \"\"; width: 28px; border-top: 1px solid var(--bpp-muted); }\n.bpp-graph-split:hover { background: #f6f6f6; }\n.bpp-panel { flex: 1; min-height: 0; overflow: auto; padding: 0 18px 24px; scrollbar-gutter: stable; }\n.bpp-inspector {\n  display: grid;\n  gap: 14px;\n  max-width: 680px;\n  padding-top: 14px;\n  margin-inline: auto;\n}\n.bpp-panel:has(.is-document) { padding-bottom: 0; scroll-padding-top: 64px; }\n.bpp-inspector.is-document { display: flex; flex-direction: column; min-height: 100%; padding: 0; }\n.bpp-inspector-head {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: space-between;\n  align-items: center;\n  gap: 8px 12px;\n  min-height: 30px;\n  padding-bottom: 10px;\n  border-bottom: 1px solid var(--bp-line, #dedede);\n}\n.bpp-inspector-actions { display: flex; flex-wrap: wrap; gap: 6px; }\n.bpp-panel-title {\n  margin: 0;\n  overflow-wrap: anywhere;\n  font: 600 16px/1.5 var(--bp-font-ui, system-ui);\n}\n.bpp-purpose, .bpp-scope { margin: 0; color: var(--bpp-muted); overflow-wrap: anywhere; }\n.bpp-scope { font-size: 12px; }\n.bpp-seg-edit, .bpp-settings { display: grid; gap: 12px; min-width: 0; }\n.bpp-setting { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--bpp-muted); }\n.bpp-seg-f { display: grid; gap: 5px; min-width: 0; }\n.bpp-seg-f > span { color: var(--bpp-muted); font-size: 12px; }\n.bpp-filter,\n.bpp-seg-f input,\n.bpp-seg-f textarea,\n.bpp-seg-f select,\n.bpp-body {\n  box-sizing: border-box;\n  min-width: 0;\n  border: 1px solid var(--bp-control, #b8bec8);\n  border-radius: 2px;\n  padding: 6px 9px;\n  background: var(--bp-surface, #fff);\n  color: inherit;\n  font: inherit;\n}\n.bpp-seg-edit .bpp-body { width: 100%; min-height: 104px; padding: 9px 11px; resize: vertical; line-height: 1.65; }\n.bpp-seg-act { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; }\n.bpp-broken summary { width: fit-content; cursor: pointer; color: var(--bpp-muted); font-size: 12px; }\n.bpp-button {\n  min-height: 28px;\n  padding: 3px 10px;\n  border: 1px solid var(--bpp-border);\n  border-radius: 2px;\n  background: #fff;\n  color: inherit;\n  font: 500 12px/1.4 var(--bp-font-ui, system-ui);\n  cursor: pointer;\n}\n.bpp-button:hover:not(:disabled) { border-color: var(--bp-ink, #171717); }\n.bpp-button.is-primary { border-color: var(--bp-ink, #171717); background: var(--bp-ink, #171717); color: #fff; }\n.bpp-button:disabled { border-color: var(--bpp-border); background: #fff; color: var(--bpp-muted); cursor: default; }\n.bpp-save { margin-left: auto; }\n.bpp-link {\n  border: 0;\n  padding: 3px 0;\n  background: none;\n  color: var(--bpp-muted);\n  font: inherit;\n  font-size: 12px;\n  text-decoration: underline;\n  text-underline-offset: 2px;\n  cursor: pointer;\n}\n.bpp-link:disabled { opacity: .45; cursor: default; }\n.bpp-note, .bpp-none { margin: 0; color: var(--bp-ink-2, #626262); font-size: 12px; }\n.bpp-rule-list h3 { margin: 0 0 5px; font: 600 12px/1.5 var(--bp-font-ui, system-ui); }\n.bpp-rule-list ul, .bpp-ready ul { list-style: none; margin: 0; padding: 0; }\n.bpp-rule-list ul { border: 1px solid var(--bp-line, #dedede); }\n.bpp-rule-list li + li { border-top: 1px solid var(--bp-line, #dedede); }\n.bpp-rule-list button {\n  display: flex;\n  justify-content: space-between;\n  gap: 8px;\n  width: 100%;\n  border: 0;\n  padding: 6px 9px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: start;\n  overflow-wrap: anywhere;\n  cursor: pointer;\n}\n.bpp-rule-list button:hover { background: var(--bp-soft, #f1f2f3); }\n.bpp-rule-list small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--bpp-muted); font-size: 12px; }\n.bpp-graph-pick:has(small) { display: flex; align-items: center; justify-content: space-between; gap: 4px; }\n.bpp-graph-pick small { font-size: 10px; opacity: .75; flex: none; }\n.bpp-run-model { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 10px; background: var(--bp-soft,#f1f2f3); font-size: 12px; overflow-wrap: anywhere; }\n.bpp-run-model > span { color: var(--bpp-muted); }\n.bpp-next-run h3 { font-size: 13px; margin: 0 0 8px; }\n.bpp-ready ul { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }\n.bpp-raw-toggle { border: 1px solid var(--bp-line, #dedede); }\n.bpp-raw-toggle summary, .bpp-ready summary {\n  cursor: pointer;\n  padding: 6px 9px;\n  color: var(--bpp-muted);\n  font-size: 12px;\n}\n.bpp-raw-toggle summary:hover, .bpp-ready summary:hover { color: var(--bp-ink, #171717); }\n.bpp-raw-toggle[open] summary { border-bottom: 1px solid var(--bp-line, #dedede); }\n.bpp-raw { padding: 11px; background: var(--bp-soft, #f1f2f3); }\n.bpp-raw figure, .bpp-raw pre { margin: 0; }\n.bpp-raw.bpp-agent-text { padding: 0; background: transparent; }\n.bpp-raw.bpp-agent-text pre { font: 13px/1.8 var(--bp-font-ui, system-ui); user-select: text; }\n.bpp-raw figure + figure { margin-top: 10px; }\n.bpp-raw figcaption { color: var(--bpp-muted); font: 11px/1.5 var(--bp-font-mono, ui-monospace, monospace); }\n.bpp-raw pre {\n  font: 12px/1.7 var(--bp-font-mono, ui-monospace, monospace);\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n.bpp-error { margin: 0; color: #7a2e2e; font-size: 12px; }\n.bpp-panel > :is(.bpp-error, .bpp-status, .bpp-broken) { max-width: 680px; margin: 10px auto 0; }\n.bpp-broken ul { margin: 4px 0 0; padding-inline-start: 18px; }\n\n@container bpp (max-width: 399px) {\n  .bpp-graph {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n    gap: 13px 28px;\n    grid-template-rows: auto 1fr;\n    padding-inline: 9px;\n  }\n  .bpp-graph-node {\n    grid-column: 1 / -1;\n    grid-row: 1;\n    justify-self: center;\n    width: min(156px, 100%);\n  }\n}\n@media (hover: none) {\n  .bpp-graph-cut { opacity: 1; }\n}\n"; if (!tag.isConnected) document.head.appendChild(tag); }

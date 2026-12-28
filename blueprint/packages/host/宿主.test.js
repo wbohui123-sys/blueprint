@@ -1,5 +1,5 @@
 // 宿主（11-22 自由蓝图段一 B）：插件、框架、钩子照旧，范围按类型；节点什么时候跑只看用户（开始、暂停、直接对它说话），
-// 会话第一步放【开场】、结构变了插【结构变了】。用假 dsh 走：假 dsh 照 dsh 的顺序跑一轮（pre-step → 模型 → 调工具 → 下一步 → turn-stopping），
+// 会话第一步放【开场】、局部关系变了插【当前关系】。假 dsh 照 dsh 的顺序跑一轮（pre-step → 模型 → 调工具 → 下一步 → turn-stopping），
 // 模型由每个节点的剧本代替。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -12,15 +12,15 @@ import { 插件们, 校验, 拆声明 } from './src/插件目录.js'
 import { 读装配, 预设们 } from './src/装配.js'
 import { 放块, 有效块, 线Of, 范围夹, 框架夹, 确保框架, 节点块们, 存到层, 从层拿走, 拿走块, 层块们, 大师框架夹, 块夹 } from './src/框架.js'
 import { 新条, 改条 } from './src/条.js'
-import { 跑钩子, 要跑的 } from './src/钩子.js'
+import { 开场规则 } from './src/钩子.js'
 import { 底座做法们 } from './src/底座.js'
 import { 底座们 } from './src/插件目录.js'
 import { 技能夹们, 自带技能夹, 专家们 } from './src/专家.js'
 import { apply as 宿主apply, 宿主api } from './src/节点插件.js'
-import { 大师们, 存大师, 删大师 } from './src/大师.js'
+import { 大师们, 存大师, 删大师, 回收大师们, 恢复大师 } from './src/大师.js'
 import { 开始, 暂停, 开对话, 继承开对话, 送纸条 } from './src/启停.js'
 import { 项目模型 } from './src/模型.js'
-import { 开信息库, 关信息库, 节点Of, 会话的节点, 开节点, 挪节点, 删节点, 事件们, 方案Of, 待定方案们, 确认方案, 撤方案, 待你的, 收件Of, 回收件, 记项目信息, 记会话, 版本们, 切版本, 节点模型, 设节点模型, 待总管的, 节点们 as 全部节点, 待定纸条们, 纸条Of } from '../defaults/src/内核/index.js'
+import { 开信息库, 关信息库, 节点Of, 会话的节点, 开节点, 挪节点, 删节点, 事件们, 方案Of, 待定方案们, 确认方案, 撤方案, 待你的, 收件Of, 回收件, 记项目信息, 记会话, 版本们, 重置, 切版本, 节点模型, 设节点模型, 待总管的, 节点们 as 全部节点, 待定纸条们, 纸条Of } from '../defaults/src/内核/index.js'
 import { 分支上下文, 存分支上下文 } from '../defaults/src/内核/分支上下文.js'
 import { 全部原话 } from '../defaults/src/记忆/流水.js'
 import { 都排完 } from '../defaults/src/会话器.js'
@@ -42,7 +42,7 @@ const 歇 = () => new Promise(好 => setImmediate(好))
  * 再问这个节点的剧本 `模型们[编号]({ 轮, 步, 文 })`：回 `{ 调: [[工具名, 参数], …] }` 就调工具、接着下一步；回 `{ 说 }`（或什么都不回）就停，
  * 过 turn-stopping，有 steer 进来的再跑一步。每个会话记下每一轮每一步看到的字（`轮们`）、这一轮被拒在第几步。
  */
-async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
+async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {}, 固定请求模型 = false, 恢复记录 = {} } = {}) {
   const 工具 = new Map(), 钩子 = {}, 会话们 = new Map(), 收尾们 = []
   t.after(() => { for (const 收 of 收尾们) 收?.() })
   const 库 = () => 开信息库(根)
@@ -52,6 +52,7 @@ async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
 
   async function 跑一轮(agent) {
     const 轮 = ++agent.轮数
+    const signal = new AbortController().signal
     agent.事件们.push({ type: 'turn/start', turn: 轮 })
     const 这轮 = { 轮, 步们: [], 拒在: null }
     agent.轮们.push(这轮)
@@ -59,8 +60,16 @@ async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
     for (;;) {
       步++
       if (agent.砍了) { agent.砍了 = false; 这轮.砍在 = 步; break }
-      const d = await 链('agent/pre-step', async () => ({ kind: 'enter', messages: 进来 }))({ agent, messages: 进来, step: 步, turn: 轮 })
+      const 固定模型 = agent.model?.current()
+      const d = await 链('agent/pre-step', async () => ({ kind: 'enter', messages: 进来 }))({ agent, messages: 进来, step: 步, turn: 轮, signal, modelSelection: 固定模型 })
       if (d.kind === 'reject') { 这轮.拒在 = 步; break }
+      if (固定请求模型) {
+        const 请求 = await 链('agent/request', async () => ({ ...固定模型, maxTokens: 512 }))({ agent, step: 步, turn: 轮, signal })
+        for (const 项 of ['provider', 'model', 'reasoningEffort']) {
+          assert.equal(请求[项], 固定模型?.[项], `DSH 已在准备步骤时固定 ${项}`)
+        }
+        这轮.请求 = 请求
+      }
       const 文 = d.messages.map(文Of).join('\n\n')
       这轮.步们.push(文)
       const 回 = (await 模型们[编号Of(agent)]?.({ 轮, 步, 文, agent })) || {}
@@ -99,6 +108,14 @@ async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
       steer(m) { this.插进.push(m) }, inject() {}, cancel() { this.砍了 = true; this.被砍 = true },
       whenIdle() { return this.闲 },
     }
+    if (固定请求模型) agent.model = {
+      current() {
+        const 选 = 事件们.findLast(件 => 件.type === 'model/selection')?.data ??
+          seed.findLast(件 => 件.type === 'model/selection')?.data ?? options
+        return 选.provider && 选.model ? { ...选 } : undefined
+      },
+      select: 选 => agent.session.append('model/selection', { ...选 }),
+    }
     会话们.set(id, agent)
     return agent
   }
@@ -112,7 +129,7 @@ async function 假dsh(t, 根, { 模型们 = {}, 服务们 = {} } = {}) {
       return { agent: a }
     },
     async resume({ resumeSessionId, setup }) {
-      const a = 新agent(resumeSessionId, { cwd: 根 })
+      const a = 新agent(resumeSessionId, { cwd: 根 }, {}, 恢复记录[resumeSessionId])
       await setup?.({ get: 名 => 名 === 'agentPresets' ? 预设们 : undefined }, a)
       await 都调('agent/created', { agent: a, source: 'resume' })
       return { agent: a }
@@ -177,7 +194,8 @@ async function 放三页(根, 范夹) {
 test('插件目录：自带的插件都读得出来、校验都过；岗位、派活、改组织、solo、意义、vision、关卡那些插件搬走了；底座没有交接验证、人的通道；默认预设在', () => {
   const 们 = 插件们(null)
   for (const 插 of 们.values()) assert.deepEqual(插.错们, [], `${插.名} 的声明`)
-  for (const 名 of ['system-guide', 'experts', 'talk-reminder', 'tactic-list']) assert.ok(们.has(名), 名)
+  assert.ok(们.has('system-guide'))
+  for (const 名 of ['experts', 'talk-reminder', 'tactic-list', 'image-review']) assert.ok(!们.has(名), `${名} 已退出插件目录`)
   for (const 名 of ['role-chief', 'role-owner', 'role-worker', 'dispatch-list', 'divide-owner', 'divide-chief', 'restructure-chief', 'restructure-owner', 'cocreate-solo', 'solo-note', 'structure-now', 'plan-nod', 'role-plan', 'meaning', 'vision', 'ground', 'dialogue', 'ask-before-command', 'check-before-return', 'look-before-return', 'no-handover-check']) assert.ok(!们.has(名), `${名} 撤了`)
   for (const 插 of 们.values()) for (const 型 of 插.适用 || []) assert.ok(['普通', '专家', 'codex', 'claude-code'].includes(型), `${插.名} 的 kinds 写的是类型：${型}`)
   assert.deepEqual([...底座们], ['memory', 'workspace', 'merge', 'skills'], '交接验证、人的通道跟着关卡撤了')
@@ -194,12 +212,12 @@ test('校验：缺字段、时机不认、写了关卡、on-tool 没写工具名
   assert.throws(() => 拆声明('没有声明'), /---/)
 })
 
-test('装配和框架按类型：默认只有所有节点那几块（系统说明、专家、说话提醒、页单）；类型有自己的一夹（专家、codex、claude-code），普通和 plan 没有', async t => {
+test('装配和框架按类型：默认框架只放系统说明，旧内置岗位沿用普通节点范围', async t => {
   const 根 = await 新项目(t)
   const 装配 = 读装配(根)
   assert.equal(装配.preset, 'default')
   const 名们 = 节 => 有效块(根, 节).map(项 => 项.插.名).sort()
-  for (const 型 of ['普通', '专家', 'codex', 'claude-code']) assert.deepEqual(名们({ 编号: 'N1', 类型: 型 }), ['experts', 'system-guide', 'tactic-list', 'talk-reminder'], 型)
+  for (const 型 of ['普通', '专家', 'codex', 'claude-code']) assert.deepEqual(名们({ 编号: 'N1', 类型: 型 }), ['system-guide'], 型)
   // 11-24 逐层查找：所有节点那级是 自带、所有项目、本项目三层；类型那级同理。
   assert.deepEqual(线Of({ 编号: 'N1', 类型: '普通' }), ['builtin', 'everywhere', 'project', 'node:N1'])
   assert.deepEqual(线Of({ 编号: 'N2', 类型: '专家' }), ['builtin', 'everywhere', 'project', 'builtin-kind:专家', 'everywhere-kind:专家', 'kind:专家', 'node:N2'])
@@ -210,32 +228,27 @@ test('装配和框架按类型：默认只有所有节点那几块（系统说�
   assert.throws(() => 范围夹('kind:plan'), /没有自己的一夹/, 'plan 不是类型')
 })
 
-test('大师卡：系统自带的（plan）和用户的一起列，标自带；用户同名的优先；改自带的另存在用户那一层；自带的删不了', async t => {
+test('旧内置岗位退出目录，自定义节点可以编辑、删除和恢复', async t => {
   const 夹 = await mkdtemp(join(tmpdir(), 'bp-masters-'))
   const 原 = process.env.BLUEPRINT_MASTERS_DIR
   process.env.BLUEPRINT_MASTERS_DIR = 夹
   t.after(() => { if (原 === undefined) delete process.env.BLUEPRINT_MASTERS_DIR; else process.env.BLUEPRINT_MASTERS_DIR = 原; return rm(夹, { recursive: true, force: true }) })
-  assert.equal(大师们().get('plan')?.自带, true, 'plan 是系统自带的')
-  存大师({ 名: 'PPT 大师', 一句: '做演示' })
-  for (const 名 of ['plan', 'PPT 大师']) assert.ok(大师们().has(名), 名)
-  assert.equal(大师们().has('总管'), false, '总管那张卡撤了（11-23 晚撤了 superagent）')
-  assert.throws(() => 存大师({ 名: 'plan' }), /系统自带/, '新建不能和自带的同名')
-  assert.throws(() => 删大师('plan'), /删不了/)
-  const 改 = 存大师({ 原名: 'plan', 名: 'plan', 一句: '我改过的', 岗位页: '我的 plan' })
-  assert.ok(改.夹.startsWith(夹), '改自带的存在用户那一层')
-  assert.equal(大师们().get('plan').自带, undefined, '用户的优先')
-  assert.equal(大师们().get('plan').一句, '我改过的')
-  删大师('plan')
-  assert.equal(大师们().get('plan')?.自带, true, '删了用户那张，回到自带的')
-  // 11-25：随 Blueprint 带的其余几位删了＝在这台电脑上藏起来；再存一张同名的又出来。plan、spark 删不了。
-  assert.equal(大师们().get('Blender 建模（案例）')?.自带, true)
-  删大师('Blender 建模（案例）')
-  assert.equal(大师们().has('Blender 建模（案例）'), false, '自带的删了就不列')
-  assert.throws(() => 删大师('spark'), /删不了/)
-  存大师({ 名: 'Blender 建模（案例）', 一句: '我自己的' })
-  assert.equal(大师们().get('Blender 建模（案例）').一句, '我自己的', '再存同名的又出来，用户的')
-  删大师('Blender 建模（案例）')
-  assert.equal(大师们().has('Blender 建模（案例）'), false, '删用户那张，自带的也还藏着')
+  for (const 名 of ['spark', 'plan']) {
+    assert.equal(大师们().has(名), false)
+    assert.throws(() => 存大师({ 名 }), /已经停用/)
+  }
+  assert.ok(存大师({ 名: 'PPT 大师', 一句: '做演示' }))
+  const 案例 = 'Blender 建模（案例）';
+  assert.equal(大师们().get(案例).夹, join(夹, 案例));
+  存大师({ 原名: 案例, 名: 案例, 一句: '我自己的' })
+  assert.equal(大师们().get(案例).一句, '我自己的')
+  删大师(案例)
+  assert.ok(!大师们().has(案例))
+  const 待恢复 = 回收大师们().find(x => x.名 === 案例)
+  恢复大师(待恢复.回收键)
+  assert.equal(大师们().get(案例).一句, '我自己的')
+  删大师(案例)
+  assert.ok(!大师们().has(案例))
 })
 
 test('大师卡的模型（12-04）：存进 MASTER.md；再存不带模型就留着，给 null 清掉', async t => {
@@ -250,31 +263,21 @@ test('大师卡的模型（12-04）：存进 MASTER.md；再存不带模型就�
   assert.deepEqual(大师们().get('PPT 大师').模型, { provider: 'zai', model: 'glm-5.3', reasoningEffort: 'medium' }, '不带模型＝留着')
   存大师({ 原名: 'PPT 大师', 名: 'PPT 大师', 模型: { provider: 'zai' } })
   assert.equal(大师们().get('PPT 大师').模型, null, '写不全＝跟项目')
-  assert.equal(大师们().get('plan').模型, null, '自带的没设')
 })
 
-test('钩子：声明式的插进正文、按工具补一句；装在哪就只在哪；kinds 按类型挑', async t => {
+test('开场文字遵守节点范围和 Agent 类型，旧轮中、工具触发块不能安装', async t => {
   const 根 = await 新项目(t)
-  const 夹 = join(根, '.blueprint', 'plugins', 'say-hello')
+  const 夹 = join(根, '.blueprint', 'plugins', 'expert-only')
   await mkdir(夹, { recursive: true })
-  await writeFile(join(夹, 'PLUGIN.md'), '---\nname: say-hello\ntitle: 打招呼\nsummary: 每轮开头说一句\nversion: 1\nprotocol: 1\nhooks:\n  - when: turn-start\n    text: 话.md\n  - when: on-tool\n    match: { tools: [bash] }\n    text: 话.md\n---\n说明\n')
-  await writeFile(join(夹, '话.md'), '你好，先想清楚再动手。')
-  放块(根, 'node:N1', 'say-hello')
-  const 现场 = { 根, 节点: { 编号: 'N1', 类型: '普通' }, 上面们: [], agent: { session: { id: 's' } }, turn: 1 }
-  const 运行时 = {}
-  assert.deepEqual((await 跑钩子('turn-start', 现场, 运行时)).追加, ['你好，先想清楚再动手。'])
-  const 工具前 = await 跑钩子('on-tool', { ...现场, exec: { name: 'bash' } }, 运行时)
-  assert.deepEqual([工具前.补充, 工具前.不许], [['你好，先想清楚再动手。'], null])
-  assert.deepEqual((await 跑钩子('on-tool', { ...现场, exec: { name: 'read_file' } }, 运行时)).补充, [], '别的工具不管')
-  assert.equal(要跑的('turn-start', { ...现场, 节点: { 编号: 'N2', 类型: '普通' } }).filter(x => x.插件.名 === 'say-hello').length, 0, '只装在 N1')
-  // kinds 写了类型的，别的类型就算放在它身上也不跑。
-  const 夹2 = join(根, '.blueprint', 'plugins', 'expert-only')
-  await mkdir(夹2, { recursive: true })
-  await writeFile(join(夹2, 'PLUGIN.md'), '---\nname: expert-only\ntitle: 只给专家\nsummary: x\nversion: 1\nprotocol: 1\nkinds: [专家]\nhooks:\n  - when: step\n    text: 话.md\n---\n')
-  await writeFile(join(夹2, '话.md'), '只给专家')
-  放块(根, 'project', 'expert-only')
-  assert.deepEqual((await 跑钩子('step', { ...现场, 节点: { 编号: 'N5', 类型: '专家' } }, 运行时)).追加.filter(s => s === '只给专家'), ['只给专家'])
-  assert.deepEqual((await 跑钩子('step', 现场, 运行时)).追加.filter(s => s === '只给专家'), [])
+  const 声明 = '---\nname: expert-only\ntitle: 只给专家\nsummary: 用于核对范围\nversion: 1\nprotocol: 1\nkinds: [专家]\nhooks:\n'
+  await writeFile(join(夹, '话.md'), '只给专家的静态规则')
+  await writeFile(join(夹, 'PLUGIN.md'), 声明 + '  - when: step\n    text: 话.md\n---\n')
+  assert.throws(() => 放块(根, 'node:N1', 'expert-only'), /旧插入点已停用/)
+  await writeFile(join(夹, 'PLUGIN.md'), 声明 + '  - when: start\n    text: 话.md\n---\n')
+  放块(根, 'node:N1', 'expert-only')
+  assert.ok(开场规则({ 根, 节点: { 编号: 'N1', 类型: '专家' } }).includes('只给专家的静态规则'))
+  assert.ok(!开场规则({ 根, 节点: { 编号: 'N1', 类型: '普通' } }).includes('只给专家的静态规则'))
+  assert.ok(!开场规则({ 根, 节点: { 编号: 'N2', 类型: '专家' } }).includes('只给专家的静态规则'))
 })
 
 // ── 开始、暂停、开场、结构变了 ──────────────────────────────────────────────────
@@ -406,7 +409,7 @@ test('轮尾原生分叉在原节点下面建独立节点，保留所选轮次�
   assert.equal(全部节点(库).length, 原数量 + 1, '面板已建的子节点只绑定它自己的会话')
 })
 
-test('用户直接对没开工的节点说话：第一步照样先放【开场】；之后开、挪节点（结构变了），它下一轮最前面插【结构变了】，没变不插', async t => {
+test('用户直接对没开工的节点说话时先放开场，直接下游变化时在下一轮更新当前位置', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
   const d = await 假dsh(t, 根, { 模型们: { N1: () => ({ 说: '好' }) } })
@@ -421,7 +424,7 @@ test('用户直接对没开工的节点说话：第一步照样先放【开场�
   a.followup(用户说('接着说'))
   await d.静下来()
   const 第二轮 = a.轮们[1].步们[0]
-  assert.ok(第二轮.indexOf('N2「美术」') >= 0 || 第二轮.includes('美术'), '插了新的分工表')
+  assert.match(第二轮, /直接下游 N2「美术」/)
   assert.ok(第二轮.indexOf('美术') < 第二轮.indexOf('接着说'), '插在这一轮最前面')
   a.followup(用户说('再说一句'))
   await d.静下来()
@@ -429,10 +432,11 @@ test('用户直接对没开工的节点说话：第一步照样先放【开场�
   挪节点(库, 'N2', { 上一层: null })
   a.followup(用户说('又一句'))
   await d.静下来()
-  assert.ok(a.轮们[3].步们[0].includes('美术'), '挪了也算结构变了')
+  assert.match(a.轮们[3].步们[0], /直接下游 无/)
+  assert.doesNotMatch(a.轮们[3].步们[0], /美术/)
 })
 
-test('跑到一半图上开了新节点：下一步就读到【结构变了】（插在这一步进来的话后面），同一轮不再重复插', async t => {
+test('跑到一半新增直接下游，下一步在进来的话后面收到当前关系', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
   const d = await 假dsh(t, 根, { 模型们: { N1: ({ 步 }) => {
@@ -445,7 +449,7 @@ test('跑到一半图上开了新节点：下一步就读到【结构变了】�
   await d.静下来()
   const 步们 = d.会话Of(号).轮们[0].步们
   assert.ok(!步们[0].includes('「关卡」'), '第一步还没有')
-  assert.ok(步们[1].includes('关卡'), '第二步读到新的分工表')
+  assert.match(步们[1], /直接下游 N2「关卡」/)
   assert.ok(!步们[2].includes('关卡'), '看过了，第三步不再插')
 })
 
@@ -725,7 +729,7 @@ test('propose_nodes 只选 Agent，已有预设节点可以提案和改名，不
   assert.match(回.文, /摆给用户了/)
   assert.equal(节点Of(库, 考).名字, '考据')
   确认方案(库, 待定方案们(库)[0].号)
-  assert.deepEqual([节点Of(库, 策).专家, 节点Of(库, 策).名字, 节点Of(库, 考).名字], ['plan', '总策划', '史料'])
+  assert.deepEqual([节点Of(库, 策).专家, 节点Of(库, 策).名字, 节点Of(库, 考).名字], [null, '总策划', '史料'])
 })
 
 test('propose_nodes 的简介不超过 25 个字（11-25 定 12，11-26 改 25）：超了退回去、不摆方案；25 个字照摆', async t => {
@@ -743,7 +747,7 @@ test('propose_nodes 的简介不超过 25 个字（11-25 定 12，11-26 改 25�
   assert.equal(待定方案们(库).length, 1)
 })
 
-test('确认分工时提的那个节点在跑（11-25）：不另开一轮、不送话；它下一步照常从【结构变了】看到新节点', async t => {
+test('确认分工后，正在运行的节点在下一步看到新的直接下游', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
   let 放行, 进了 = false
@@ -828,28 +832,60 @@ test('用户直接对节点说话：它的待回复就清掉（回的话是这�
 
 // ── 项目的模型（段二 2.8） ─────────────────────────────────────────────────
 
-test('DeepSeek Harness 按节点保存档位，模型目录默认 Low 覆盖旧项目 Ultra', async t => {
+test('DSH 在准备首步前应用节点的思考档位，已有会话可用原编号继续', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
-  const d = await 假dsh(t, 根, { 服务们: {
-    llm: { resolveModelInfo: async (provider, model) => model === '待选'
-      ? { provider, model, reasoning: { efforts: [{ id: 'low' }, { id: 'high' }] } }
-      : { provider, model, reasoning: { efforts: [{ id: 'low' }, { id: 'high' }], defaultEffort: 'low' } } },
-  } })
+  const 模型 = { provider: 'deepseek', model: 'v4-pro' }
+  const 默认 = { ...模型, reasoningEffort: 'low' }
+  const 高档 = { ...模型, reasoningEffort: 'high' }
+  const 无思考 = { ...模型, model: 'text-only' }
+  const 待选档位 = { ...模型, model: 'explicit-effort' }
+  const 旧会话 = 'session-old-reasoning'
+  const d = await 假dsh(t, 根, {
+    固定请求模型: true,
+    恢复记录: { [旧会话]: [{ type: 'model/selection', data: 模型 }] },
+    服务们: {
+      llm: { resolveModelInfo: async (provider, model) => {
+        if (model === 无思考.model) return { provider, model }
+        const efforts = [{ id: 'low' }, { id: 'high' }]
+        return { provider, model, reasoning: model === 待选档位.model ? { efforts } : { efforts, defaultEffort: 'low' } }
+      } },
+    },
+  })
   const 甲 = 开节点(库, { 类型: '普通', 名字: '甲' }), 乙 = 开节点(库, { 类型: '普通', 名字: '乙' })
   assert.equal(项目模型(根), null)
-  记项目信息(库, '模型', JSON.stringify({ provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'ultra' }))
-  for (const 号 of [甲, 乙]) await 开对话(根, 号)
-  const 跑 = (号, model = 'v4-pro') => d.链('agent/request', async () => ({
-    provider: 'deepseek', model, reasoningEffort: 'ultra', maxTokens: 512,
-  }))({ agent: d.会话Of(号) })
-  assert.deepEqual(await 跑(甲), { provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'low', maxTokens: 512 })
-  assert.deepEqual(节点模型(库, 甲), { provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'low' })
-  assert.equal(节点模型(库, 乙), null)
-  await assert.rejects(跑(乙, '待选'), /请选择此节点的思考强度/)
-  设节点模型(库, 甲, { provider: 'deepseek', model: 'v4-pro', reasoningEffort: 'high' })
-  assert.equal((await 跑(甲)).reasoningEffort, 'high')
-  assert.equal((await 跑(甲, '待选')).model, 'v4-pro')
+  记项目信息(库, '模型', JSON.stringify({ ...模型, reasoningEffort: 'ultra' }))
+  记会话(库, 乙, 旧会话)
+  设节点模型(库, 乙, 高档)
+
+  await 开对话(根, 甲)
+  const 新会话 = d.会话Of(甲)
+  新会话.followup(用户说('从对话开工'))
+  assert.equal(await 开始(根, 乙), true)
+  await d.静下来()
+  assert.deepEqual(新会话.轮们[0].请求, { ...默认, maxTokens: 512 })
+  assert.deepEqual(节点模型(库, 甲), 默认)
+  assert.equal(d.会话Of(乙).id, 旧会话)
+  assert.deepEqual(d.会话Of(乙).轮们[0].请求, { ...高档, maxTokens: 512 })
+
+  设节点模型(库, 乙, 待选档位)
+  assert.equal(await 开始(根, 乙), true)
+  await d.静下来()
+  assert.match(d.会话Of(乙).出错?.message ?? '', /请选择此节点的思考强度/)
+  assert.equal(d.会话Of(乙).轮们[1].请求, undefined, '新模型需要选档时不能沿用旧模型的高档')
+
+  设节点模型(库, 乙, 无思考)
+  assert.equal(await 开始(根, 乙), true)
+  await d.静下来()
+  assert.equal(d.会话Of(乙).id, 旧会话)
+  assert.deepEqual(d.会话Of(乙).轮们[2].请求, { ...无思考, maxTokens: 512 })
+
+  const 丙 = 开节点(库, { 类型: '普通', 名字: '丙' })
+  设节点模型(库, 丙, 待选档位)
+  await 开对话(根, 丙)
+  d.会话Of(丙).followup(用户说('开始'))
+  await d.静下来()
+  assert.match(d.会话Of(丙).出错?.message ?? '', /请选择此节点的思考强度/)
 })
 
 test('原生模型菜单只改 Blueprint 节点，会话外的选择仍交给原生处理', async t => {
@@ -914,6 +950,24 @@ test('team 节点（11-25）：它的会话打开 dsh 的智能体团队（agent
 
 // ── 会话版本 ─────────────────────────────────────────────────
 
+test('重置后 DSH 用空白会话开始，切回旧版才有原来的分支上下文', async t => {
+  const 根 = await 新项目(t), 库 = 新库(根)
+  const d = await 假dsh(t, 根)
+  const 号 = 开节点(库, { 类型: '普通', 名字: '导演' })
+  const 旧 = await 开对话(根, 号)
+  存分支上下文(库, 号, [{ 文: '旧的方向' }])
+  重置(库, 号)
+  assert.equal(节点Of(库, 号).会话, null)
+  assert.equal(分支上下文(库, 号), null)
+  const 新 = await 开对话(根, 号)
+  assert.notEqual(新, 旧)
+  assert.deepEqual(d.会话Of(号).种子, [])
+  assert.equal(分支上下文(库, 号), null)
+  切版本(库, 号, 1)
+  assert.equal(await 开对话(根, 号), 旧)
+  assert.deepEqual(分支上下文(库, 号), [{ 文: '旧的方向' }])
+})
+
 test('切回历史会话后沿用原来的对话，版本切换不打断正在跑的 DSH 会话', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
@@ -945,59 +999,18 @@ test('切回历史会话后沿用原来的对话，版本切换不打断正在�
   assert.equal(旧.轮们.length, 2, '切回去的那一版接着能聊')
 })
 
-// ── 一轮停下的两样信号、影子（段四） ─────────────────────────────────────────
-
-/** 给一个节点放一块测试用的代码插件：每轮停下把场里的 改了文件、用户开口 记进 globalThis 的一张表。 */
-async function 放记信号的(根, 编号) {
-  const 夹 = join(根, '.blueprint', 'plugins', 'record-signals')
-  await mkdir(夹, { recursive: true })
-  await writeFile(join(夹, 'code.mjs'), 'export const hooks = { 记: async 钩 => { (globalThis.信号记录 ||= []).push({ 编号: 钩.节点.编号, 改了文件: 钩.改了文件, 用户开口: 钩.用户开口 }) } }\n')
-  await writeFile(join(夹, 'PLUGIN.md'), '---\nname: record-signals\ntitle: 记信号\nsummary: 测试\nversion: 1\nprotocol: 1\ncode: ./code.mjs\nhooks:\n  - when: turn-end\n    run: 记\n---\n')
-  放块(根, `node:${编号}`, 'record-signals')
-}
-
-test('一轮停下：钩子的场里有 改了文件（写、改文件成功了才算）和 用户开口（用户的话起头或这一轮插过话）', async t => {
-  const 根 = await 新项目(t)
-  const 库 = 新库(根)
-  globalThis.信号记录 = []
-  t.after(() => { delete globalThis.信号记录 })
-  const 剧本 = []
-  const d = await 假dsh(t, 根, { 模型们: { N1: ({ 步 }) => (剧本[0]?.[步 - 1] ?? { 说: '好' }) } })
-  d.ctx.tools.register({ name: 'write', execute: async () => ({ 文: '写好了' }) })
-  d.ctx.tools.register({ name: 'edit', execute: async () => ({ 文: '没改成', isError: true }) })
-  const 号 = 开节点(库, { 类型: '普通', 名字: '画图' })
-  await 放记信号的(根, 号)
-  // 点开始、写了文件：改了文件，用户没开口
-  剧本[0] = [{ 调: [['write', { path: 'a.txt', content: 'x' }]] }]
-  await 开始(根, 号)
-  await d.静下来()
-  // 用户开口、改文件没改成：用户开口，没改文件
-  剧本[0] = [{ 调: [['edit', { path: 'a.txt' }]] }]
-  d.会话Of(号).followup(用户说('换个颜色'))
-  await d.静下来()
-  // 再点开始、什么都没写：两样都没有（信号每轮清零）
-  剧本[0] = []
-  await 开始(根, 号)
-  await d.静下来()
-  assert.deepEqual(globalThis.信号记录.map(({ 改了文件, 用户开口 }) => [改了文件, 用户开口]), [[true, false], [false, true], [false, false]])
-})
-
 test('分叉写（影子用）：从节点做完的那几轮分叉、号头 shadow-；影子那边不放开场、不跑 Blueprint 插件，调工具一律拦下；回它最后写的字', async t => {
   const 根 = await 新项目(t)
   const 库 = 新库(根)
-  globalThis.信号记录 = []
-  t.after(() => { delete globalThis.信号记录 })
   const d = await 假dsh(t, 根, { 模型们: {
     N1: () => ({ 说: '画好了' }),
     null: ({ 步 }) => (步 === 1 ? { 调: [['write', { path: 'b.txt' }]] } : { 说: '【缩略】在画地图' }),
   } })
   d.ctx.tools.register({ name: 'write', execute: async () => ({ 文: '写好了' }) })
   const 号 = 开节点(库, { 类型: '普通', 名字: '画图' })
-  await 放记信号的(根, 号)
   await 开始(根, 号)
   await d.静下来()
   const 节点会话 = d.会话Of(号)
-  const 记前 = globalThis.信号记录.length
   const 字 = await 宿主api(d.ctx).分叉写({ agent: 节点会话, 根, 文: '照格子回' })
   assert.equal(字, '【缩略】在画地图')
   const 影 = [...d.会话们.values()].find(a => a.id.startsWith('shadow-'))
@@ -1005,7 +1018,6 @@ test('分叉写（影子用）：从节点做完的那几轮分叉、号头 shad
   assert.ok(影.种子.some(e => e.type === 'turn/end'), '带着节点做完的那几轮')
   assert.equal(影.轮们[0].步们[0], '照格子回', '不放开场、不插别的')
   assert.match(影.轮们[0].回执[0].不许, /影子只写字/, '调工具拦下')
-  assert.equal(globalThis.信号记录.length, 记前, '影子停下不跑 Blueprint 插件')
 })
 
 // ── 总 agent（段五的收件箱总管；11-23 晚撤了 superagent：最上面一排第一个） ─────────────────────────────────────────────────

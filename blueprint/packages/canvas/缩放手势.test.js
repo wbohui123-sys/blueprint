@@ -8,6 +8,7 @@ const camera = source.slice(source.indexOf('const 停镜 ='), source.indexOf('co
 const wheel = source.slice(source.indexOf('const 缩放 ='), source.indexOf('const pan ='));
 function harness(z = 1, 首页 = false) {
   const listeners = new Map();
+  const frames = [];
   const scope = {
     cam: { current: { x: 123, y: -70, z } }, 镜头目标: { current: null }, 镜动: { current: 0 },
     自动取景Ref: { current: null },
@@ -18,15 +19,33 @@ function harness(z = 1, 首页 = false) {
     } },
     React: { useRef: value => ({ current: value }), useEffect: effect => effect() },
     view: 'canvas', focused: null, 能动: () => false, 摆() {}, cancelAnimationFrame() {},
+    requestAnimationFrame: fn => frames.push(fn),
   };
   vm.runInNewContext(camera + wheel + '\nthis.zoom = 缩放;', scope);
   const event = (deltaY, extra = {}) => listeners.get('wheel')({ deltaY, deltaX: 0, deltaMode: 0, ctrlKey: true,
     clientX: 500, clientY: 300, target: { closest: () => false }, preventDefault() {}, ...extra });
   const gesture = (type, scale, extra = {}) => listeners.get(type)({ scale, clientX: 500, clientY: 300,
     target: { closest: () => false }, preventDefault() {}, ...extra });
-  return { scope, event, gesture, snapshot: () => ({ ...scope.cam.current }) };
+  return { scope, event, gesture, frames, snapshot: () => ({ ...scope.cam.current }) };
 }
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≈ ${expected}`);
+
+test('密集的平移和缩放逐次更新坐标，每帧只写一次画布', () => {
+  const page = harness();
+  let drawings = 0;
+  page.scope.摆 = () => drawings++;
+  for (let i = 0; i < 50; i++) {
+    page.event(1);
+    page.event(2, { ctrlKey: false, deltaX: 3 });
+  }
+  assert.equal(page.frames.length, 1);
+  assert.equal(drawings, 0);
+  near(page.snapshot().z, Math.exp(-.125));
+  page.frames.shift()();
+  assert.equal(drawings, 1);
+  page.event(1);
+  assert.equal(page.frames.length, 1);
+});
 
 test('细小双指手势从 100% 也能连续缩放，手势位置的图纸坐标不漂移', () => {
   const page = harness(), before = page.snapshot();
@@ -133,4 +152,20 @@ test('Safari 无效倍率不改变镜头，下一次捏合重新取起始倍率'
   const first = page.snapshot().z;
   page.gesture('gesturestart', 1); page.gesture('gesturechange', 1.2);
   near(page.snapshot().z, first * Math.pow(1.2, .3));
+});
+
+test('分数倍率保持 24 与 120 的网格间距，四层线各自覆盖窗口并从半像素起笔', () => {
+  const 路径 = vm.runInNewContext(source.slice(source.indexOf('function 网格路径('), source.indexOf('const 取柔和皮肤 =')) + '网格路径');
+  for (const 比例 of [.2, .653, 1, 1.8]) {
+    const 大格 = 120 * 比例;
+    const 结果 = 路径(1786, 963, 大格);
+    assert.equal(结果.length, 4);
+    结果.forEach((path, i) => {
+      const 竖 = i % 2 === 1, 周期 = i < 2 ? 24 * 比例 : 大格;
+      const 条们 = [...path.matchAll(竖 ? /M([.\d]+) 0V963/g : /M0 ([.\d]+)H1786/g)];
+      assert.equal(条们.length, Math.ceil((竖 ? 1786 : 963) / 周期));
+      条们.forEach(([, 位], j) => near(Number(位), .5 + 周期 * j));
+    });
+  }
+  assert.equal(路径(100, 100, 0).length, 0);
 });

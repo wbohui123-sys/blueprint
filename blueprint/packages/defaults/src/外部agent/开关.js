@@ -9,7 +9,7 @@ import { writeFile, rename, unlink, mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { 文档夹 as 文档夹名 } from '../内核/库.js'
-import { 外部Agent们 } from './目录.js'
+import { Agent按类型, 外部Agent们 } from './目录.js'
 import { ACP模型标识 } from './ACP模型.js'
 import { Magpie模型ID, 用Magpie模型 } from './Magpie模型标识.js'
 
@@ -48,6 +48,24 @@ export function 安全Agent模型名(agent, model) {
   if (ACP名.has(agent)) return ACP模型标识(model)
   return 安全名.test(agent === 'claudeCode' ? model.replace(/\[1m\]$/, '') : model)
 }
+export function 外部模型Of(值, 类型) {
+  if (值 == null) return null
+  const Agent = Agent按类型[类型]
+  if (Agent?.驱动 === 'ACP') {
+    const { model = '', effort = '' } = 值
+    if ((model !== '' && !安全Agent模型名(Agent.key, model)) || (effort !== '' && !ACP模型标识(effort))) throw new Error('外部 Agent 的模型或思考程度无效')
+    if (类型 === 'pi') {
+      if (model && !model.startsWith('magpie:') && (model.indexOf('/') < 1 || model.endsWith('/'))) throw new Error('Pi 模型需要服务商和模型编号')
+      if (effort && !['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) throw new Error('Pi 思考强度无效')
+    }
+    return model || effort ? { model, effort } : null
+  }
+  const model = String(值.model ?? '').trim(), effort = String(值.effort ?? '').trim()
+  if (model && !安全Agent模型名(Agent?.key, model)) throw new Error('模型名字不对')
+  if (effort && !安全名.test(effort)) throw new Error('思考程度名字不对')
+  return model || effort ? { model, effort } : null
+}
+
 const 合法模型设置 = (agent, key, 值) => typeof 值 === 'string' && (值 === '' ||
   (key === 'model' ? 安全Agent模型名(agent, 值) : ACP名.has(agent) ? ACP模型标识(值) : 安全名.test(值)))
 const 规范一家 = (agent, raw, 默认) => {

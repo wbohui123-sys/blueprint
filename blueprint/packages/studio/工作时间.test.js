@@ -32,6 +32,7 @@ function harness(t, { seed = async () => 500, checkpointMs = 1000000 } = {}) {
   const events = new EventEmitter(), agents = new Map(), sessions = new Map(), frames = [], warnings = []
   const waiting = new Set(), external = new Set()
   const root = join(directory, '当前项目'), other = join(directory, '其他项目')
+  mkdirSync(root); mkdirSync(other)
   let time = 1000
   const ctx = { on: (...args) => events.on(...args), sessions: { get: id => sessions.get(id) },
     agents: { get: id => agents.get(id), list: () => [...agents.values()] },
@@ -191,4 +192,18 @@ test('计时文件损坏或保存失败不阻断节点运行，历史补算失�
   assert.doesNotThrow(() => h.status('执行节点', true))
   assert.equal(h.agents.get('执行节点').status, 'running')
   assert.ok(h.warnings.length >= 4)
+})
+
+test('项目移入回收站后，尚未读完的历史计时与关闭服务不会重建项目目录', async t => {
+  let finish
+  const h = harness(t, { seed: () => new Promise(resolve => { finish = resolve }) })
+  const reading = h.read()
+  await Promise.resolve()
+  rmSync(h.root, { recursive: true })
+  h.clock.forget(h.root)
+  finish(1200)
+  await reading
+  h.clock.dispose()
+  assert.throws(h.stored, { code: 'ENOENT' })
+  assert.deepEqual(h.frames, [])
 })

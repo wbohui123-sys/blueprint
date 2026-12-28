@@ -8,10 +8,7 @@ window.__ModuleLoader__.load({
     const 节点范围 = "self";
     // 内置文档预览不放音视频，这两类交给停靠栏浏览器开预览地址。
     const 音视频 = /\.(mp4|webm|mov|mp3|wav|ogg|m4a)$/i;
-    // 与 dsh-util-workspace-path 的 sessionFileAddress 同一语法：会话 id 与每段路径做组件编码，冒号保留。
-    const 编段 = part => encodeURIComponent(part).replace(/%3A/gi, ":");
-    const 文件地址 = (session, path) => "dsh-resource://file/session/" + 编段(session) + "/"
-      + String(path).replace(/\\/g, "/").replace(/^(?:\.\/)+/, "").split("/").map(编段).join("/");
+    /*@文件预览*/
     function toast(message) {
       const node = document.createElement("div"); node.className = "toast"; node.textContent = message;
       document.body.appendChild(node); setTimeout(() => node.remove(), 6000);
@@ -50,30 +47,20 @@ window.__ModuleLoader__.load({
     // 画廊整页只建一份：会话切换导致重挂载时原样搬回，不重读、不丢视图选择。
     const 接 = {};
     let 窗 = null, 画廊 = null, 旧 = null, 目标 = { session: null }, 上次范围 = null;
-    // 停靠栏地址要一个 dsh 会话来授权：dsh 照这个会话的工作目录找文件（路径都是项目内相对路径）。
-    // 自由蓝图里 root 是项目文件夹的路径、不是会话（11-24 真跑：「打开」报 workspaceFileScope did not resolve）——
-    // 先用真会话（节点自己的）；手上只有文件夹（外部节点）就向后台要这张蓝图里任何一个开过 dsh 会话的节点：它们的工作目录都是项目文件夹。
-    // Codex、Claude Code 节点和它们的队员记的是那一家的线程号，dsh 不认（11-28 截图：借到 Codex 队员的线程号，图片读取报 workspaceFileScope did not resolve）；
-    // 这张蓝图里一个 dsh 会话都没有，就借 dsh 里别的会话（工作目录是这个文件夹的优先、再挑最近用过的），路径换成绝对路径——dsh 读文件允许工作目录以外。
-    const 是文件夹 = value => /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(String(value || ""));
-    async function 授权会话(session, path) {
-      const 们 = [目标.session, session, 目标.root].filter(Boolean);
-      const 会话 = 们.find(value => !是文件夹(value));
-      if (会话) return { 会话, 路: path };
-      const 根 = 们.find(是文件夹);
-      const response = 根 ? await fetch("/studio/api/history?" + new URLSearchParams({ 要: "树", 项目: 根 }), { credentials: "same-origin" }) : null;
-      const data = response?.ok ? await response.json() : null;
-      const 有 = data?.ok ? Object.values(data.节点们 || {}).find(节 => 节?.会话 && 节.类型 !== "codex" && 节.类型 !== "claude-code") : null;
-      if (有) return { 会话: 有.会话, 路: path };
-      if (!根) throw new Error(译("这张蓝图里还没有开过会话的节点，打不开文件"));
-      const 键 = value => String(value || "").replace(/\\/g, "/").replace(/\/+$/, ""), 夹 = 键(根);
-      const 时 = 行 => new Date(行.lastActive || 行.updatedAt || 行.createdAt || 0).getTime() || 0;
-      const 行们 = Object.entries(接.dsh会话们?.() || {}).map(([id, 行]) => ({ id, cwd: 行?.cwd, lastActive: 行?.lastActive, updatedAt: 行?.updatedAt, createdAt: 行?.createdAt })).sort((甲, 乙) => (键(乙.cwd) === 夹) - (键(甲.cwd) === 夹) || 时(乙) - 时(甲));
-      if (!行们.length) throw new Error(译("DeepSeek Harness 里还没有任何对话，打不开文件"));
-      return { 会话: 行们[0].id, 路: 是文件夹(path) ? path : 夹 + "/" + String(path).replace(/^(?:\.\/)+/, "") };
-    }
     async function 开(session, path) {
-      try { const { 会话, 路 } = await 授权会话(session, path); 接.openResource(文件地址(会话, 路)); }
+      try {
+        const 来源 = [目标.session, session, 目标.root].filter(Boolean);
+        const 根 = 来源.find(是预览绝对路径);
+        const 会话们 = 接.dsh会话们?.() || {};
+        let 会话 = 来源.find(value => !是预览绝对路径(value));
+        if (!会话) {
+          if (!根) throw new Error(译("这张蓝图里还没有开过会话的节点，打不开文件"));
+          const response = await fetch("/studio/api/history?" + new URLSearchParams({ 要: "树", 项目: 根 }), { credentials: "same-origin" });
+          const data = response.ok ? await response.json() : null;
+          会话 = 借读文件会话(data?.ok && data.节点们, 根, 会话们);
+        }
+        接.openResource(await 预览文件地址(会话, path, 根 || 会话们[会话]?.cwd));
+      }
       catch (error) { toast(译("右侧停靠栏打不开这个文件：{error}", { error: error?.message || error })); }
     }
     function 开网页(url) {

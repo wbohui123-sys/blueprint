@@ -41,9 +41,9 @@ html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree.sel::after{border-color:v
 html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree :is(.node-tools,.node-actions) button:not(.node-versions,.node-mark.is-on,.node-undo-delete){color:#919191}
 html[data-blueprint-soft-night] .bpc .bpc-stage>.ntree:is(.sel,:hover,:focus-within) :is(.node-tools,.node-actions) button:not(:disabled,[aria-disabled=true],.node-versions,.node-mark.is-on){color:var(--skin-ink)}
 html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree :is(.node-tools,.node-actions) button:hover:not(:disabled){background:var(--skin-hover)}
-html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:hover:not(:disabled),
+html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree .node-actions button.node-versions:not(.is-reset):hover:not(:disabled),
 html[data-blueprint-soft-night] .bpc .bpc-stage>.ncompact.ntree .node-tools button.node-undo-delete:hover{background:var(--skin-primary);color:var(--skin-on-primary)}
-html[data-blueprint-soft-night] .bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked .node-actions button.node-mark.is-on:hover{background:var(--mark-rail);color:var(--mark-ink)}
+html[data-blueprint-soft-night] .bpc .bpc-stage>.nbrick.ncompact.ntree.is-marked :is(.node-tools,.node-actions) button.node-mark.is-on:hover{background:var(--mark-rail);color:var(--mark-ink)}
 html[data-blueprint-soft-night] .bpc .nbrick .nplugins{background:var(--skin-surface);border-color:var(--skin-line)}
 html[data-blueprint-soft-night] .bpc .nbrick :is(.nplug,.nplug-open){background:var(--skin-surface);color:var(--skin-secondary);border-color:var(--skin-control)}
 html[data-blueprint-soft-night] .bpc .nbrick .nplug.gate{background:var(--skin-primary);color:var(--skin-on-primary)}
@@ -80,7 +80,6 @@ html[data-blueprint-soft-night] .bpc .bpc-inbox-row:last-child .bpc-inbox-dismis
 html[data-blueprint-soft-night] .bpc .bpc-plan-bar button:hover{background:var(--skin-hover)}
 html[data-blueprint-soft-night] .bpc .bpc-plan-bar button.is-primary:hover{background:var(--skin-primary-hover);border-color:var(--skin-primary-hover);color:var(--skin-on-primary)}
 html[data-blueprint-soft-night] .bpc .bpc-vs-card{background:var(--skin-surface);border-radius:9px}
-html[data-blueprint-soft-night] .bpc .bpc-vs-head{background:var(--skin-surface);border-color:var(--skin-line)}
 html[data-blueprint-soft-night] .bpc .bpc-vs-head>em.is-run{color:var(--st-run-ink)}
 html[data-blueprint-soft-night] .bpc .bpc-vs-card[data-at=mid]{box-shadow:0 0 0 1px var(--skin-focus),var(--soft-shadow-raised)}
 html[data-blueprint-soft-night] .bpc .bpc-vs-rail>button:hover:not(:disabled){background:var(--skin-hover)}

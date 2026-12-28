@@ -20,15 +20,33 @@ export function 项目入口状态({ projectOpen, home, currentSession, projects
     if (snapshot.phase !== 'ready') return 'loading';
     return 'home';
 }
+// 隐藏只影响列表和启动时的最近项目，仍可用路径、会话定位正在打开的项目。
+function 列出蓝图(project, preferences) {
+    return project.blueprint && !project.模板草稿 && !preferences[project.key]?.hiddenFromList;
+}
 export function 上次项目(projects, preferences) {
     // 有上次的对话的，或者是你建过、打开过的项目文件夹（没有节点也算，11-22）。
-    return projects.filter(project => project.blueprint && !project.模板草稿
+    return projects.filter(project => 列出蓝图(project, preferences)
         && (project.sessionIds.includes(preferences[project.key]?.lastSession) || (preferences[project.key]?.蓝图 && preferences[project.key]?.lastOpenedAt)))
         .sort((a, b) => (preferences[b.key].lastOpenedAt || b.updated) - (preferences[a.key].lastOpenedAt || a.updated))[0];
 }
-export const 路径键 = path => String(path || '').replace(/\\/g, '/').replace(/\/+$/, '');
-const 末段 = path => 路径键(path).split('/').at(-1) || 译('未命名项目');
+const 路径拼写 = path => String(path || '').replace(/\\/g, '/').replace(/\/+$/, '');
+export const 路径键 = path => {
+    const value = 路径拼写(path);
+    return /^(?:[a-z]:(?:\/|$)|\/\/[^/])/i.test(value) ? value.toLowerCase() : value;
+};
+export const 项目目录名 = path => 路径拼写(path).split('/').at(-1) || 译('未命名项目');
 const 时间值 = value => typeof value === 'number' ? value : Date.parse(value) || 0;
+export function 项目偏好Of(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    const preferences = new Map();
+    for (const [oldKey, preference] of Object.entries(value)) {
+        const key = 路径键(oldKey), previous = preferences.get(key);
+        preferences.set(key, 时间值(previous?.lastOpenedAt) > 时间值(preference?.lastOpenedAt)
+            ? { ...preference, ...previous } : { ...previous, ...preference });
+    }
+    return Object.fromEntries(preferences);
+}
 /**
  * `记住的`（11-22 自由蓝图）：本机偏好里记下的、你建过或打开过的项目文件夹（`{ 路径, 名字, 蓝图: true, lastOpenedAt }`）。
  * 新项目一个节点都没有、也没有会话，dsh 的工作区和会话目录都列不出它，就照这份补上，顶栏蓝图名的下拉里看得到。
@@ -43,7 +61,12 @@ export function 项目列表(workspaces = [], nativeSessions = {}, catalog = [],
     for (const workspace of workspaces) {
         if (!workspace.path) continue;
         const key = 路径键(workspace.path);
-        byPath.set(key, { key, name: workspace.title === '正在理解任务…' ? 译('正在理解任务…') : workspace.title || 末段(key), path: workspace.path, workspaceId: workspace.workspaceId,
+        const existing = byPath.get(key);
+        if (existing) {
+            existing.sessionIds = [...new Set([...existing.sessionIds, ...workspace.sessionIds])];
+            continue;
+        }
+        byPath.set(key, { key, name: workspace.title === '正在理解任务…' ? 译('正在理解任务…') : workspace.title || 项目目录名(workspace.path), path: workspace.path, workspaceId: workspace.workspaceId,
             sessionIds: [...workspace.sessionIds], root: '', updated: 0, blueprint: false });
     }
     for (const row of catalog) {
@@ -53,8 +76,8 @@ export function 项目列表(workspaces = [], nativeSessions = {}, catalog = [],
         const 大项目 = !byPath.has(key) && [...byPath.values()].find(item => item.workspaceId && key.startsWith(item.key + '/') && item.sessionIds.includes(String(row.id)));
         if (大项目) { 大项目.updated = Math.max(大项目.updated, 时间值(row.lastActive), 时间值(row.createdAt)); continue; }
         let item = byPath.get(key);
-        if (!item) { item = { key, name: 末段(key), path: row.cwd, sessionIds: [], updated: 0, blueprint: true }; byPath.set(key, item); }
-        if (row.项目名称 && (!item.workspaceId || [末段(key), '正在理解任务…', 译('正在理解任务…')].includes(item.name)))
+        if (!item) { item = { key, name: 项目目录名(row.cwd), path: row.cwd, sessionIds: [], updated: 0, blueprint: true }; byPath.set(key, item); }
+        if (row.项目名称 && (!item.workspaceId || [项目目录名(item.path), '正在理解任务…', 译('正在理解任务…')].includes(item.name)))
             item.name = row.项目名称来源 === 'pending' ? 译('正在理解任务…') : row.项目名称;
         item.root = String(row.projectRootSession); item.blueprint = true;
         if (!item.sessionIds.includes(String(row.id))) item.sessionIds.push(String(row.id));
@@ -65,9 +88,9 @@ export function 项目列表(workspaces = [], nativeSessions = {}, catalog = [],
         if (!项?.项目) continue;
         const key = 路径键(项.项目);
         let item = byPath.get(key);
-        if (!item) { item = { key, name: 项.名字 || 末段(key), path: 项.项目, sessionIds: [], root: '', updated: 0, blueprint: true }; byPath.set(key, item); }
+        if (!item) { item = { key, name: 项.名字 || 项目目录名(项.项目), path: 项.项目, sessionIds: [], root: '', updated: 0, blueprint: true }; byPath.set(key, item); }
         item.blueprint = true; item.在跑 = !!项.在跑; item.说明 = 项.说明 || '';
-        if (项.名字 && (!item.workspaceId || item.name === 末段(key))) item.name = 项.名字;
+        if (项.名字 && (!item.workspaceId || item.name === 项目目录名(item.path))) item.name = 项.名字;
         item.updated = Math.max(item.updated, 时间值(项.改于));
     }
     for (const row of catalog) {
@@ -82,9 +105,14 @@ export function 项目列表(workspaces = [], nativeSessions = {}, catalog = [],
         const key = 路径键(pref.路径);
         const item = byPath.get(key);
         // 编辑模板用的那张空白蓝图（11-24）带着 模板草稿 { 原名, 一句 }：项目列表、主页最近、启动时回到上次都不算它（蓝图名单、上次项目）。
-        const 草稿 = pref.模板草稿 && typeof pref.模板草稿 === 'object' ? { 原名: String(pref.模板草稿.原名 || ''), 一句: String(pref.模板草稿.一句 || '') } : null;
+        const 草稿值 = pref.模板草稿;
+        const 待验证 = Array.isArray(草稿值?.待验证) ? 草稿值.待验证.filter(项 => typeof 项 === 'string' && 项.trim()) : [];
+        const 草稿 = 草稿值 && typeof 草稿值 === 'object' ? { 原名: String(草稿值.原名 || ''), 一句: String(草稿值.一句 || ''),
+            ...(草稿值.编辑号 ? { 编辑号:String(草稿值.编辑号), 未完成:!!草稿值.未完成 } : {}),
+            ...(草稿值.副本来源 ? { 副本来源: String(草稿值.副本来源) } : {}),
+            ...(草稿值.名字 ? { 名字: String(草稿值.名字) } : {}), ...(待验证.length ? { 待验证 } : {}) } : null;
         if (item) { item.blueprint = true; item.updated = Math.max(item.updated, 时间值(pref.lastOpenedAt)); if (草稿) item.模板草稿 = 草稿; continue; }
-        byPath.set(key, { key, name: pref.名字 || 末段(key), path: pref.路径, sessionIds: [], root: '', updated: 时间值(pref.lastOpenedAt), blueprint: true, ...(草稿 ? { 模板草稿: 草稿 } : {}) });
+        byPath.set(key, { key, name: pref.名字 || 项目目录名(pref.路径), path: pref.路径, sessionIds: [], root: '', updated: 时间值(pref.lastOpenedAt), blueprint: true, ...(草稿 ? { 模板草稿: 草稿 } : {}) });
     }
     for (const item of byPath.values()) {
         for (const id of item.sessionIds) {
@@ -160,7 +188,7 @@ export function 项目进入对话(tree, ...sessions) {
 export function 蓝图名单(projects, { query = '', preferences = {} } = {}) {
     const q = query.trim().toLocaleLowerCase();
     const 用过 = project => Math.max(时间值(preferences[project.key]?.lastOpenedAt), project.updated || 0);
-    return projects.filter(project => project.blueprint && !project.模板草稿 && (!q || [project.name, project.path].join('\n').toLocaleLowerCase().includes(q)))
+    return projects.filter(project => 列出蓝图(project, preferences) && (!q || [project.name, project.path].join('\n').toLocaleLowerCase().includes(q)))
         .sort((a, b) => 用过(b) - 用过(a) || a.name.localeCompare(b.name, 'zh-CN'));
 }
 /**

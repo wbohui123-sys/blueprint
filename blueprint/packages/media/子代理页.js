@@ -49,8 +49,13 @@
     const 可存设置 = value => ({ 模型: value?.模型,
       ...(value?.全局模型 ? { 全局模型: { provider: value.全局模型.provider, model: value.全局模型.model, ...(value.全局模型.reasoningEffort ? { reasoningEffort: value.全局模型.reasoningEffort } : {}) } } : {}) });
     const 登录提示Of = item => item.key === "pi" ? 译("在 Pi 终端输入 /login，选择 OpenCode Go、GitHub Copilot 或其他服务，再回到这里检测。")
+      : item.key === "zcode" ? 译("在 ZCode 客户端登录并配置模型，再回到这里检测。")
+      : item.key === "trae" || item.key === "qoder" ? 译("在 {name} CLI 输入 /login，登录后回到这里检测。", { name: item.名 })
+      : item.key === "codeBuddy" ? 译("在 CodeBuddy CLI 输入 /login，选择登录站点，登录后回到这里检测。")
+      : item.key === "qwenCode" ? 译("在 Qwen Code 输入 /auth 选择服务，登录后回到这里检测。")
       : item.登录提示 || 译("已打开终端，登录后点「检测」");
     const Magpie已选 = model => typeof model === "string" && model.startsWith("magpie:");
+    const Agent常驻变更 = "blueprint-agent-pins-changed";
     function 设置行(标题, 内容, 操作 = null) {
       return h("div", { key: 标题, className: "bpa-field" },
         h("span", { className: "bpa-k" }, 标题),
@@ -67,10 +72,12 @@
           h("div", { className: "bpa-checkpoints", role: "list", "aria-live": "polite" }, 步骤), 操作),
         说明 ? h("p", { className: "bpa-diagnostic" }, 说明) : null));
     }
+    const 诊断 = 内容 => h("details", { key: "diagnostics", className: "bpa-diagnostics" },
+      h("summary", null, 译("诊断")), 内容);
     const 状态 = (文字, 已启用 = false, id) => h("span", {
       id, className: "bpa-switch-status", "data-on": 已启用 ? "" : undefined,
-    }, 文字);
-    function Agent设置卡(item, 状态字, { id, 打开, 切换, 已启用, 开关, 详情, 消息 }) {
+    }, h("span", { className: "bpa-status-text", title: 文字 }, 文字));
+    function Agent设置卡(item, 状态字, { id, 打开, 切换, 已启用, 开关, 主操作, 常驻框, 详情, 消息 }) {
       const 状态ID = `${id}-status`;
       const 摘要 = h(React.Fragment, null, h("b", { className: "bpa-name" }, item.名), 状态(状态字, 已启用, 状态ID));
       const 横条 = 详情 ? h("button", {
@@ -80,7 +87,8 @@
         onClick: 切换,
       }, 摘要, h("i", { "aria-hidden": true })) : h("div", { className: "bpa-head" }, 摘要);
       return h("section", { key: item.key, className: "bpa-agent", "aria-label": item.名 },
-        h("header", { className: "bpa-agent-head" }, 横条, 开关),
+        h("header", { className: "bpa-agent-head", "data-pin": 常驻框 ? "" : undefined },
+          ...(常驻框 ? [常驻框] : []), 横条, 开关, 主操作 ? h("div", { className: "bpa-row-action" }, 主操作) : null),
         消息 ? h("p", { className: "bpa-row-message", role: 消息.bad ? "alert" : "status" }, 消息.text) : null,
         详情 ? h("div", { id: id, className: "bpa-detail", hidden: !打开 }, 详情) : null);
     }
@@ -210,6 +218,22 @@
       const [waiting, setWaiting] = React.useState("");
       const [编辑, set编辑] = React.useState(null);
       const [展开, set展开] = React.useState(() => new Set());
+      const [看目录, set看目录] = React.useState(false);
+      const [搜索, set搜索] = React.useState("");
+      const 已常驻 = key => value?.常驻?.[key] === true;
+      const 页面 = React.useRef(null), 页面焦点 = React.useRef(null), 切页后聚焦 = React.useRef(false);
+      const 切页 = 看 => {
+        切页后聚焦.current = true;
+        set看目录(看);
+        set搜索("");
+        set展开(new Set());
+      };
+      React.useEffect(() => {
+        if (!切页后聚焦.current) return;
+        切页后聚焦.current = false;
+        if (页面.current) 页面.current.scrollTop = 0;
+        页面焦点.current?.focus();
+      }, [看目录]);
       const 要显示 = React.useRef("");
       const 展开Agent = key => {
         要显示.current = 详情ID(key);
@@ -263,6 +287,7 @@
             if (step === "save") setValue(current => (current?.状态序 ?? 0) > (next.状态序 ?? 0) ? { ...next, ...检测信息(current) } : next);
             else 更新检测(next);
           }
+          return next;
         }
         catch (error) { if (alive.current && 当前会话.current === 会话) 说(key, step, error.message, true); }
         finally { if (alive.current && 当前会话.current === 会话) setBusy(""); }
@@ -295,25 +320,36 @@
           try {
             const next = 检测 ? await 子代理请求("/check", {}) : await 子代理请求();
             if (!可写 || 本次 !== 次) return;
-            setValue(old => old ? { ...old, 开关: next.开关, 共享能力: next.共享能力 } : old);
+            setValue(old => old ? { ...old, 开关: next.开关, 共享能力: next.共享能力, 常驻: next.常驻 } : old);
             set编辑(old => old ? { ...old, 开关: next.开关 } : old);
             更新检测(next);
           } catch (error) { if (可写 && 本次 === 次) 说("page", "ready", error.message, true); }
         };
         const 改了 = () => void 读开关();
+        const 常驻改了 = event => setValue(old => old ? { ...old, 常驻: event.常驻 } : old);
         if (重开) void 读开关(true);
-        if (typeof window !== "undefined") window.addEventListener("blueprint-agents-changed", 改了);
-        return () => { 可写 = false; if (typeof window !== "undefined") window.removeEventListener("blueprint-agents-changed", 改了); };
+        window.addEventListener("blueprint-agents-changed", 改了);
+        window.addEventListener(Agent常驻变更, 常驻改了);
+        return () => {
+          可写 = false;
+          window.removeEventListener("blueprint-agents-changed", 改了);
+          window.removeEventListener(Agent常驻变更, 常驻改了);
+        };
       }, [会话, 系统设置, active]);
       const 基准 = value;
       const 设置 = 编辑 || 基准;
       const DSH模型 = (系统设置 ? null : 设置?.全局模型) || 全局目录?.default;
-      // 默认目录决定顺序，后台返回的信息按键合并，更新开关和检测结果时卡片留在原位。
+      // 主列表按目录顺序展示启用或常驻的 Agent，添加页优先显示本机已安装的 CLI。
       const Agent表 = new Map(Agent管理目录.map(item => [item.key, item]));
       for (const item of value?.目录 || []) Agent表.set(item.key, { ...Agent表.get(item.key), ...item });
       const 子代理们 = [...Agent表.values()];
+      const 搜索词 = 搜索.trim().toLowerCase();
+      const 可添加 = 子代理们.filter(item => item.驱动 !== "内置" && !value?.开关?.[item.key]);
+      const 当前名单 = 看目录 ? 可添加.filter(item => [item.名, item.key, item.类型].some(词 => 词?.toLowerCase().includes(搜索词)))
+        .sort((a, b) => Number(!!value?.检查?.[b.key]?.程序?.在) - Number(!!value?.检查?.[a.key]?.程序?.在))
+        : 子代理们.filter(item => item.驱动 === "内置" || value?.开关?.[item.key] || 已常驻(item.key));
       const 可选Magpie = key => Magpie可用 && Magpie.适配执行者?.includes(key) && Magpie.模型们?.length > 0;
-      const 展开的ACP = 子代理们.filter(({ key, 驱动 }) => 驱动 === "ACP" && 展开.has(key) && value?.检查?.[key]?.程序?.在
+      const 展开的ACP = 当前名单.filter(({ key, 驱动 }) => 驱动 === "ACP" && 展开.has(key) && value?.检查?.[key]?.程序?.在
         && (可选Magpie(key) || Magpie已选(设置?.模型?.[key]?.model) || (value.检查[key].登录 !== false && !value.测试?.[key]?.需要登录))).map(item => item.key).join(",");
       const ACP设置 = JSON.stringify(展开的ACP.split(",").map(key => value?.模型?.[key] || null));
       React.useEffect(() => {
@@ -370,7 +406,7 @@
         if (Object.keys(开关变更).length) try { window.dispatchEvent(new Event("blueprint-agents-changed")); } catch {}
         return saved;
       });
-      const 改设置 = (next, 开关变更) => { 最新修改.current = next; set编辑(next); 存(next, 开关变更); };
+      const 改设置 = (next, 开关变更) => { 最新修改.current = next; set编辑(next); return 存(next, 开关变更); };
       const 改系统模型 = 模型 => run("page", "save", async () => {
         说("page", "save", "");
         const 存下的 = await 模型请求("connections/default", 模型);
@@ -400,7 +436,11 @@
       }, [waiting]);
       const toggle = (item, on) => {
         说(item.key, "ready", "");
-        改设置({ ...设置, 开关: { ...设置.开关, [item.key]: on } }, { [item.key]: on });
+        return 改设置({ ...设置, 开关: { ...设置.开关, [item.key]: on } }, { [item.key]: on });
+      };
+      const 启用 = async item => {
+        const saved = await toggle(item, true);
+        if (saved?.开关?.[item.key] && alive.current && 当前会话.current === 会话) 切页(false);
       };
       // 去登录：开终端跑原生登录。本来没登录的，每 4 秒查一次，登上就自动再检测；
       // 状态显示登着、是测试说登录失效的，查登录状态看不出区别，让用户登完自己点「检测」。
@@ -414,7 +454,7 @@
         }
         if (!alive.current || 当前会话.current !== 会话) return;
         if (!已登录 && item.驱动 !== "ACP") setWaiting(item.key);
-        说(item.key, "ready", 已登录 || item.驱动 === "ACP" ? 登录提示Of(item) : "");
+        说(item.key, "login", 已登录 || item.驱动 === "ACP" ? 登录提示Of(item) : "");
         return 子代理请求(q);
       });
       // 安装（11-30）：dsh 不随装 Codex、Claude Code。请 dsh 装和当前版本同一份的提供方包（只装包、不启用官方插件），装完后台重新检测这一家。
@@ -481,7 +521,7 @@
           h("select", { "aria-label": 译("{name}用的模型", { name: item.名 }), title: 译("模型"),
             value: 模型, disabled: 关 || !有目录, onChange: event => 换模型(event.target.value) },
             [...(!该模型 ? [h("option", { key: 模型 || "未读", value: 模型, disabled: true }, 来自Magpie ? "Magpie · " + 模型.slice(7) : 模型 || 译("未读取到"))] : []),
-              ...原生.map(row => h("option", { key: row.id, value: row.id }, row.名字 || row.id)),
+              ...原生.map(row => h("option", { key: row.id, value: row.id }, row.名字 === "原生默认模型" ? 译("原生默认模型") : row.名字 || row.id)),
               ...(网关.length ? [h("optgroup", { key: "magpie", label: "Magpie" }, 网关.map(row => h("option", { key: row.id, value: row.id }, row.名字 || row.id)))] : [])]),
           h("select", { "aria-label": 译("{name}的思考程度", { name: item.名 }), title: 译("思考程度"), value: 档,
             disabled: 关 || !档们.length,
@@ -532,16 +572,15 @@
           网关不可用 && Magpie ? h("span", { className: "bpa-note", role: "status" }, 译("此 Magpie 模型暂不可用，也可以改选原生模型。"))
             : 全局目录?.错 || !有目录 ? h("span", { className: "bpa-note", role: "status" }, 全局目录?.错 ? (有目录 ? 译("模型列表加载失败，仍显示上次的列表：{error}", { error: 全局目录.错 }) : 译("模型列表加载失败：{error}", { error: 全局目录.错 })) : 译("正在加载模型列表…")) : null);
       };
-      const 按钮 = (文字, onClick, disabled = false) => h("button", {
+      const 按钮 = (文字, onClick, disabled = false, label) => h("button", {
         type: "button", className: "bpa-btn",
-        disabled: !!busy || disabled, onClick,
+        disabled: !!busy || disabled, onClick, "aria-label": label,
       }, 文字);
-      const 拨钮 = (item, on, { disabled, title, 查看步骤 = false }) => h("button", {
+      const 拨钮 = (item, on, { disabled, title }) => h("button", {
         type: "button", role: "switch", className: "bpa-switch", "aria-checked": on,
         "aria-label": item.key === "dsh" ? 译("允许 Blueprint 把活交给 DSH agent") : 译("允许 Blueprint 把活交给 {name}", { name: item.名 }),
-        "aria-controls": 查看步骤 ? 详情ID(item.key) : undefined,
-        title, disabled: !查看步骤 && (!value || !!busy || !可改 || disabled),
-        onClick: () => 查看步骤 ? 展开Agent(item.key) : toggle(item, !on),
+        title, disabled: !value || !!busy || !可改 || disabled,
+        onClick: () => toggle(item, !on),
       }, h("i", { "aria-hidden": true }));
       const 工具共享 = item => {
         const on = value?.共享能力?.[item.key] !== false;
@@ -559,6 +598,15 @@
             }),
           }, h("i", { "aria-hidden": true })));
       };
+      const 改常驻 = (key, on) => run(key, "pin", async () => {
+        说(key, "pin", "");
+        const next = await 子代理请求("/switch", { key: "常驻", agent: key, on, session: 会话 });
+        if (alive.current && 当前会话.current === 会话) setValue(old => old ? { ...old, 常驻: next.常驻 } : old);
+        window.dispatchEvent(Object.assign(new Event(Agent常驻变更), { 常驻: next.常驻 }));
+      });
+      const 常驻框 = item => 看目录 || 已常驻(item.key) ? h("label", { className: "bpa-pin", title: 译("常驻") },
+        h("input", { type: "checkbox", checked: 已常驻(item.key), disabled: !value || !!busy,
+          "aria-label": 译("常驻 {name}", { name: item.名 }), onChange: event => 改常驻(item.key, event.target.checked) })) : null;
       const 行 = (item, 状态字, 选项) => Agent设置卡(item, 状态字, {
         ...选项, id: 详情ID(item.key), 打开: 展开.has(item.key),
         切换: () => set展开(旧 => {
@@ -571,11 +619,11 @@
         const 外部开着 = 子代理们.some(x => x.驱动 !== "内置" && 设置?.开关?.[x.key]);
         const on = !外部开着 || 设置?.开关?.[item.key] !== false;
         const 提示 = !可改 ? 译("先打开一个项目") : !外部开着 ? 译("至少保留一个 Agent 启用。") : !on ? 译("DeepSeek Harness 仍可拆分和安排工作。") : "";
-        return 行(item, on ? 译("已启用") : 译("未打开"), {
+        const 模型名 = 全局目录?.groups?.find(group => group.id === DSH模型?.provider)?.models?.find(row => row.id === DSH模型?.model)?.name;
+        return 行(item, on ? 模型名 || DSH模型?.model || 译("已启用") : 译("未打开"), {
           已启用: on,
           开关: 拨钮(item, on, { disabled: !外部开着, title: 提示 }),
-          详情: [连接进度(连接步骤(译("内置程序"), true)),
-            设置行(译(系统设置 ? "默认模型" : "新节点的建议模型"), 全局选择())],
+          详情: 设置行(系统设置 ? 译("默认模型") : 译("新节点的建议模型"), 全局选择()),
         });
       };
       const 外部行 = item => {
@@ -594,16 +642,21 @@
         const 可启用 = 有程序 && (value?.可启用?.[key] ?? (原生就绪 || 共享模型测试?.通过 === true));
         const 要登录 = 有程序 && (测?.需要登录 === true || c.登录 === false || (!ACP && !登录亮));
         const 禁用操作 = 查着 || 等登录;
-        const 运行消息 = 话[key]?.step === "ready" && 话[key].text ? 话[key] : null;
+        const 登录已打开 = 话[key]?.step === "login";
+        const 运行消息 = (登录已打开 || ["ready", "pin"].includes(话[key]?.step)) && 话[key].text ? 话[key] : null;
         const 后端有Agent = value?.目录?.some(项 => 项.key === key) ?? Object.hasOwn(value?.开关 || {}, key);
         const 需重启 = !!item.安装页 && !!value && !c && (!后端有Agent || 运行消息?.text === "没有这家 Agent");
         const 未知状态 = 需重启 ? 译("需重启") : 初检中 ? 译("检测中…") : 译("状态暂不可用");
         const 未安装 = !!c && !有程序;
         const 安装CLI = item.安装目标 === "CLI";
         const 缺程序状态 = 安装CLI ? 译("未安装 CLI") : 译("未安装");
+        const 模型目录 = ACP ? ACP目录[key] : 目录?.[key];
+        const 模型ID = model || 模型目录?.当前?.model;
+        const 模型名 = 模型目录?.模型们?.find(row => row.id === 模型ID)?.名字;
+        const 模型摘要 = 模型名 === "原生默认模型" || 模型ID === "blueprint:agent-default" ? 译("原生默认模型") : 模型名 || 模型ID;
         const 状态字 = 安装中 ? 译("安装中…") : 查着 ? 译("检测中…") : 等登录 ? 译("等待登录…")
-          : 需重启 ? 未知状态 : 未安装 ? 缺程序状态 : 可启用 ? (on ? 译("已启用") : 译("未打开"))
-          : on ? 译("已开启，暂不可用") : !c ? 未知状态
+          : 需重启 ? 未知状态 : 未安装 ? 缺程序状态 : 可启用 ? 模型摘要 || (on ? 译("已启用") : 看目录 ? "" : 译("未打开"))
+          : !c ? 未知状态
           : 要登录 ? 译("待登录") : 测?.通过 === false ? 译("检测未通过") : 译("待检测");
         const 检测钮 = (只刷新 = false) => 按钮(!c ? 译("重试") : 只刷新 ? 译("刷新状态") : 译("检测"),
           () => 检测(key, 只刷新), !value || 禁用操作 || (!c && 初检中));
@@ -611,10 +664,14 @@
         const 安装钮 = () => item.安装页
           ? h("a", { className: "bpa-btn", href: item.安装页, target: "_blank", rel: "noopener noreferrer", title: 译("安装指南") }, 安装CLI ? 译("安装 CLI") : 译("安装"))
           : 按钮(译("安装"), () => install(item), 禁用操作);
-        const 主操作 = 安装中 || 禁用操作 ? null
+        const 修复 = 安装中 || 禁用操作 ? null
           : 需重启 ? 安装钮()
           : !c ? (value && !初检中 ? 检测钮(true) : null)
-          : !有程序 ? 安装钮() : 要登录 ? 登录钮(译("登录")) : !原生就绪 ? 检测钮() : null;
+          : !有程序 ? 安装钮() : 登录已打开 ? 检测钮()
+          : 要登录 ? 登录钮(on ? 译("重新登录") : 译("登录")) : !可启用 ? 检测钮() : null;
+        const 主操作 = 看目录 && 可启用 && !禁用操作
+          ? 按钮(译("启用"), () => 启用(item), !可改, 译("启用 {name}", { name: item.名 }))
+          : !可启用 ? 修复 : null;
         const 查程序 = 阶段[key] === "程序" || (!c && 初检中 && !需重启), 试跑中 = 阶段[key] === "测试";
         const 程序通过 = 有程序 && !查程序;
         const 登录通过 = 程序通过 && !要登录 && !等登录 && (登录亮 || 原生就绪);
@@ -638,10 +695,9 @@
           连接步骤(账号状态, 登录通过, 程序通过 && (要登录 || 等登录), 等登录),
           连接步骤(测试状态, 测试通过, 可试跑 && !测试通过, 试跑中));
         const 操作 = h("div", { className: "bpa-diagnostics-actions" },
-          主操作,
           有程序 && key === "kimiCode" ? 登录钮(译("中国大陆登录"), "mainland-cn") : null,
-          有程序 && !要登录 ? 登录钮(ACP && !原生就绪 ? 译("登录") : 译("重新登录")) : null,
-          !需重启 && (原生就绪 || 要登录 || 未安装) ? 检测钮(只刷新) : null);
+          有程序 && (!要登录 || 登录已打开) ? 登录钮(ACP && !原生就绪 ? 译("登录") : 译("重新登录")) : null,
+          !需重启 && (原生就绪 || 要登录 || 未安装 || !主操作) ? 检测钮(只刷新) : null);
         const 模型消息 = 话[key]?.step === "model" ? 话[key].text : null;
         const 模型检测 = 走Magpie && Magpie模型可用 && 有程序 ? h("div", { className: "bpa-model-check" },
           h("span", { role: 模型消息 ? "alert" : "status" }, 模型消息 || (共享模型测试?.通过 === true ? 译("模型测试通过")
@@ -650,25 +706,35 @@
             说(key, "model", "");
             return 子代理请求("/try", { key, session: 会话, model, effort: effort || "" });
           }), 禁用操作)) : null;
+        const 开关 = 看目录 || (!on && !可启用) ? null : 拨钮(item, on, { disabled: 查着, title: !可改 ? 译("先打开一个项目") : "" });
         const 详情 = [
-          连接进度(步骤, 操作, 检测信息),
-          ACP || !c || 有程序 ? 设置行(译("测试模型"), 模型选择(item, 查着 || (!有程序 || (!走Magpie && !可选Magpie(key)
-            && (ACP ? 要登录 : !登录亮)))), 模型检测) : null,
+          有程序 ? 设置行(on ? 译("新节点的建议模型") : 译("测试模型"), 模型选择(item, 查着 || (!走Magpie && !可选Magpie(key)
+            && (ACP ? 要登录 : !登录亮))), 模型检测) : null,
           工具共享(item),
+          主操作 && 开关 ? 设置行(译("启用"), 开关) : null,
+          诊断(连接进度(步骤, 操作, 检测信息)),
         ];
-        const 查看步骤 = !on && (!可启用 || 禁用操作);
-        const 开关 = 拨钮(item, on, { disabled: 查着, 查看步骤,
-          title: 查看步骤 ? 译("查看连接步骤") : !可改 ? 译("先打开一个项目") : "" });
-        return 行(item, 状态字, { 已启用: on && 可启用 && !禁用操作, 开关, 详情, 消息 });
+        return 行(item, 状态字, { 已启用: on && 可启用 && !禁用操作, 开关: 主操作 ? null : 开关, 主操作, 常驻框: 常驻框(item), 详情, 消息 });
       };
       const 保存状态 = busy === "page:save" ? 译("保存中…") : 话.page?.step === "save" && !话.page.bad ? 话.page.text : "";
-      return h("div", { className: "bpa-page" },
-        h("h2", { className: "bpa-title" }, 译("Agent 管理")),
+      return h("div", { className: "bpa-page", ref: 页面 },
+        h("header", { className: "bpa-page-head" },
+          看目录 ? h("button", { type: "button", onClick: () => 切页(false) }, 译("返回")) : null,
+          h("h2", { className: "bpa-title" }, 看目录 ? 译("添加 Agent") : 译("Agent 管理")),
+          看目录 ? null : h("button", { type: "button", className: "bpa-add", ref: 页面焦点, onClick: () => 切页(true) },
+            h("span", { "aria-hidden": true }, "+"), 译("添加 Agent"))),
+        看目录 ? h("div", { className: "bpa-catalog-tools" },
+          h("input", { type: "search", value: 搜索, ref: 页面焦点, "aria-label": 译("搜索 Agent"), placeholder: 译("搜索 Agent"),
+            onChange: event => set搜索(event.target.value) }),
+          按钮(busy === "page:ready" ? 译("检测中…") : 译("刷新状态"), () => {
+            说("page", "ready", "");
+            return run("page", "ready", () => 子代理请求("/check", { session: 会话 }));
+          }, !value || 初检中)) : null,
         value?.错 || 话.page?.bad ? h("p", { className: "bpa-error", role: "alert" }, value?.错 || 话.page.text) : null,
-        h("div", { className: "bpa-roster" }, 子代理们.map(item => {
+        当前名单.length ? h("div", { className: "bpa-roster" }, 当前名单.map(item => {
           if (item.驱动 === "内置") return 内置行(item);
           if (item.驱动 === "待接入") return 行(item, 译("待接入"));
           return 外部行(item);
-        })),
+        })) : h("p", { className: "bpa-empty", role: "status" }, 搜索词 ? 译("没有匹配的 Agent") : 译("没有可添加的 Agent")),
         h("span", { className: "bpa-save", role: "status" }, 保存状态));
     }

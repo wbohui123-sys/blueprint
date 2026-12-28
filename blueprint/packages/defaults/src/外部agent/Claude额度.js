@@ -122,7 +122,8 @@ function 起来读() {
     try {
       const where = 程序位置('claudeCode')
       child = spawn(where.命令[0], [...where.命令.slice(1), '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-        '--setting-sources', 'project', '--strict-mcp-config', '--disable-slash-commands'], { cwd: tmpdir(), env: 读用量环境(), stdio: ['pipe', 'pipe', 'ignore'] })
+        '--setting-sources', 'project', '--strict-mcp-config', '--disable-slash-commands'],
+      { cwd: tmpdir(), env: 读用量环境(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
     } catch { 了(null); return }
     child.once('error', () => 了(null))
     child.once('close', () => 了(null))

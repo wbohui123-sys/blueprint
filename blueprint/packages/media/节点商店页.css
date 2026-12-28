@@ -1,0 +1,36 @@
+/* 节点资源区的卡片与紧凑工具栏。 */
+.bps-page.bp-node-store-page{container:bp-node-store/inline-size;min-width:0;padding:0;gap:0;overflow:hidden}
+.bp-node-store-page .bp-node-store-list-head{grid-template-columns:minmax(0,1fr);padding:14px 14px 10px;gap:8px;border:0}
+.bp-node-heading,.bp-node-heading nav,.bp-node-store-feedback{display:flex;align-items:center;gap:8px}
+.bp-node-heading{flex-wrap:wrap}
+.bp-node-heading nav{margin-inline-end:auto;gap:0;min-width:0}
+.bp-node-heading nav button{height:30px;padding:0 12px;border:1px solid var(--bp-control);font-weight:600;background:var(--bp-surface)}
+.bp-node-heading nav button+button{border-inline-start:0}
+.bp-node-heading nav button[aria-pressed=true],.bp-node-heading nav button[aria-pressed=true]:hover:not(:disabled){border-color:var(--bp-ink);background:var(--bp-ink);color:var(--bp-surface)}
+.bp-node-store-page .bp-node-refresh{width:28px;padding:0;display:grid;place-items:center;border-color:transparent;color:var(--bp-secondary)}
+.bp-node-store-list-head{--market-ink:var(--bp-ink);--market-muted:var(--bp-secondary);--market-rule:var(--bp-control);--market-paper:var(--bp-surface);--market-font:var(--bp-font-ui)}
+.bp-market-actions select{min-height:26px;max-width:100%;border:0;border-radius:0;background:transparent;color:var(--bp-ink);font:inherit;cursor:pointer}
+.bp-node-store-page .bp-sk-results{padding:0 14px 16px}
+.bp-node-store-symbol{box-sizing:border-box;width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--bp-line);background:var(--bp-surface);color:var(--bp-ink);flex:none}
+.bp-node-store-symbol svg{width:18px;height:18px;display:block}
+.bp-node-store-feedback{justify-content:space-between;flex-wrap:wrap}
+.bp-node-store-error{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 24px;color:var(--bp-secondary)}
+.bp-node-store-error p{margin:0;min-width:0;overflow-wrap:anywhere}
+.bp-node-store-detail-body{flex:1;min-height:0;overflow:auto;padding:24px;min-width:0;box-sizing:border-box}
+.bp-node-store-feedback{margin:0;font-size:12px;color:var(--bp-secondary);overflow-wrap:anywhere}
+.bp-node-store-authorization{display:flex;flex-wrap:wrap;align-items:end;gap:8px 10px;padding:10px;border:1px solid var(--bp-line);background:var(--bp-soft)}
+.bp-node-store-authorization label{display:grid;gap:4px;flex:1 1 150px;min-width:0;font-size:12px;font-weight:500}
+.bp-node-store-authorization input{box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:6px 8px;border:1px solid var(--bp-control);border-radius:0;background:var(--bp-surface);color:var(--bp-ink);font:inherit}
+.bp-node-store-authorization input:focus-visible{outline:1px solid var(--bp-focus);outline-offset:1px}
+.bp-node-store-authorization>div{display:flex;gap:6px;flex-wrap:wrap}
+.bp-node-store-detail-body .bp-node-store-error{padding:0}
+.bp-node-store-slots{display:grid;gap:14px var(--sheet-gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.bp-node-store-slot-entry>span{margin-inline-start:9px;font-size:11px;color:var(--bp-secondary)}
+.bp-node-store-slot-entry p{color:var(--bp-secondary)}
+.bp-node-store-slot-entry .bp-node-store-cue{font-size:12px}
+@container bp-node-store (max-width:420px){
+  .bp-node-store-page .bp-node-store-list-head{padding:10px}
+  .bp-node-store-page .bp-sk-results{padding:0 10px 12px}
+  .bp-node-store-detail-body{padding:18px 14px}
+  .bp-node-store-error{padding:10px 14px}
+}

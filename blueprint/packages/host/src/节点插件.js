@@ -4,44 +4,40 @@
  * 它做的事（11-22 自由蓝图：节点全部平级，什么时候跑只看用户，见 `启停.js`）：
  * - 开张时把自带、用户两层里带代码的插件载进来：底座的做法跑一次 `apply`，所有代码插件的工具注册上；
  *   工具调用时再看这个节点能不能用（底座选的是不是这一种、节点装没装这个插件）。另注册一把：分工的 `propose_nodes`（把方案摆给用户），
- *   所有 dsh 节点都有。11-25 撤了 `hand_back`（用户：「我要最简洁的方式」）：分段的节点一段做完就自然停下等用户，下一轮开头选择机照他的话挑哪一段。11-25 撤了 `start_nodes`、总 agent 的 `assign_work`
- *   （用户：「整个撤掉，assign_work 也撤」）：节点只建结构、写说明，开工只有用户在图上点；要 AI 自己带队做，开 team 节点。
+ *   所有 dsh 节点都有。节点只建结构、写说明，开工由用户操作。
  * - 收件箱（11-24 晚撤了 to_user）：节点一轮自然跑完停下，收件箱自动挂一件「待回复」（同一节点只挂一件）；按停、出错、被重置的不挂。
  * - 用户直接在节点对话里说话：它待用户的几件收件都算回了（内核 `你开口`）。用户在收件箱输入框对总 agent 说的也一样。
- * - 一轮停下（turn-end）的钩子场里多两样信号（段四，记忆插件靠它决定叫不叫影子、叫哪一份）：`改了文件`（这一轮有写、改文件的工具调用成功了）、
- *   `用户开口`（这一轮由用户的话起头，或这一轮里用户插过话、调过 `你开口`）。
- * - 每一轮开头：会话第一步（和压缩以后）把【开场】放在最前面，后面跟「节点前」的块；结构变了，插【结构变了】（新的分工表）；
- *   各块的 turn-start；选择机挑这一轮的页（`selector.js`）。
- * - 每一步、每一轮停、每次调工具，照框架现查该跑哪些钩子（`钩子.js`），把结果落到 dsh 上：追加的话、拒绝、引导、不许、补充。没有关卡（11-22 段二撤了）。
+ * - 会话第一步和压缩后发送开场材料，局部关系变化时发送当前关系。提示词与面板预览使用同一份材料。
  * - 节点开会话时挂上技能：装的"挂着"插件，加上仓库 `blueprint/技能/` 里的（分工 skill 在这里）。
  * - 影子的会话不跑钩子，它要调工具一律拦下。
  */
 import { 插件们, 载代码 } from './插件目录.js'
 import { 读装配, 有效专家 } from './装配.js'
 import { 有效块 } from './框架.js'
-import { 跑钩子, 挂着的 } from './钩子.js'
+import { 挂着的 } from './钩子.js'
 import { 选的做法, 底座代码, 底座做法们 } from './底座.js'
-import { 会话服务, 话 } from './会话.js'
-import { 开影子, 影子们, 分叉问, 分叉写 } from './影子.js'
+import { 会话服务, 来路, 话 } from './会话.js'
+import { 影子们, 分叉写 } from './影子.js'
 import { 专家们, 自带技能们 } from './专家.js'
+import { 大师Of } from './大师.js'
 import { 装媒体工具 } from './媒体工具.js'
-import { 挑应对, 忘了上次, 应对来路 } from './selector.js'
 import { 接上, 删掉的会话, 记住 } from './启停.js'
-import { 开信息库, 会话的节点, 节点Of, 节点模型, 设节点模型, 记看到结构, 放收件, 待你的, 你开口, 改收件类, 说话算开始, 回纸条们, 事务, 开节点, 记会话, 跑它的 } from '../../defaults/src/内核/index.js'
+import { 开信息库, 会话的节点, 节点Of, 节点模型, 设节点模型, 放收件, 待你的, 你开口, 改收件类, 说话算开始, 回纸条们, 事务, 开节点, 记会话, 跑它的 } from '../../defaults/src/内核/index.js'
 import { 默认分支名 } from '../../defaults/src/内核/节点.js'
 import { 分支上下文, 存分支上下文 } from '../../defaults/src/内核/分支上下文.js'
 import { 简介上限, 分工参数, 分工说明, 摆方案, 纸条参数, 纸条说明, 递纸条 } from './分工工具.js'
 import { 会话器Of } from '../../defaults/src/会话器.js'
-import { 开场段, 结构变了话 } from '../../defaults/src/看得到.js'
+import { 开场段, 准备节点关系 } from '../../defaults/src/看得到.js'
 import { 工具说明 } from '../../defaults/src/页.js'
 import { 测试记录文件, 可派节点类型, 提交可派节点类型 } from '../../defaults/src/外部agent/可派.js'
 import { 记原话, 记一轮 } from '../../defaults/src/记忆/流水.js'
 import { 记快照 } from '../../defaults/src/快照.js'
 import { 设做梦的问 } from '../../defaults/src/记忆/梦.js'
-import { 项目模型, 校验节点模型, 固定节点模型, 选单会话模型 } from './模型.js'
+import { 项目模型, 校验节点模型, 固定节点模型, 同步节点模型, 选单会话模型 } from './模型.js'
 import { BlockAssembler } from '@deepseek-ai/dsh-llm'
 import { 文字Of, 这一轮最后说的 } from '../../defaults/src/会话事件.js'
 import { 藏外部委派工具 } from './外部委派.js'
+import { 是图纸大师, 图纸大师工具们, 图纸大师允许工具 } from './图纸大师工具.js'
 
 export const name = 'blueprint-host'
 export const inject = ['tools']
@@ -126,7 +122,17 @@ export function 宿主api(ctx) {
     技能们Of(根, 节点, _上面们) {
       let 挂 = []
       try { 挂 = 挂着的({ 根, 节点, 上面们: [] }) } catch (e) { 喊('挂着的技能没算出来', e) }
-      return [...挂, ...自带技能们().filter(技 => !挂.some(已 => 已.name === 技.name))]
+      const 名们 = new Set(挂.map(技 => 技.name))
+      const 追加 = 技 => { if (!名们.has(技.name)) { 名们.add(技.name); 挂.push(技) } }
+      for (const 技 of 自带技能们()) 追加(技)
+      if (节点?.专家) {
+        const 技能 = 专家们(根)
+        for (const 名 of 大师Of(节点.专家)?.技能们 || [节点.专家]) {
+          const 技 = 技能.get(名)
+          if (技) 追加({ name: 技.名, description: 技.一句, content: 技.正文 })
+        }
+      }
+      return 挂
     },
   }
   return api
@@ -135,7 +141,6 @@ export function 宿主api(ctx) {
 export async function apply(ctx) {
   const api = 宿主api(ctx)
   藏外部委派工具(ctx)
-  const 底座们Of = 根 => Object.keys(底座做法们(根)).map(键 => 选的做法(根, 键)).filter(Boolean)
   接上(api, ctx)
   // Blueprint 节点复用原生选模菜单，只写回这个节点和会话。
   ctx.inject?.(['sessionController'], scope => scope.effect(() => {
@@ -171,6 +176,12 @@ export async function apply(ctx) {
     const 请求 = await next()
     const 根 = 根Of(agent), 节点 = 根 && 认节点(agent)
     if (!节点 || 跑它的(节点.类型) !== 'dsh') return 请求
+    if (typeof agent.model?.select === 'function') {
+      // 会话可以在未选思考档时打开；模型要求显式选档才工作的错误在这里提示。
+      const 预选 = 节点模型(开信息库(根), 节点.编号) ?? 请求
+      if (预选.reasoningEffort === undefined) await 校验节点模型(ctx, 预选, signal)
+      return 请求
+    }
     const 选 = await 固定节点模型(ctx, 根, 节点.编号, 请求, signal)
     const { reasoningEffort, ...其余 } = 请求
     return { ...其余, ...选 }
@@ -189,22 +200,24 @@ export async function apply(ctx) {
   }, 喊)
 
   // ── 节点会话开起来时：忙时插话；记下编号 ↔ 会话 ──
-  ctx.on('agent/created', async ({ agent, source }) => {
+  ctx.on('agent/created', async ({ agent, source, signal }) => {
     try { 挂分工(agent) } catch (e) { 喊('分工工具没挂上', e) }
     try {
       分叉挂到图上(agent, source)
       const 节点 = 根Of(agent) && 认节点(agent)
       if (!节点) return
+      if (是图纸大师(节点)) 挂图纸大师(agent)
       忙时插话(agent)
       记住(根Of(agent), 节点.编号, agent.session.id)
+      if (跑它的(节点.类型) === 'dsh') await 同步节点模型(ctx, agent, 根Of(agent), 节点.编号, signal)
     } catch (e) { 喊('节点开会话时出错', e) }
   })
 
   /** 工具的说明在 `提示词/工具.md`；那一段还没写，先用名字顶着、喊一声（不让整个宿主起不来）。 */
   const 说明Of = 名 => { try { return 工具说明(名) } catch (e) { 喊(`工具 ${名} 没有说明`, e); return 名 } }
   /** 只给 Blueprint 节点的一把工具：认出节点（影子、不是节点的会话用不了），`做(现场, 参数)` 回给模型的字。 */
-  const 节点工具定义 = (name, parameters, 做) => ({
-    name, description: 说明Of(name), output: 只回一段字, isConcurrencySafe: () => false, parameters,
+  const 节点工具定义 = (name, parameters, 做, description = 说明Of(name)) => ({
+    name, description, output: 只回一段字, isConcurrencySafe: () => false, parameters,
     execute: async (args, exec) => {
       const agent = exec.agent
       if (影子们.has(agent?.session?.id)) throw new Error('影子只写字，不调工具')
@@ -243,6 +256,15 @@ export async function apply(ctx) {
     if (typeof 工具?.register !== 'function') return
     工具.register(分工Of(根))
     挂了分工.add(agent)
+  }
+
+  const 挂了图纸大师 = new WeakSet()
+  const 挂图纸大师 = agent => {
+    if (挂了图纸大师.has(agent)) return
+    const 工具 = agent.ctx?.get?.('tools')
+    if (typeof 工具?.register !== 'function') return
+    for (const 定义 of 图纸大师工具们(节点工具定义)) 工具.register(定义)
+    挂了图纸大师.add(agent)
   }
 
   // ── 收件箱（段二 2.6；11-24 用户：「所有的都应该直接在对话中显示……让节点变成带协作状态，系统收件箱自动识别……」）：
@@ -321,21 +343,9 @@ export async function apply(ctx) {
     return { 根, 节点, 上面们: [], agent, 这一步: {}, ...多 }
   }
 
-  const 运行时 = { api, 喊, 开影子: 场 => { 开影子(ctx, { ...场, 喊 }) } }
-  const 选项Of = 现场 => ({ 底座们: 底座们Of(现场.根) })
-  /** 选择机判的那一次：从节点会话分叉（和节点看同一份 context）；没有模型服务就不判。 */
-  const 判Of = (现场, 进来的) => async 题 => {
-    try { if (!ctx.get('llm')) return '' } catch { return '' }
-    return 分叉问(ctx, { agent: 现场.agent, 根: 现场.根, 进来的, 问: 题, 喊 })
-  }
-
-  // ── 这一轮的两样信号（段四）：会话 → { 改了文件, 用户开口 }；每一轮第一步清零。 ──
-  const 改文件的工具 = new Set(['write', 'edit'])
-  const 这一轮 = new Map()
-  const 信号Of = 会话 => { if (!这一轮.has(会话)) 这一轮.set(会话, { 改了文件: false, 用户开口: false }); return 这一轮.get(会话) }
-
   // ── 每一步 ──
   const 看到的压缩 = new Map()
+  const 已同步开场 = new Set()
   ctx.on('agent/pre-step', async (payload, next) => {
     const d = await next()
     if (d?.kind !== 'enter') return d
@@ -346,21 +356,15 @@ export async function apply(ctx) {
     try { 现场 = 现场Of(agent, { turn: payload.turn, step: payload.step, messages: d.messages, 进来的: payload.messages }) } catch (e) { 喊('认不出节点', e); return d }
     if (!现场) return d
     const { 根 } = 现场, 编号 = 现场.节点.编号
-    if (payload.step === 1) 这一轮.set(会话, { 改了文件: false, 用户开口: false })
     const 们 = agent.session.ownEvents?.() || []
-    const 时机们 = []
     const 开头 = payload.step === 1 && 们.findLast(e => e.type === 'turn/end' || e.type === 'session/end-seed')?.type !== 'turn/end'
     const 压 = 们.filter(e => e.type === 'compaction/end').length
     const 压过 = 压 > (看到的压缩.get(会话) ?? 压)
     看到的压缩.set(会话, 压)
-    if (压过) 时机们.push('after-compaction')
-    if (payload.step === 1) 时机们.push('turn-start')
     // 项目快照（11-29，要求账构 204）：每一轮开始前、自然做完时各存一版，不用等。
     if (payload.step === 1) 记快照(根, 编号, '开始前')
     const 新话 = 用户原话(d.messages)
     if (新话) {
-      现场.新话 = 新话; 时机们.push('on-content')
-      信号Of(会话).用户开口 = true
       try { 你开口(开信息库(根), 编号, 新话) } catch (e) { 喊(`${编号} 没记下用户开口`, e) }
       // 原话流水（11-27，要求账记 25）：你说的这句，连同它在你说之前对你说的最后一段话，原样记下。
       try {
@@ -370,55 +374,30 @@ export async function apply(ctx) {
       // 停着的节点被你直接说话叫起来：算点了开始，做完卡上是「交了」不是「停了」（11-26）。
       try { 说话算开始(开信息库(根), 编号) } catch (e) { 喊(`${编号} 没记下开始`, e) }
     }
-    时机们.push('step')
     const 前 = [], 加 = []
-    // 【开场】在最前面，后面跟「节点前」的块（when: start）；会话第一步和压缩以后各放一次。开场里有分工表，结构算看过了。
-    if (开头 || 压过) {
-      try {
-        const 开场 = String((await 开场段(根, 编号, { 继承对话: 开头 })) ?? '').trim()
-        if (开场) 前.push(话(开场))
-        const 果 = await 跑钩子('start', 现场, 运行时, 选项Of(现场))
-        前.push(...果.话们, ...果.追加.map(t => 话(t)))
-        记看到结构(开信息库(根), 编号)
-      } catch (e) { 喊(`${编号} 的开场没拼出来`, e) }
-    } else {
-      // 结构变了（开、改、挪、删节点）：每一步都查。一轮开头插在最前面；跑到一半的，插在这一步进来的话后面，下一步就读到
-      // （11-23 用户：「每一次新建一个节点，代表了一种权责变更，所有平级节点与上级节点都会在下一次任务的时候或者任务进行中时候收到」）。
-      try {
-        const 变了 = String((await 结构变了话(根, 编号)) ?? '').trim()
-        if (变了) { (payload.step === 1 ? 前 : 加).push(话(变了)); 记看到结构(开信息库(根), 编号) }
-      } catch (e) { 喊(`${编号} 的分工表没插上`, e) }
-    }
+    if (payload.step === 1 && !已同步开场.has(会话) && 们.some(e => e.type === 'user/message'
+      && e.data?.source?.kind === 来路 && e.data.source.form === '节点开场')) 已同步开场.add(会话)
+    const 放开场 = 开头 || 压过 || payload.step === 1 && !已同步开场.has(会话)
+    let 关系
     try {
-      for (const 时机 of 时机们) {
-        const 果 = await 跑钩子(时机, 现场, 运行时, 选项Of(现场))
-        if (果.拒绝) return { kind: 'reject' }
-        加.push(...果.话们, ...果.追加.map(t => 话(t)))
-        if (果.引导.length) agent.steer?.(话(果.引导.join('\n\n')))
+      const 开场 = 放开场 ? 开场段(根, 编号, { 继承对话: 开头 }) : ''
+      if (开场) {
+        前.push(话(开场, 来路, { form: '节点开场' }))
+        if (!payload.signal?.aborted) 已同步开场.add(会话)
       }
-    } catch (e) { 喊(`${编号} 这一步的插件出错`, e) }
-    // 选择页（每一轮第一步，selector.js）：一页就插这一页；两页以上从节点会话分叉问"下一步应该做什么？"，选中的接在这一步进来的话后面。
-    if (payload.step === 1) {
-      try {
-        if (压过) 忘了上次(根, 编号)
-        const 应 = await 挑应对(现场, { 选项: 选项Of(现场), 判: 判Of(现场, [...前, ...(d.messages || []), ...加]), 喊 })
-        // 还在同一段：挑应对回 null，什么都不插（11-26 撤了【还在】提醒，构 192）。
-        if (应) 加.push(话(应.文, 应对来路, { 应对: 应.名 }))
-      } catch (e) { 喊(`${编号} 的选择机出错`, e) }
-    }
+      关系 = 准备节点关系(根, 编号, { 开场, 会话 })
+      if (关系.更新) (放开场 || payload.step === 1 ? 前 : 加).push(话(关系.更新))
+    } catch (e) { 喊(`${编号} 的当前位置没拼出来`, e) }
+    if (关系 && (放开场 || 关系.更新) && !payload.signal?.aborted) 关系.已送(会话)
     return 前.length || 加.length ? { ...d, messages: [...前, ...(d.messages || []), ...加] } : d
   })
 
-  // ── 每一轮停：只跑 turn-end 的钩子（要它再跑一步的塞一句进去） ──
-  //    没有要它再跑一步的，这一轮就自然跑完了：收件箱挂一件「待回复」（11-24 晚撤 to_user）。
-  ctx.on('agent/turn-stopping', async ({ agent, turn, signal }) => {
+  // ── 每一轮自然停下后，记快照、收件和原话 ──
+  ctx.on('agent/turn-stopping', async ({ agent, signal }) => {
     let 现场
     try {
-      现场 = 现场Of(agent, { turn, ...信号Of(agent.session.id) })
-      if (!现场) return
-      const 果 = await 跑钩子('turn-end', 现场, 运行时, 选项Of(现场))
-      if (果.引导.length) { agent.steer(话(果.引导.join('\n\n'))); return }
-    } catch (e) { 喊('这一轮停的时候插件出错', e) }
+      现场 = 现场Of(agent)
+    } catch (e) { 喊('这一轮停下时没认出节点', e) }
     if (!现场 || signal?.aborted) return
     记快照(现场.根, 现场.节点.编号, '做完一轮', 这一轮最后说的(agent))
     try { 挂待回复(现场.根, 现场.节点.编号, 停下的类(agent)) } catch (e) { 喊(`${现场.节点.编号} 的待回复没挂上`, e) }
@@ -428,32 +407,11 @@ export async function apply(ctx) {
     try { 记一轮(现场.根, 现场.节点.编号, { 它说: 这一轮最后说的(agent), 节点名: 节点Of(开信息库(现场.根), 现场.节点.编号)?.名字 || '' }) } catch (e) { 喊(`${现场.节点.编号} 这一轮没记进流水`, e) }
   })
 
-  // ── 调工具：按工具触发的钩子（代码插件可以不许）、补充的话 ──
-  const 待补 = new Map()
+  // 图纸大师和后台影子的工具边界由宿主执行。
   ctx.on('tools/pre-execute', async (exec, next) => {
     if (影子们.has(exec.agent?.session?.id)) return { kind: 'deny', reason: '影子只写字，不调工具。' }
-    const d = await next()
-    if (d?.kind !== 'allow') return d
-    try {
-      const 现场 = 现场Of(exec.agent, { exec, turn: exec.agent?.turn })
-      if (!现场) return d
-      const 果 = await 跑钩子('on-tool', 现场, 运行时, 选项Of(现场))
-      if (果.不许) return { kind: 'deny', reason: 果.不许 }
-      if (果.补充.length && exec.callId) 待补.set(exec.callId, 果.补充)
-    } catch (e) { 喊('调工具前的插件出错', e) }
-    return d
-  })
-  ctx.on('tools/post-execute', async (exec, result, next) => {
-    const d = await next()
-    // 写、改文件成功了：这一轮算改了文件（被插件拦下、工具报错的不算）。
-    if (改文件的工具.has(exec.name) && d?.kind === 'accept' && !result?.isError && exec.agent?.session?.id && !影子们.has(exec.agent.session.id)) 信号Of(exec.agent.session.id).改了文件 = true
-    try {
-      const 补 = 待补.get(exec.callId) || []
-      待补.delete(exec.callId)
-      const 现场 = 现场Of(exec.agent, { exec, result, 之后: true, turn: exec.agent?.turn })
-      if (现场) 补.push(...(await 跑钩子('on-tool', 现场, 运行时, 选项Of(现场))).补充)
-      if (!补.length || d?.kind !== 'accept') return d
-      return { ...d, additionalContexts: [...(d.additionalContexts || []), ...补.map(t => 话(t))] }
-    } catch (e) { 喊('调完工具的插件出错', e); return d }
+    if (!图纸大师允许工具(exec.name) && 是图纸大师(认节点(exec.agent)))
+      return { kind: 'deny', reason: '请通过图纸大师的项目证据与图纸草稿工具完成提炼。' }
+    return next()
   })
 }

@@ -106,3 +106,52 @@ test('Windows 原生 Antigravity 和 Grok 延用原先的安装路径', () => {
   assert.deepEqual(查('antigravity'), [agy])
   assert.deepEqual(查('grok'), [grok])
 })
+
+test('Windows 从 npm 的已知包识别外部 ACP CLI', () => {
+  const { 放, 查, 安装包 } = 测试安装()
+  放(系统Node)
+  for (const [key, name, 程序, bin] of [
+    ['zcode', 'zcode-acp-server', 'zcode-acp-server', 'dist/cli.js'],
+    ['doubaoWork', '@bytedance/doubao-cli', 'doubao', 'scripts/run.cjs'],
+    ['qoder', '@qoder-ai/qodercli', 'qoder', 'bundle/qoder-npm-dispatcher.cjs'],
+    ['codeBuddy', '@tencent-ai/codebuddy-code', 'codebuddy', 'bin/codebuddy'],
+    ['qwenCode', '@qwen-code/qwen-code', 'qwen', 'cli-entry.js'],
+    ['copilot', '@github/copilot', 'copilot', 'npm-loader.js'],
+    ['openCode', 'opencode-ai', 'opencode', 'bin/opencode.js'],
+  ]) {
+    const 入口 = 安装包(join(npm夹, 'node_modules'), name, 程序, bin)
+    const 指向 = win32.relative(npm夹, 入口)
+    放(join(npm夹, 程序 + '.cmd'), `IF EXIST "%dp0%\\node.exe" (\n  SET "_prog=%dp0%\\node.exe"\n)\n"%_prog%" "%dp0%\\${指向}" %*`)
+    if (key === 'codeBuddy') {
+      assert.equal(查(key), null, '无扩展名入口须确认由 Node 执行')
+      放(入口, '#!/usr/bin/env node\n')
+    }
+    assert.deepEqual(查(key), [系统Node, 入口])
+  }
+  for (const [key, 程序] of [['trae', 'traecli'], ['devin', 'devin']]) {
+    const exe = join(用户目录, '.local', 'bin', 程序 + '.exe')
+    放(exe)
+    assert.deepEqual(查(key), [exe])
+  }
+})
+
+test('Windows 可在 GUI 尚未刷新 PATH 时找到用户 PNPM 和系统 WinGet 安装', () => {
+  const pnpm夹 = join(本地目录, 'pnpm & 包')
+  const 程序目录 = 'D:\\Applications'
+  const { 放, 查, 安装包 } = 测试安装({ PnPm_HoMe: pnpm夹, PROGRAMW6432: 程序目录 })
+  const pi = 安装包(join(pnpm夹, 'node_modules'), '@earendil-works/pi-coding-agent', 'pi', 'dist/cli.js')
+  放(join(pnpm夹, 'pi.cmd'), '"%_prog%" "%dp0%\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\cli.js" %*')
+  放(系统Node)
+  const grok = join(程序目录, 'WinGet', 'Links', 'grok.exe')
+  放(grok)
+  assert.deepEqual(查('pi'), [系统Node, pi])
+  assert.deepEqual(查('grok'), [grok])
+})
+
+test('Windows Pi 展开自定义的波浪号配置路径', () => {
+  const bin = join(用户目录, 'custom pi', 'bin')
+  const exe = join(bin, 'pi.exe')
+  const { 放, 查 } = 测试安装({ Pi_Coding_Agent_Dir: '~\\custom pi' })
+  放(exe)
+  assert.deepEqual(查('pi'), [exe])
+})

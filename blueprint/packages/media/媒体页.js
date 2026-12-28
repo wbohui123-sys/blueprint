@@ -134,6 +134,71 @@ window.__ModuleLoader__.load({
     // 媒体连接只有 blueprint-node 插件的 media_catalog／media_call 会读；对话连接是 dsh 的模型路由，节点挑模型时就有。
     // 11-24 用户：「把这四页的设计逻辑都向 skill 页对齐」——骨架照 Skill 页：标题＋一句说明、右上「刷新」「添加连接」；
     // 用途一排、搜索、按状态筛选带数；一行一个连接（名字、能做什么、Key 灯），点开就是编辑表单。
+    function 会员卡({ id, 名称, active, 刷新 }) {
+      const 即梦 = id === "jimeng-cn";
+      const [状态, set状态] = React.useState({});
+      const [展开, set展开] = React.useState(false);
+      const [上限, set上限] = React.useState("");
+      const [错误, set错误] = React.useState("");
+      const [发送中, set发送中] = React.useState(false);
+      const [轮次, set轮次] = React.useState(0);
+      const 阶段 = { install: 译("正在安装官方 CLI…"), login: 译("请在浏览器中完成授权"), check: 译("正在核对账号…") };
+      React.useEffect(() => {
+        if (!active || 发送中) return;
+        let 停止 = false, 定时;
+        async function 查询() {
+          try {
+            const result = await 接口发("membership", { id, action: "state" });
+            if (停止) return;
+            set状态(result);
+            if (result.phase) 定时 = setTimeout(查询, 1200);
+            else if (result.connected) set上限(String(result.ceiling || ""));
+          } catch (error) { if (!停止) set错误(error.message); }
+        }
+        void 查询();
+        return () => { 停止 = true; clearTimeout(定时); };
+      }, [active, 刷新, 轮次, 发送中, id]);
+      async function 发(action) {
+        set发送中(true); set错误("");
+        try {
+          const result = await 接口发("membership", { id, action, ceiling: Number(上限) });
+          set状态(result); set轮次(n => n + 1);
+        } catch (error) { set错误(error.message); }
+        finally { set发送中(false); }
+      }
+      const 忙 = 发送中 || !!状态.phase, 已接 = 状态.connected;
+      const 可用 = !即梦 || (Number.isSafeInteger(Number(上限)) && Number(上限) > 0);
+      const 按钮 = (文, action, disabled = false) => h("button", { type: "button", key: action, disabled: 发送中 || disabled,
+        className: action === "login" ? "bp-sk-primary" : "", onClick: () => 发(action) }, 文);
+      const 余额 = 状态.credits ? (即梦 ? 译("{n} 积分", { n: 状态.credits }) : 译("{n} 灵感值", { n: 状态.credits })) : "";
+      return h("div", { className: "bpa-member" },
+        h("button", { type: "button", className: "bpa-card", "data-state": 已接 ? "ready" : "off", "aria-expanded": 展开, onClick: () => set展开(!展开) },
+          h("strong", null, 名称), h("span", null, 已接 ? [状态.level, 余额].filter(Boolean).join(" · ") : 译("使用个人会员账号")),
+          h("em", null, h("i"), 阶段[状态.phase] || (已接 ? 译("已连接") : 译("未连接")))),
+        展开 && h("div", { className: "bpa-open bpa-form" },
+          h("div", null, 已接 ? 译("已授权所有启用媒体工具的 Agent。") : 译("首次连接将安装官方 CLI 并打开浏览器。授权后，所有项目中启用媒体工具的 Agent 均可提交生成任务并消费余额。")),
+          h("div", null, 即梦 ? 译("网页端无限生成活动不适用于 CLI。上限按每个任务单独计算。") : 译("可灵按实际生成扣除灵感值，未设单次上限。参考文件会上传至可灵。")),
+          已接 && h("details", null, h("summary", null, 译("{n} 个模型", { n: 状态.count }) + " · " + new Date(状态.updated).toLocaleString(地区())),
+            h("div", null, 状态.models.join(" · "))),
+          即梦 && h("label", null, h("span", null, 译("单次积分上限")), h("input", { type: "number", min: 1, step: 1, value: 上限, disabled: 忙,
+            onChange: e => set上限(e.target.value) })),
+          状态.phase && h("div", { role: "status" }, 阶段[状态.phase], 状态.url && h("button", { type: "button", className: "bpa-link", onClick: () => 打开外部(状态.url) }, 译("打开授权页")), 状态.userCode),
+          (错误 || 状态.error) && h("div", { role: "alert", className: "bps-error" }, 错误 || 状态.error),
+          h("div", { className: "bp-sk-actions" },
+            !已接 && 按钮(译("登录并授权"), "login", 忙 || !可用 || !状态.id),
+            已接 && 按钮(译("更新余额和模型"), "refresh", 忙),
+            已接 && 即梦 && 按钮(译("保存上限"), "limit", 忙 || !可用 || Number(上限) === 状态.ceiling),
+            已接 && 按钮(译("断开并退出"), "disconnect", 忙),
+            !已接 && 状态.error && 按钮(译("退出登录"), "disconnect", 忙),
+            状态.phase === "login" && 按钮(译("取消登录"), "cancel"))));
+    }
+    function 会员区({ active, 刷新, 搜词 }) {
+      const 列 = [["kling-cn", 译("可灵 · 中国区"), "kling"], ["kling-global", 译("可灵 · 国际版"), "kling"], ["jimeng-cn", 译("即梦 · 中国区"), "jimeng dreamina seedance seedream"]]
+        .filter(([, 名称, 别名]) => (名称.toLowerCase() + " " + 别名).includes(搜词));
+      return 列.length ? h("section", { className: "bpa-quick" },
+        h("h3", null, 译("媒体会员账号"), h("small", null, 译("官方 CLI · 无需 API Key"))),
+        h("div", { className: "bpa-grid" }, 列.map(([id, 名称]) => h(会员卡, { key: id, id, 名称, active, 刷新 })))) : null;
+    }
     function 媒体页({ active }) {
       const 语言 = use界面语言(React);
       const [清单, set清单] = React.useState(null);
@@ -217,6 +282,7 @@ window.__ModuleLoader__.load({
             h(连接编辑, { 选: null })),
           (类 === "all" || 类 === "chat") && (!搜词 || "magpie".includes(搜词)) ? h(React.Fragment, null,
             h("h3", { className: "bpa-list-title" }, 译("共享模型来源")), h(Magpie连接, { active })) : null,
+          类 !== "chat" && h(会员区, { active, 刷新, 搜词 }),
           家可见.length ? h("section", { className: "bpa-quick", "aria-label": 译("常用服务商") },
             h("h3", null, 译("常用服务商")),
             h("div", { className: "bpa-grid" }, 家可见.map(家 => h("button", { key: 家.键, type: "button", className: "bpa-card", "aria-expanded": 快开 === 家.键,
@@ -247,6 +313,7 @@ window.__ModuleLoader__.load({
 //#技能情境
 //#技能页
 //#大师页
+//#节点商店页
     // 左窗工具页签：首次打开才挂载，切走只隐藏，草稿留着。
     function apply(ctx) {
       ctx.effect(() => ctx.slots.inject("blueprint.left.tab", () => ctx.slots.register(
@@ -258,6 +325,8 @@ window.__ModuleLoader__.load({
         { name: "blueprint.left.tab", key: "skill" }, 技能页)), "skill tab");
       ctx.effect(() => ctx.slots.inject("blueprint.left.tab", () => ctx.slots.register(
         { name: "blueprint.left.tab", key: "masters" }, 大师页)), "masters tab");
+      ctx.effect(() => ctx.slots.inject("blueprint.left.tab", () => ctx.slots.register(
+        { name: "blueprint.left.tab", key: "node-store" }, 节点商店页)), "node store tab");
       ctx.effect(() => ctx.slots.inject("blueprint.left.tab", () => ctx.slots.register(
         { name: "blueprint.left.tab", key: "software" }, 软件页)), "software tab");
     }

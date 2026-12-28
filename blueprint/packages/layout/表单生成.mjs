@@ -1,6 +1,6 @@
-import { readFile } from 'node:fs/promises'
+import { 读取界面源码 } from '../../../viewer/界面语言生成.mjs'
 const root = new URL('../../../', import.meta.url)
-const read = path => readFile(new URL(path, root), 'utf8')
+const read = path => 读取界面源码(new URL(path, root))
 function between(source, from, to) {
   const start = source.indexOf(from), end = source.indexOf(to, start + from.length)
   if (start < 0 || end < 0 || source.indexOf(from, start + 1) >= 0) throw new Error(`Studio 表单接缝不合：${from}`)
@@ -29,6 +29,6 @@ export async function 生成表单() {
   // open：给了就让正文里点名的项目文件、[字](路径) 链接点得开（外部节点对话页用，11-26）；节点卡不给，照旧一条链接不长。
   const render = `function renderNodeMarkdown(host, source, open = null) { const on文件 = open, on链接 = open; ${element} ${markdown} renderMarkdown(host, source); }`
   // 模型设置（createBlueprintModelSettings）顶栏的「连接模型」引导、项目服务.js 还在用。
-  const projectModels = await readFile(new URL('./项目模型.js', import.meta.url), 'utf8')
+  const projectModels = await 读取界面源码(new URL('./项目模型.js', import.meta.url))
   return { code: projectModels + '\n' + render, prefix: '', style }
 }

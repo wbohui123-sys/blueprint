@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
 import { Context } from '@deepseek-ai/cordis'
 import llm, { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
 import sessions from '@deepseek-ai/dsh-session'
@@ -18,6 +19,7 @@ import { 创建导入环境, DSH对话消息, DSH对话设置 } from './src/本�
 import { 外部run过程 } from './src/外部run视图.js'
 import { 树Of } from './src/新名册.js'
 import { 对话记录相对 } from '../defaults/src/外部agent/Codex会话.js'
+import { ACP连接 } from '../defaults/src/外部agent/ACP连接.js'
 import { 节点动作, 平台HTTP } from './src/平台入口.js'
 import { 子代理HTTP } from './src/子代理.js'
 import { 会话服务 } from '../host/src/会话.js'
@@ -27,6 +29,148 @@ import { 开信息库, 关信息库, 开节点, 节点们, 节点Of, 记会话, 
 import { 开场段 } from '../defaults/src/看得到.js'
 
 const id = 'a823aa72-e1da-47ab-ae9d-42398a01ccd4'
+
+test('七家原生历史共用导入入口，保留问答且不启动新轮次', async t => {
+  const 家 = await mkdtemp(join(tmpdir(), 'blueprint-native-agent-import-'))
+  const 根 = join(家, '导入目标'), 旧工作区 = join(家, '原工作区')
+  const 数据 = join(家, '本机数据'), Qwen运行根 = join(家, 'Qwen 会话')
+  await Promise.all([mkdir(根), mkdir(旧工作区)])
+  const 库 = 开信息库(根, { 新建: true })
+  t.after(async () => { 关信息库(根); await rm(家, { recursive: true, force: true }) })
+  const at = '2026-11-14T12:00:00Z', 时 = Date.parse(at)
+  const 写记录 = async (文件, 条们) => {
+    await mkdir(dirname(文件), { recursive: true })
+    await writeFile(文件, 条们.map(条 => JSON.stringify(条)).join('\n') + '\n')
+  }
+  const text = text => ({ type: 'text', text })
+  const 原生行 = (sessionId, type, content, 其他) => ({ sessionId, type, cwd: 旧工作区, timestamp: at, message: { role: type, content }, ...其他 })
+  await 写记录(join(家, 'Qoder 配置', 'projects', '旧工作区', 'qoder-history.jsonl'), [
+    原生行('qoder-history', 'user', 'Qoder 提问'),
+    原生行('qoder-history', 'user', [{ type: 'tool_result', content: '工具结果' }]),
+    原生行('qoder-history', 'assistant', [text('Qoder 回复')]),
+  ])
+  await 写记录(join(家, '.codebuddy', 'projects', '旧工作区', 'codebuddy-history.jsonl'), [
+    原生行('codebuddy-history', 'user', 'CodeBuddy 提问'),
+    原生行('codebuddy-history', 'assistant', [text('子代理')], { isSidechain: true }),
+    原生行('codebuddy-history', 'assistant', [{ type: 'thinking', thinking: '内部推理' }, text('CodeBuddy 回复')]),
+  ])
+  await 写记录(join(Qwen运行根, 'projects', '旧工作区', 'chats', 'archive', 'qwen-history.jsonl'), [
+    原生行('qwen-history', 'user', null, {
+      message: { role: 'user', parts: [{ text: 'Qwen 提问' }, { text: '<qwen:user-prompt-submit-context>内部钩子</qwen:user-prompt-submit-context>' }] },
+      systemPayload: { displayText: 'Qwen 提问', hookContext: '内部钩子' },
+    }),
+    原生行('qwen-history', 'user', null, { subtype: 'agent_mention', message: { parts: [{ text: '内部提醒' }] } }),
+    原生行('qwen-history', 'assistant', null, { model: 'qwen-example', message: { role: 'model', parts: [{ text: '思考', thought: true }, { text: 'Qwen 回复' }] } }),
+  ])
+  await 写记录(join(家, '.copilot', 'session-state', 'copilot-history', 'events.jsonl'), [
+    { type: 'session.start', data: { sessionId: 'copilot-history', context: { cwd: 旧工作区 }, model: 'example-copilot' } },
+    { type: 'user.message', timestamp: at, data: { content: 'Copilot 提问', transformedContent: '注入内容' } },
+    { type: 'user.message', data: { content: '技能上下文', source: 'skill-example' } },
+    { type: 'assistant.message', data: { content: '子代理回复', parentToolCallId: 'tool-call' } },
+    { type: 'assistant.message', timestamp: at, data: { content: 'Copilot 回复' } },
+  ])
+  const 建会话库 = async (文件, 建) => {
+    await mkdir(dirname(文件), { recursive: true })
+    const db = new DatabaseSync(文件)
+    try { 建(db) } finally { db.close() }
+  }
+  const Devin库 = join(数据, 'devin', 'cli', 'sessions.db')
+  await 建会话库(Devin库, db => {
+    db.exec(`CREATE TABLE sessions (id TEXT, title TEXT, working_directory TEXT, model TEXT, created_at INTEGER,
+        last_activity_at INTEGER, hidden INTEGER, main_chain_id TEXT);
+      CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, session_id TEXT, node_id TEXT, parent_node_id TEXT,
+        chat_message TEXT, created_at INTEGER);`)
+    db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('devin-history', 'Devin 历史', 旧工作区, 'devin-example', 时 / 1000, 时 / 1000, 0, '当前回答')
+    const 写 = db.prepare('INSERT INTO message_nodes (session_id, node_id, parent_node_id, chat_message, created_at) VALUES (?, ?, ?, ?, ?)')
+    const 话 = (id, 母, role, content, metadata) => 写.run('devin-history', id, 母, JSON.stringify({ role, content, metadata }), 时 / 1000)
+    话('提问', null, 'user', 'Devin 提问', { is_user_input: true })
+    话('旧回答', '提问', 'assistant', '旧分支')
+    话('内部', '提问', 'user', '工具注入', { is_user_input: false })
+    话('当前回答', '内部', 'assistant', 'Devin 回复')
+  })
+  const OpenCode库 = join(数据, 'opencode', 'opencode.db')
+  await 建会话库(OpenCode库, db => {
+    db.exec(`CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, title TEXT, time_updated INTEGER);
+      CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+      CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT);
+      CREATE TABLE session_v2 AS SELECT * FROM session WHERE 0;
+      CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT);
+      CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT);`)
+    db.prepare('INSERT INTO session VALUES (?, NULL, ?, ?, ?)').run('ses_legacy', 旧工作区, 'OpenCode 旧版', 时 - 1)
+    db.prepare('INSERT INTO session_v2 VALUES (?, NULL, ?, ?, ?)').run('ses_modern', 旧工作区, 'OpenCode 新版', 时)
+    const 旧 = db.prepare('INSERT INTO message VALUES (?, ?, ?, ?)'), 块 = db.prepare('INSERT INTO part VALUES (?, ?, ?, ?)')
+    for (const [i, role, 文] of [[1, 'user', 'OpenCode 旧版提问'], [2, 'assistant', 'OpenCode 旧版回复']]) {
+      旧.run('message-' + i, 'ses_legacy', 时 + i, JSON.stringify({ role }))
+      块.run('part-' + i, 'message-' + i, 'ses_legacy', JSON.stringify(text(文)))
+    }
+    块.run('工具', 'message-2', 'ses_legacy', JSON.stringify({ type: 'tool' }))
+    const 新 = db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)')
+    新.run('提问', 'ses_modern', 'user', 1, 时, JSON.stringify({ text: 'OpenCode 提问' }))
+    新.run('回复', 'ses_modern', 'assistant', 2, 时 + 1, JSON.stringify({ content: [] }))
+    db.prepare('INSERT INTO session_part VALUES (?, ?, ?, ?, ?)').run('回复', 'ses_modern', 1, 'text', JSON.stringify({ text: 'OpenCode 回复' }))
+  })
+
+  const ACP脚本 = join(家, '历史回放ACP.mjs')
+  await writeFile(ACP脚本, `
+    import { createInterface } from 'node:readline'
+    const [cwd, at] = process.argv.slice(2)
+    const 发 = 消息 => console.log(JSON.stringify({ jsonrpc: '2.0', ...消息 }))
+    const 更新 = (sessionId, sessionUpdate, messageId, text) => 发({
+      method: 'session/update', params: { sessionId, update: { sessionUpdate, messageId, content: { type: 'text', text } } },
+    })
+    for await (const 行 of createInterface({ input: process.stdin })) {
+      const { id, method, params } = JSON.parse(行)
+      if (method === 'initialize') {
+        发({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {}, resume: {} } } } })
+      } else if (method === 'session/list') {
+        const sessionId = params.cursor ? 'trae-second-page' : 'trae-first-page'
+        发({ id, result: { sessions: [{ sessionId, cwd, updatedAt: at, title: params.cursor ? 'TRAE 历史' : '其他会话' }], nextCursor: params.cursor ? null : '继续' } })
+      } else if (method === 'session/load' && params.sessionId === 'trae-second-page' && params.cwd === cwd && !params.mcpServers.length) {
+        更新(params.sessionId, 'user_message_chunk', '提问', 'TRAE 提问')
+        更新('different-session', 'user_message_chunk', '意外更新', '别的会话')
+        更新(params.sessionId, 'agent_message_chunk', '答复', 'TRAE ')
+        更新(params.sessionId, 'agent_thought_chunk', '思考', '内部推理')
+        更新(params.sessionId, 'agent_message_chunk', '答复', '回复')
+        发({ id, result: {} })
+      } else {
+        发({ id, error: { code: -32601, message: 'Unexpected request: ' + method } })
+      }
+    }
+  `)
+  const 用连接 = async (Agent, 更新, 读取) => {
+    assert.equal(Agent.key, 'trae')
+    const 连接 = ACP连接({ argv: [process.execPath, ACP脚本, 旧工作区, at], cwd: 家, env: {} }, { 更新 })
+    try {
+      const { agentCapabilities } = await 连接.请('initialize', { protocolVersion: 1 }, 3000)
+      return await 读取(连接, agentCapabilities, 家)
+    } finally { await 连接.关() }
+  }
+  const 环境 = 创建导入环境({ 根, Pi目录: join(家, '无Pi'), Kimi目录: join(家, '无Kimi'),
+    项目根们: () => [根], 已安装: key => key === 'trae', 原生选项: {
+      主目录: 家, 环境: { XDG_DATA_HOME: 数据, QWEN_RUNTIME_DIR: Qwen运行根, QODER_CONFIG_DIR: join(家, 'Qoder 配置') }, 用连接,
+    },
+  })
+  const 原生们 = [
+    ['trae', 'trae', 'TRAE'], ['qoder', 'qoder', 'Qoder'], ['codeBuddy', 'codebuddy', 'CodeBuddy'],
+    ['qwenCode', 'qwen-code', 'Qwen'], ['copilot', 'copilot', 'Copilot'], ['devin', 'devin', 'Devin'], ['openCode', 'opencode', 'OpenCode'],
+  ]
+  const 来源 = new Map((await 导入来源列表(环境)).map(条 => [条.key, 条.范围]))
+  for (const [key, 类型, 名] of 原生们) {
+    assert.equal(来源.get(key), 'local-and-blueprint')
+    const { 会话们: [条] } = await 外部会话列表(key, 0, 名, 环境)
+    assert.equal(条.cwd, 旧工作区)
+    const 历史 = [名 + ' 提问', 名 + ' 回复']
+    assert.deepEqual((await 读外部会话(key, 条.id, 环境)).消息们.map(项 => [项.role, 项.text]), [['user', 历史[0]], ['assistant', 历史[1]]])
+    const 加入 = await 节点动作(根, { 动作: '导入外部会话', 来源: key, id: 条.id }, { 导入环境: 环境 })
+    assert.equal(加入.类型, 类型)
+    assert.equal(加入.会话, null)
+    const 本地 = (await readFile(join(根, 对话记录相对(加入.编号)), 'utf8')).trim().split('\n').map(JSON.parse)
+    assert.deepEqual(本地.map(条 => 条.文), 历史)
+  }
+  const { 会话们: [旧版] } = await 外部会话列表('openCode', 0, '旧版', 环境)
+  assert.deepEqual((await 读外部会话('openCode', 旧版.id, 环境)).消息们.map(项 => 项.text), ['OpenCode 旧版提问', 'OpenCode 旧版回复'])
+})
 
 test('自动识别本机安装和曾使用的 Agent，读取原生与 Blueprint 保存的会话', async t => {
   const 家 = await mkdtemp(join(tmpdir(), 'blueprint-local-agent-import-'))
@@ -73,7 +217,8 @@ test('自动识别本机安装和曾使用的 Agent，读取原生与 Blueprint 
     { type: 'user/message', time: 时间, data: { source: { kind: 'subagent-settled' }, content: [{ type: 'text', text: '队员回报' }] } },
     { type: 'assistant/message', time: 时间, data: { message: { content: [{ type: 'text', text: 'DSH 的旧答案' }] } } },
   ])
-  const 环境 = 创建导入环境({ 项目根们: async () => [项目], Pi目录, Kimi目录, 已安装: key => key === 'miniMaxCode',
+  const 原生选项 = { 主目录: 家, 环境: {} }
+  const 环境 = 创建导入环境({ 项目根们: async () => [项目], Pi目录, Kimi目录, 原生选项, 已安装: key => key === 'miniMaxCode',
     列出DSH: async () => [DSH], 读取DSH: async () => ({ ...DSH, 消息们: DSH消息 }) })
   const 来源 = (await 导入来源列表(环境)).filter(项 => !['codex', 'claudeCode'].includes(项.key))
   assert.deepEqual(来源.map(项 => [项.key, 项.范围]), [
@@ -92,10 +237,10 @@ test('自动识别本机安装和曾使用的 Agent，读取原生与 Blueprint 
     assert.equal(会话们.length, key === 'grok' ? 2 : 1)
     for (const 条 of 会话们) assert.deepEqual((await 读外部会话(key, 条.id, 环境)).消息们.map(项 => 项.text), 文本)
   }
-  const 只安装 = 创建导入环境({ Pi目录: join(家, '无Pi历史'), Kimi目录: join(家, '无Kimi历史'), 已安装: key => key === 'miniMaxCode' })
+  const 只安装 = 创建导入环境({ Pi目录: join(家, '无Pi历史'), Kimi目录: join(家, '无Kimi历史'), 原生选项, 已安装: key => key === 'miniMaxCode' })
   assert.ok((await 导入来源列表(只安装)).some(项 => 项.key === 'miniMaxCode'))
   assert.deepEqual(await 外部会话列表('miniMaxCode', 0, '', 只安装), { 会话们: [], 更多: false })
-  assert.ok(!(await 导入来源列表(创建导入环境({ Pi目录: join(家, '无Pi历史'), Kimi目录: join(家, '无Kimi历史'), 已安装: () => false })))
+  assert.ok(!(await 导入来源列表(创建导入环境({ Pi目录: join(家, '无Pi历史'), Kimi目录: join(家, '无Kimi历史'), 原生选项, 已安装: () => false })))
     .some(项 => ['pi', 'grok', 'miniMaxCode'].includes(项.key)))
   const API = 平台HTTP((res, code, body) => Object.assign(res, { code, body }), {
     projectRootOf: async ({ 项目: 路 }) => { assert.equal(路, 项目); return 项目 },
@@ -155,7 +300,7 @@ test('Codex 分页前排除审查和队员会话，无标题时用用户首句',
     .map(({ id, thread_name }) => JSON.stringify({ id, thread_name, updated_at: 日期 })).join('\n') + '\n')
   await Promise.all(条目.map(({ thread_name, ...payload }, i) => writeFile(
     join(记录, `rollout-2026-12-13T12-00-${String(i).padStart(2, '0')}-${payload.id}.jsonl`),
-    [ { type: 'session_meta', payload: { ...payload, cwd: '/old/project' } },
+    [ { type: 'session_meta', payload: { ...payload, cwd: i === 39 ? 'D:\\研发 项目\\old\\project' : '/old/project' } },
       { type: 'response_item', payload: { type: 'message', role: 'user', content: '# AGENTS.md instructions\n项目设置' } },
       { type: 'event_msg', payload: { type: 'user_message', message: '整理上海资料\n 做成清单' } },
     ].map(项 => JSON.stringify({ timestamp: 日期, ...项 })).join('\n') + '\n',
@@ -171,13 +316,14 @@ test('Codex 分页前排除审查和队员会话，无标题时用用户首句',
   assert.deepEqual(搜索.会话们.map(项 => 项.id), [编号(0)])
   assert.equal((await 外部会话列表('codex', 0, '整理上海')).会话们[0]?.id, 编号(40))
   assert.deepEqual((await 外部会话列表('codex', 0, 'Guardian review')).会话们.map(项 => 项.id), [编号(39)])
+  assert.deepEqual((await 外部会话列表('codex', 0, 'd:/研发 项目/old/project')).会话们.map(项 => 项.id), [编号(39)])
   assert.deepEqual((await 外部会话列表('codex', 1, '/old')).会话们.map(项 => 项.id), [编号(0)])
   assert.equal((await 读外部会话('codex', 编号(40))).标题, '整理上海资料 做成清单')
   for (const 项 of [审查, 旧审查, 队员]) await assert.rejects(读外部会话('codex', 项.id), /找不到这条外部会话/)
 })
 
 test('旧 Codex 会话按原 Agent 与最后一次模型档位导入，对话留在项目里', async t => {
-  const 根 = await mkdtemp(join(tmpdir(), 'blueprint-import-'))
+  const 根 = await mkdtemp(join(tmpdir(), 'Blueprint 对话导入 Codex-'))
   t.after(async () => { 关信息库(根); await rm(根, { recursive: true, force: true }) })
   const codex = join(根, 'codex'), 日期 = '2026-11-10T10:00:00.000Z'
   const 旧家 = process.env.CODEX_HOME
@@ -187,7 +333,7 @@ test('旧 Codex 会话按原 Agent 与最后一次模型档位导入，对话留
   await mkdir(记录, { recursive: true })
   await writeFile(join(codex, 'session_index.jsonl'), JSON.stringify({ id, thread_name: '旧任务', updated_at: 日期 }) + '\n')
   await writeFile(join(记录, `rollout-2026-11-10T10-00-00-${id}.jsonl`), [
-    ['session_meta', { id, cwd: '/old/project', model_provider: 'openai' }],
+    ['session_meta', { id, cwd: 根, model_provider: 'openai' }],
     ['turn_context', { model: 'gpt-6.1-sol', effort: 'low' }],
     ['response_item', { type: 'message', role: 'developer', content: '旧系统指令' }],
     ['event_msg', { type: 'user_message', message: '检查现有目录' }],
@@ -196,7 +342,7 @@ test('旧 Codex 会话按原 Agent 与最后一次模型档位导入，对话留
     ['event_msg', { type: 'user_message', message: '下一轮还没有回答' }, '2026-11-10T10:01:00.000Z'],
   ].map(([type, payload, timestamp = 日期]) => JSON.stringify({ type, timestamp, payload })).join('\n') + '\n')
 
-  assert.deepEqual((await 外部会话列表('codex', 0)).会话们, [{ id, title: '旧任务', cwd: '/old/project', at: Date.parse(日期) }])
+  assert.deepEqual((await 外部会话列表('codex', 0)).会话们, [{ id, title: '旧任务', cwd: 根, at: Date.parse(日期) }])
   const 库 = 开信息库(根, { 新建: true })
   const 母节点 = 开节点(库, { 名字: '项目已有节点' })
   const 旧导错的 = 开节点(库, { 名字: '之前导错的旧任务' })
@@ -234,6 +380,29 @@ test('旧 Codex 会话按原 Agent 与最后一次模型档位导入，对话留
   assert.deepEqual(记录们.map(({ 谁, 文 }) => [谁, 文]), [['你', '检查现有目录'], ['codex', '已经检查完毕'], ['你', '下一轮还没有回答']])
   assert.match(开场段(根, 第一份.编号), /用户\n> 检查现有目录[\s\S]*助手\n> 已经检查完毕/)
 
+  const 图库 = 开信息库(根)
+  const 另一子节点 = 开节点(图库, { 名字: '另一子节点', 上一层: 母节点 })
+  const 孙节点 = 开节点(图库, { 名字: '孙节点', 上一层: 另一子节点 })
+  const 导入母节点 = { 动作: '导入前置会话', 来源: 'codex', id, 插在前面: 第一份.编号 }
+  const [并行母, 同时提交] = await Promise.all([调(导入母节点), 调(导入母节点)])
+  assert.deepEqual(同时提交, 并行母)
+  assert.deepEqual(await 调(导入母节点), 并行母, '同一位置的重复导入沿用已有节点')
+  assert.ok(![第一份.编号, 另一个.编号].includes(并行母.编号), '普通导入与导入母节点各有自己的卡')
+  const 图 = 树Of(根)
+  assert.equal(图.节点们[并行母.编号].上一层, null)
+  assert.ok(图.节点们[并行母.编号].并行母组)
+  assert.equal(图.节点们[并行母.编号].并行母组, 图.节点们[母节点].并行母组)
+  assert.deepEqual(图.连线们.filter(线 => 线.从 === 并行母.编号).map(线 => 线.到).sort(),
+    [第一份.编号, 另一子节点].sort())
+  assert.equal(图.节点们[孙节点].上一层, 另一子节点)
+  assert.deepEqual((await 调({ 动作: 'Codex对话', 编号: 并行母.编号 })).条们, 记录们)
+
+  const 并行导入 = { 动作: '导入并行会话', 来源: 'codex', id, 上一层: 并行母.编号, 并行目标: 第一份.编号 }
+  const 并行子 = await 调(并行导入)
+  assert.deepEqual(await 调(并行导入), 并行子)
+  assert.deepEqual(树Of(根).节点们[母节点].下一层们, [第一份.编号, 并行子.编号, 另一子节点])
+  assert.deepEqual(树Of(根).连线们.filter(线 => 线.到 === 并行子.编号).map(线 => 线.从).sort(), [母节点, 并行母.编号].sort())
+
   const 预览 = {}
   await API({ method: 'GET', headers: {}, url: '/studio/api/platform?' + new URLSearchParams({ 分支来源: 第一份.编号 }) }, 预览)
   assert.deepEqual(预览.body.value, { 可继承: true, 源会话: null, 时间: Date.parse(日期), 截至: 日期 })
@@ -254,7 +423,7 @@ test('旧 Codex 会话按原 Agent 与最后一次模型档位导入，对话留
 })
 
 test('旧 DSH 会话保留模型档位和原有角色，冷重开后可以续聊', async t => {
-  const 根 = await mkdtemp(join(tmpdir(), 'blueprint-import-dsh-'))
+  const 根 = await mkdtemp(join(tmpdir(), 'Blueprint 对话导入 DSH-'))
   t.after(async () => { 关信息库(根); await rm(根, { recursive: true, force: true }) })
   const at = Date.parse('2026-11-10T10:00:00.000Z')
   const 模型 = { provider: 'offline-import', model: 'fixture', reasoningEffort: 'high' }
@@ -264,7 +433,7 @@ test('旧 DSH 会话保留模型档位和原有角色，冷重开后可以续聊
     { type: 'assistant/message', data: { message: { source: 模型, content: [{ type: 'text', text: '已经检查完毕' }] } }, time: at },
   ]
   const 消息们 = DSH对话消息(事件们)
-  const 导入环境 = 创建导入环境({ 读取DSH: async () => ({ id, at, title: '旧任务', cwd: '/old/project', 消息们, 设置: DSH对话设置(事件们, 消息们) }) })
+  const 导入环境 = 创建导入环境({ 读取DSH: async () => ({ id, at, title: '旧任务', cwd: 根, 消息们, 设置: DSH对话设置(事件们, 消息们) }) })
   const 请求们 = []
   class 离线 extends LlmAdapter {
     async resolveModel(provider, model) { return { provider, id: model, name: model, reasoning: { efforts: [{ id: 'high', name: 'High' }], defaultEffort: 'high' } } }
@@ -298,9 +467,45 @@ test('旧 DSH 会话保留模型档位和原有角色，冷重开后可以续聊
     assert.equal(节点们(库).find(项 => 项.编号 === 导入.编号).上一层, 母节点)
     assert.equal(初次.agents.get(导入.会话).status, 'idle')
     assert.deepEqual(树Of(根).节点们[导入.编号].模型, 模型)
-    const 顶层 = await 节点动作(根, { ...动作, 上一层: null }, { 导入环境 })
+    const 独立位置 = { x: -250, y: 430 }
+    const 顶层 = await 节点动作(根, { ...动作, 上一层: null, 独立: true, 独立位置 }, { 导入环境 })
     assert.notEqual(顶层.会话, 导入.会话)
     assert.equal(节点们(库).find(项 => 项.编号 === 顶层.编号).上一层, null)
+    assert.deepEqual(树Of(根).节点们[顶层.编号].独立摆放, 独立位置)
+
+    const 导入前置 = { 动作: '导入前置会话', 来源: 'dsh', id, 插在前面: 母节点 }
+    const 图纸结构 = () => {
+      const { 根们, 节点们, 连线们 } = 树Of(根)
+      return { 根们, 节点们: Object.values(节点们).map(({ 编号, 上一层, 序, 独立摆放, 并行母组 }) =>
+        ({ 编号, 上一层, 序, 独立摆放, 并行母组 })), 连线们 }
+    }
+    const 原图 = 图纸结构()
+    let 暂存编号
+    await assert.rejects(节点动作(根, 导入前置, { 导入环境, 开: async (_, 编号) => {
+      暂存编号 = 编号
+      assert.deepEqual(图纸结构(), 原图, '会话准备期间应保留原来的图纸结构')
+      throw new Error('模拟会话保存失败')
+    } }), /模拟会话保存失败/)
+    assert.ok(暂存编号, '导入已尝试保存会话')
+    assert.equal(节点Of(库, 暂存编号), null)
+    assert.deepEqual(图纸结构(), 原图)
+
+    const 前置 = await 节点动作(根, 导入前置, { 导入环境 })
+    assert.notEqual(前置.会话, 顶层.会话)
+    assert.equal(初次.agents.get(前置.会话).status, 'idle')
+    assert.equal(节点Of(库, 母节点).上一层, 前置.编号)
+    assert.equal(节点Of(库, 导入.编号).上一层, 母节点)
+    assert.deepEqual(树Of(根).连线们.filter(线 => 线.从 === 前置.编号), [{ 从: 前置.编号, 到: 母节点 }])
+    const 并行导入 = { 动作: '导入并行会话', 来源: 'dsh', id, 上一层: 前置.编号, 并行目标: 母节点 }
+    const 新图 = 图纸结构()
+    await assert.rejects(节点动作(根, 并行导入, { 导入环境, 开: async () => {
+      assert.deepEqual(图纸结构(), 新图)
+      throw new Error('并行会话保存失败')
+    } }), /并行会话保存失败/)
+    assert.deepEqual(图纸结构(), 新图)
+    const 并行 = await 节点动作(根, 并行导入, { 导入环境 })
+    assert.deepEqual(树Of(根).节点们[并行.编号].下一层们, [导入.编号])
+    assert.deepEqual(树Of(根).节点们[前置.编号].下一层们, [母节点, 并行.编号])
     assert.equal(请求们.length, 0)
   } finally { 摘(); await 初次.fiber.dispose() }
 

@@ -6,13 +6,14 @@ import { createRequire } from 'node:module'
 import { 生成表单 } from './表单生成.mjs'
 import { 接入人文夜间 } from './人文原生主题.mjs'
 import { fileURLToPath } from 'node:url'
-import { 界面语言段 } from '../../../viewer/界面语言生成.mjs'
+import { 界面语言段, 读取界面源码 } from '../../../viewer/界面语言生成.mjs'
+import { 画廊字标 } from '../../../viewer/产品字标.mjs'
 
 // 底稿是仓库 web profile 里 dsh 0.2.1-alpha.2 的界面包（app/.build/source-cli-0.2.1-alpha.2）。
 // 11-21 跟到 0.2.2：0.2.2 发布的界面包是压缩过的一行，没有区域标记，抄不了；所以底稿留在 0.2.1，
 // 0.2.2 撤掉的接口在这里补（锚定位置.js）。BLUEPRINT_DSH_UI 可以另指一个 package.json（旁边 node_modules 里有这几个包）。
 const require = createRequire(process.env.BLUEPRINT_DSH_UI || new URL('../../../.dsh/profiles/web/package.json', import.meta.url))
-const source = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-layout/client'), 'utf8')
+const source = await 读取界面源码(require.resolve('@deepseek-ai/dsh-client-ui-layout/client'))
 const marker = name => `\t\t//#region lib/types/client/${name}.js`
 function region(name) {
   const start = source.indexOf(marker(name))
@@ -65,49 +66,56 @@ store = replaceOnce(store, 'toggleSidebar: (d) => {',
 // 原生框架留着：界面模式切到 dsh 时用它（界面模式.js，11-21 从插件版草稿搬回）。
 const nativeFrame = source.slice(titleEnd, source.indexOf(marker('stores')))
 if (!nativeFrame.includes('function AppFrame(')) throw new Error('dsh ui-layout 原生框架接缝不合')
-const interfaceMode = await readFile(new URL('./界面模式.js', import.meta.url), 'utf8')
+const interfaceMode = await 读取界面源码(new URL('./界面模式.js', import.meta.url))
 const form = await 生成表单()
-const studio = await readFile(new URL('../../../viewer/studio.html', import.meta.url), 'utf8')
-const userGuide = await readFile(new URL('../../../使用手册/Blueprint 三页说明书.html', import.meta.url), 'utf8')
+const studio = await 读取界面源码(new URL('../../../viewer/studio.html', import.meta.url))
 const statusColors = studio.match(/--st-[a-z]+-(?:rail|paper|line|ink):[^;\n]+;/g)
 if (!statusColors) throw new Error('studio 状态色令牌形状不合')
-const frame = replaceOnce(await readFile(new URL('./框架.js', import.meta.url), 'utf8'),
+const dshLogo = await 读取界面源码(new URL('../canvas/agent-logos/deepseek-harness.svg', import.meta.url))
+const dshPath = dshLogo.match(/<path d="([^"]+)"/)?.[1]
+if (!dshPath) throw new Error('缺少 dsh 标志路径')
+const frameSource = replaceOnce(await 读取界面源码(new URL('./框架.js', import.meta.url)), '"DSH_LOGO_PATH"', JSON.stringify(dshPath))
+const frame = replaceOnce(frameSource,
   '/* 共用状态色 */', `body{${statusColors.map(token => token.replace(/(--st-([a-z]+)-(rail|paper|line|ink)):([^;]+);/, '$1:var(--skin-st-$2-$3,$4);')).join('')}}`)
-const nodeOperations = (await readFile(new URL('../canvas/节点操作.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const stopShortcut = (await readFile(new URL('./停止快捷键.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const treeReads = (await readFile(new URL('./图纸读取.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const projectMetrics = await readFile(new URL('./项目计量.js', import.meta.url), 'utf8')
-const chatMaterials = await readFile(new URL('./对话材料.js', import.meta.url), 'utf8')
-const chatMaterialsCss = await readFile(new URL('./对话材料.css', import.meta.url), 'utf8')
-const nodeInformation = await readFile(new URL('./节点信息.js', import.meta.url), 'utf8')
-const nodeInformationCss = await readFile(new URL('./节点信息.css', import.meta.url), 'utf8')
+const nodeOperations = (await 读取界面源码(new URL('../canvas/节点操作.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const stopShortcut = (await 读取界面源码(new URL('./停止快捷键.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const treeReads = (await 读取界面源码(new URL('./图纸读取.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const projectMetrics = await 读取界面源码(new URL('./项目计量.js', import.meta.url))
+const chatMaterials = await 读取界面源码(new URL('./对话材料.js', import.meta.url))
+const chatMaterialsCss = await 读取界面源码(new URL('./对话材料.css', import.meta.url))
+const nodeInformation = await 读取界面源码(new URL('./节点信息.js', import.meta.url))
+const nodeInformationCss = await 读取界面源码(new URL('./节点信息.css', import.meta.url))
 // 主工作台和图纸磁块共用事项时间的口径。
-const projectData = (await readFile(new URL('./项目数据.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const projectStorage = await readFile(new URL('./项目存储.js', import.meta.url), 'utf8')
-const projectStorageCss = await readFile(new URL('./项目存储.css', import.meta.url), 'utf8')
+const projectData = (await 读取界面源码(new URL('./项目数据.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const projectStorage = await 读取界面源码(new URL('./项目存储.js', import.meta.url))
+const projectStorageCss = await 读取界面源码(new URL('./项目存储.css', import.meta.url))
 // 蓝图的读取与操作（项目服务.js）；顶栏蓝图名的下拉（蓝图切换.js，11-22 替掉了「项目」窗）。
-const projectService = await readFile(new URL('./项目服务.js', import.meta.url), 'utf8')
-const switcher = await readFile(new URL('./蓝图切换.js', import.meta.url), 'utf8')
-const switcherCss = await readFile(new URL('./蓝图切换.css', import.meta.url), 'utf8')
-const projectEntry = await readFile(new URL('./项目入口.js', import.meta.url), 'utf8')
-const projectEntryCss = await readFile(new URL('./项目入口.css', import.meta.url), 'utf8')
+const projectService = await 读取界面源码(new URL('./文件预览.js', import.meta.url)) + await 读取界面源码(new URL('./项目服务.js', import.meta.url))
+const releaseBar = (await 读取界面源码(new URL('../../../viewer/资源操作.js', import.meta.url))) + '\n' + await 读取界面源码(new URL('../../../viewer/版本与发布.js', import.meta.url))
+const storePreview = (await Promise.all(['作品推荐','商店浏览'].map(name=>读取界面源码(new URL('../../../viewer/'+name+'.js',import.meta.url))))).join('\n').replace(/^import .*$/gm,'').replace(/^export /gm,'')
+const versionPanels = storePreview + '\n' + (await Promise.all(['作品历史','发布管理'].map(name => 读取界面源码(new URL('../../../viewer/' + name + '.js',import.meta.url))))).join('\n')
+const releaseCss = await 读取界面源码(new URL('../../../viewer/版本与发布.css', import.meta.url)) + '\n@scope (.bp-ed-market) {\n' + await 读取界面源码(new URL('../../../viewer/商店浏览.css',import.meta.url)) + '\n}'
+const switcher = await 读取界面源码(new URL('./蓝图切换.js', import.meta.url))
+const switcherCss = await 读取界面源码(new URL('./蓝图切换.css', import.meta.url))
+const projectEntry = await 读取界面源码(new URL('./项目入口.js', import.meta.url))
+const projectEntryCss = await 读取界面源码(new URL('./项目入口.css', import.meta.url))
 // 首次使用的「连接模型」引导：就绪判断是纯函数，对话框与首页提示共用。
-const modelReadiness = (await readFile(new URL('./模型就绪.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const modelGuide = await readFile(new URL('./模型引导.js', import.meta.url), 'utf8')
-const modelGuideCss = await readFile(new URL('./模型引导.css', import.meta.url), 'utf8')
-const seatData = (await readFile(new URL('./座位数据.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const seatDrafts = (await readFile(new URL('./分身草稿.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const seatPane = await readFile(new URL('./座位界面.js', import.meta.url), 'utf8')
-const seatCss = await readFile(new URL('./座位界面.css', import.meta.url), 'utf8')
+const modelReadiness = (await 读取界面源码(new URL('./模型就绪.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const modelGuide = await 读取界面源码(new URL('./模型引导.js', import.meta.url))
+const modelGuideCss = await 读取界面源码(new URL('./模型引导.css', import.meta.url))
+const seatData = (await 读取界面源码(new URL('./座位数据.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const seatDrafts = (await 读取界面源码(new URL('./分身草稿.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const seatPane = await 读取界面源码(new URL('./座位界面.js', import.meta.url))
+const seatCss = await 读取界面源码(new URL('./座位界面.css', import.meta.url))
 // 右上角的帮助：入口按钮与助理窗口；会话由 studio 的 助理.打开 开，对话用原生组件画。
-const assistant = await readFile(new URL('./助理.js', import.meta.url), 'utf8')
-const assistantCss = await readFile(new URL('./助理.css', import.meta.url), 'utf8')
+const assistant = await 读取界面源码(new URL('./助理.js', import.meta.url))
+const assistantCss = await 读取界面源码(new URL('./助理.css', import.meta.url))
 // 外部 run 的过程页（叶 6）：文案是纯函数，界面另一份。
-const externalRunData = (await readFile(new URL('./外部run页数据.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const externalRunPane = await readFile(new URL('./外部run页.js', import.meta.url), 'utf8')
-const externalRunCss = await readFile(new URL('./外部run页.css', import.meta.url), 'utf8')
+const externalRunData = (await 读取界面源码(new URL('./外部run页数据.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const externalRunPane = await 读取界面源码(new URL('./外部run页.js', import.meta.url))
+const externalRunCss = await 读取界面源码(new URL('./外部run页.css', import.meta.url))
 // 项目成果沿旧 Blueprint 的原件卡；只提供当前项目的入口和清理宿主。
-const gallerySource = await readFile(new URL('../../../viewer/artifacts.js', import.meta.url), 'utf8')
+const gallerySource = await 读取界面源码(new URL('../../../viewer/artifacts.js', import.meta.url))
 function galleryPart(from, to) {
   const start = gallerySource.indexOf(from), end = gallerySource.indexOf(to, start + from.length)
   if (start < 0 || end < start || gallerySource.indexOf(from, start + 1) >= 0) throw new Error(`Blueprint 产物卡接缝不合：${from}`)
@@ -123,12 +131,12 @@ function mountBlueprintArtifactCard(host, item, { previewURL, openFile, referenc
   return () => { previews.dispose(); host.replaceChildren(); };
 }\n`
 const artifactCss = `@scope (.bpm-artifacts) { :scope { --workspace:var(--bp-workspace);--surface:var(--bp-surface);--frame:var(--bp-soft);--chip:var(--bp-hover);--hairline:var(--bp-line);--line-strong:var(--bp-control);--ink:var(--bp-ink);--ink-2:var(--bp-secondary);--ink-3:var(--bp-muted);--font-text:var(--bp-font-ui);--font-mach:var(--bp-font-mono); }
-${await readFile(new URL('../../../viewer/artifacts.css', import.meta.url), 'utf8')}
+${await 读取界面源码(new URL('../../../viewer/artifacts.css', import.meta.url))}
 }`
-const workspaceTools = await readFile(new URL('./工具栏.js', import.meta.url), 'utf8')
-const toolWindows = (await readFile(new URL('./工具窗口.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const workspaceTools = await 读取界面源码(new URL('./工具栏.js', import.meta.url))
+const toolWindows = (await 读取界面源码(new URL('./工具窗口.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
 // 原生 TabSlot 包含 tabInfo、导航、终端/浏览器持有逻辑；只搬调度，不重写各工具。
-const sidebarSource = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-sidebar-right/client'), 'utf8')
+const sidebarSource = await 读取界面源码(require.resolve('@deepseek-ai/dsh-client-ui-sidebar-right/client'))
 const tabSlotStart = sidebarSource.indexOf('\t\tfunction TabSlot(')
 const tabSlotEnd = sidebarSource.indexOf('\n\t\t/**\n\t\t* Dispatch a tab', tabSlotStart)
 if (tabSlotStart < 0 || tabSlotEnd < tabSlotStart || sidebarSource.indexOf('\t\tfunction TabSlot(', tabSlotStart + 1) >= 0) throw new Error('dsh 原生工具 TabSlot 接缝不合')
@@ -136,33 +144,36 @@ let nativeTabSlot = sidebarSource.slice(tabSlotStart, tabSlotEnd)
 nativeTabSlot = replaceOnce(nativeTabSlot, 'function TabSlot(', 'function BlueprintNativeTabSlot(')
 nativeTabSlot = replaceOnce(nativeTabSlot, 'SidebarRight_module_css_default.tabTitle', '"bp-tool-native-title"')
 nativeTabSlot = replaceOnce(nativeTabSlot, 'SidebarRight_module_css_default.tabBody', '"bp-tool-native"')
-const persistentQuestions = (await readFile(new URL('./问题恢复.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const questionCss = await readFile(new URL('./问题界面.css', import.meta.url), 'utf8')
-const questionMaterials = (await readFile(new URL('./问题材料.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const persistentSettings = await readFile(new URL('./常驻设置.js', import.meta.url), 'utf8')
-const skinProtocol = (await readFile(new URL('./皮肤协议.js', import.meta.url), 'utf8')).replace(/^export /gm, '')
-const skinSettings = await readFile(new URL('./皮肤设置.js', import.meta.url), 'utf8')
-const paperCss = await readFile(new URL('./编辑纸页.css', import.meta.url), 'utf8')
-const engineeringCss = await readFile(new URL('./工程蓝图.css', import.meta.url), 'utf8')
-const softWorkbenchCss = replaceOnce(await readFile(new URL('./柔和工作台.css', import.meta.url), 'utf8'),
+const persistentQuestions = (await 读取界面源码(new URL('./问题恢复.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const questionCss = await 读取界面源码(new URL('./问题界面.css', import.meta.url))
+const questionMaterials = (await 读取界面源码(new URL('./问题材料.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const persistentSettings = (await 读取界面源码(new URL('./商店互动.js', import.meta.url))).replace(/^export /gm,'')
+  + '\nglobalThis.__blueprintInteractions ??= 创建商店互动(window, document, (...args) => fetch(...args));\n'
+  + await 读取界面源码(new URL('./常驻设置.js', import.meta.url))
+const skinProtocol = (await 读取界面源码(new URL('./皮肤协议.js', import.meta.url))).replace(/^export /gm, '')
+const skinSettings = await 读取界面源码(new URL('./皮肤设置.js', import.meta.url))
+const paperCss = await 读取界面源码(new URL('./编辑纸页.css', import.meta.url))
+const engineeringCss = await 读取界面源码(new URL('./工程蓝图.css', import.meta.url))
+const softWorkbenchCss = replaceOnce(await 读取界面源码(new URL('./柔和工作台.css', import.meta.url)),
   'html[data-blueprint-soft-workbench] body {', 'html[data-blueprint-soft-workbench]:where(:not([data-bp-mode=dsh])) body {')
-const skinCss = await readFile(new URL('./皮肤设置.css', import.meta.url), 'utf8')
-const cinemaCss = await readFile(new URL('./放映夜间.css', import.meta.url), 'utf8')
-const softNightCss = await readFile(new URL('./人文柔和夜间.css', import.meta.url), 'utf8')
-const softNightControlsCss = await readFile(new URL('./人文夜间控件.css', import.meta.url), 'utf8')
+const skinCss = await 读取界面源码(new URL('./皮肤设置.css', import.meta.url))
+const cinemaCss = await 读取界面源码(new URL('./放映夜间.css', import.meta.url))
+const softNightCss = await 读取界面源码(new URL('./人文柔和夜间.css', import.meta.url))
+const softNightControlsCss = await 读取界面源码(new URL('./人文夜间控件.css', import.meta.url))
 // 人文切回原生界面后撤掉共享夜览的 body 覆盖；:where 保持旧皮肤的选择器权重。
-const nightCss = (await readFile(new URL('./夜览模式.css', import.meta.url), 'utf8'))
+const nightCss = (await 读取界面源码(new URL('./夜览模式.css', import.meta.url)))
   .replaceAll('html[data-blueprint-night-monitor]', 'html[data-blueprint-night-monitor]:where(:not([data-blueprint-soft-night][data-bp-mode=dsh]))')
 
-const wordmark = await readFile(new URL('../../../viewer/blueprint-wordmark.svg', import.meta.url), 'utf8')
-const brand = replaceOnce(await readFile(new URL('./品牌.js', import.meta.url), 'utf8'), '"BLUEPRINT_WORDMARK"', JSON.stringify(wordmark))
+const wordmark = await 读取界面源码(new URL('../../../viewer/blueprint-wordmark.svg', import.meta.url))
+const brand = replaceOnce(await 读取界面源码(new URL('./品牌.js', import.meta.url)), '"BLUEPRINT_WORDMARK"', JSON.stringify(wordmark))
+  .replace('"PRINTHUB_WORDMARK"',JSON.stringify(画廊字标.Printhub))
 let apply = replaceOnce(region('index'), '}, AppFrame);', '}, BlueprintModeFrame);')
 // 读 dsh「显示代码工作视图」开关（12-02，界面模式.js 接上代码视图）：要先声明用 configForms，dsh 才把它放进 ctx。
 apply = replaceOnce(apply, '\t\tconst inject = [\n\t\t\t"slots",\n\t\t\t"theme",\n\t\t\t"locale",\n\t\t\t"shortcuts"\n\t\t];', '\t\tconst inject = [\n\t\t\t"slots",\n\t\t\t"theme",\n\t\t\t"locale",\n\t\t\t"shortcuts",\n\t\t\t"configForms"\n\t\t];')
 apply = replaceOnce(apply, '\t\t\t\t\t\t"shell.overlay": {', '\t\t\t\t\t\t"blueprint.left.tab": {\n\t\t\t\t\t\t\tkind: "keyed",\n\t\t\t\t\t\t\tscope: "session-maybe"\n\t\t\t\t\t\t},\n\t\t\t\t\t\t"shell.overlay": {')
 apply = replaceOnce(apply, '\t\t\t\t\tstore\n', '\t\t\t\t\tstore,\n                    inject: () => ({ navigate: id => ctx.get("uiWorkspace").openSession(id), ...workspaceTools, ...projectManager, hooks: { ...workspaceTools.hooks, ...projectManager.hooks } })\n')
 // 对话里的叫醒卡：原样搬 dsh ui-chat 的 TurnTriggerNodeView 和它用到的几段（按区域标记取），只改标题那一句。
-const chatSource = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-chat/client'), 'utf8')
+const chatSource = await 读取界面源码(require.resolve('@deepseek-ai/dsh-client-ui-chat/client'))
 function chatRegion(suffix) {
   const at = chatSource.indexOf(suffix + '\n')
   const start = chatSource.lastIndexOf('\t\t//#region ', at)
@@ -219,7 +230,7 @@ for (const seam of ['className: ChatView_module_css_default.runningIcon,',
   'children: [(0, react_jsx_runtime.jsx)("span", { className: ChatView_module_css_default.runningWhaleAnimated }), (0, react_jsx_runtime.jsx)("svg", {']) {
   if (!whale.includes(seam)) throw new Error('dsh 运行提示图标接缝不合')
 }
-const mirrorCss = await readFile(new URL('../../../viewer/mirror.css', import.meta.url), 'utf8')
+const mirrorCss = await 读取界面源码(new URL('../../../viewer/mirror.css', import.meta.url))
 const wave = mirrorCss.match(/\.ld-wave b\{[\s\S]*?\n@keyframes wave\{[^\n]+\}/)?.[0]
 if (!wave) throw new Error('Blueprint 三格波样式接缝不合')
 const runningIcon = '.bp-chat-body [data-chat-running] [class*="_runningIcon"]'
@@ -227,18 +238,18 @@ const runningWave = wave.replaceAll('.ld-wave b:nth-child(2)', runningIcon + '>s
   .replaceAll('.ld-wave b:nth-child(3)', runningIcon + '::after')
   .replaceAll('.ld-wave b', [runningIcon + '::before', runningIcon + '>span', runningIcon + '::after'].join(','))
   .replaceAll('wave', 'bp-thinking-wave')
-const runningCss = replaceOnce(await readFile(new URL('./运行提示.css', import.meta.url), 'utf8'),
+const runningCss = replaceOnce(await 读取界面源码(new URL('./运行提示.css', import.meta.url)),
   'BLUEPRINT_RUNNING_WAVE', runningWave)
-const presentation = await readFile(new URL('./对话.js', import.meta.url), 'utf8')
-const chatFollow = (await readFile(new URL('./对话滚动.js', import.meta.url), 'utf8')).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
-const conversationSource = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-conversation/client'), 'utf8')
+const presentation = await 读取界面源码(new URL('./对话.js', import.meta.url))
+const chatFollow = (await 读取界面源码(new URL('./对话滚动.js', import.meta.url))).replace(/^import .*\n/gm, '').replace(/^export /gm, '')
+const conversationSource = await 读取界面源码(require.resolve('@deepseek-ai/dsh-client-ui-conversation/client'))
 function conversationRegion(suffix) {
   const at = conversationSource.indexOf(suffix + '\n'), start = conversationSource.lastIndexOf('\t\t//#region ', at), end = conversationSource.indexOf('\t\t//#endregion', at)
   if (at < 0 || start < 0 || end < at) throw new Error(`dsh ui-conversation 区域不合：${suffix}`)
   return conversationSource.slice(start, end + '\t\t//#endregion'.length)
 }
 // 0.2.2 的 primitives 没有 useAnchoredPosition 了：换成 锚定位置.js 里留的那份。
-const anchoredPosition = await readFile(new URL('./锚定位置.js', import.meta.url), 'utf8')
+const anchoredPosition = await 读取界面源码(new URL('./锚定位置.js', import.meta.url))
 let contextMeterSource = conversationRegion('lib/types/client/skeleton/ContextMeter.js')
 contextMeterSource = replaceOnce(contextMeterSource, '(0, _deepseek_ai_dsh_client_ui_primitives.useAnchoredPosition)(', '锚定位置(')
 // 暂无统计时也占用同一个位置。圆环保留空轨道，读数显示破折号。
@@ -260,7 +271,7 @@ contextMeterSource = replaceOnce(contextMeterSource, 'transform: "rotate(-90 7 7
 const contextMeter = '\n' + anchoredPosition + 'const NativeContextMeter = (() => {\n' + [
   conversationRegion('lib/types/client/context-occupancy.js'), conversationRegion('skeleton/ContextMeter.module.css.mjs'), contextMeterSource,
 ].join('\n') + '\nreturn ContextMeter; })();\n'
-const streamSource = await readFile(new URL('../../../viewer/stream-render.js', import.meta.url), 'utf8')
+const streamSource = await 读取界面源码(new URL('../../../viewer/stream-render.js', import.meta.url))
 function legacyFunction(name) {
   const start = streamSource.indexOf(`  function ${name}(`), end = streamSource.indexOf('\n  }', start)
   if (start < 0 || end < start) throw new Error(`Blueprint 旧对话函数接缝不合：${name}`)
@@ -268,7 +279,7 @@ function legacyFunction(name) {
 }
 const legacyHelpers = [legacyFunction('verbOf'), legacyFunction('参数里的文件')].join('\n')
 // 旧 Blueprint 的过程索引、正文和轮尾原样搬样式，只换宿主 selector。
-const streamCss = await readFile(new URL('../../../viewer/stream.css', import.meta.url), 'utf8')
+const streamCss = await 读取界面源码(new URL('../../../viewer/stream.css', import.meta.url))
 const legacyParts = [['.s2stream .turn.user {', '/* 节点的输出'],
   ['.s2stream .acts {', '/* ============ 三档层级'],
   ['.s2stream .saidrow {', '/* ---- 正文里的 markdown'],
@@ -304,7 +315,7 @@ const chatCopy = `
 		//#endregion
 `
 // 以 dsh 原装浅色令牌为底，再替换 Blueprint 的表面、排印和控件尺度。
-const themeSource = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-theme/client'), 'utf8')
+const themeSource = await 读取界面源码(require.resolve('@deepseek-ai/dsh-client-ui-theme/client'))
 const lightRules = []
 const lightTokens = {}
 for (const match of themeSource.matchAll(/var [\w$]+_css_default = ("(?:[^"\\]|\\.)*");/g)) {
@@ -444,10 +455,9 @@ apply = replaceOnce(apply, '}, "ui-layout: theme presenter");', `}, "ui-layout: 
 const ending = source.slice(source.lastIndexOf('\t\texports.LayoutController'))
 if (!ending.includes('return module.exports;')) throw new Error('dsh ui-layout 导出形状不合')
 const result = form.prefix + '\n' + head + nativeFrame + interfaceMode + form.code + `
-const blueprintUserGuideHTML = ${JSON.stringify(userGuide)};
 { const style = document.createElement("style"); style.id = "blueprint-layout/project.css"; style.textContent = ${JSON.stringify(form.style)}; document.getElementById(style.id)?.remove(); document.head.appendChild(style); }
-{ const style = document.createElement("style"); style.id = "blueprint-layout/light.css"; style.textContent = ${JSON.stringify(lightCss + '\n' + legacyParts + '\n' + runningCss + '\n' + questionCss + '\n' + switcherCss + '\n' + projectStorageCss + '\n' + artifactCss + '\n' + chatMaterialsCss + '\n' + projectEntryCss + '\n' + modelGuideCss + '\n' + seatCss + '\n' + assistantCss + '\n' + externalRunCss + '\n' + nodeInformationCss + '\n' + skinCss + '\n' + nightCss + '\n' + cinemaCss + '\n' + softWorkbenchCss + '\n' + paperCss + '\n' + engineeringCss + '\n' + softNightCss + '\n' + softNightControlsCss)}; document.getElementById(style.id)?.remove(); document.head.appendChild(style); }
-` + await 界面语言段(true) + nodeOperations + stopShortcut + frame + treeReads + projectMetrics + projectData + nodeInformation + seatData + seatDrafts + seatPane + assistant + externalRunData + externalRunPane + artifactCard + projectStorage + projectService + switcher + projectEntry + modelReadiness + modelGuide + brand + nativeTabSlot + toolWindows + workspaceTools + persistentSettings + skinProtocol + skinSettings + persistentQuestions + questionMaterials + chatMaterials + chatCopy + store + ['service', 'shortcut-locales', 'theme-presenter'].map(region).join('') + apply + ending
+{ const style = document.createElement("style"); style.id = "blueprint-layout/light.css"; style.textContent = ${JSON.stringify(lightCss + '\n' + legacyParts + '\n' + runningCss + '\n' + questionCss + '\n' + switcherCss + '\n' + releaseCss + '\n' + projectStorageCss + '\n' + artifactCss + '\n' + chatMaterialsCss + '\n' + projectEntryCss + '\n' + modelGuideCss + '\n' + seatCss + '\n' + assistantCss + '\n' + externalRunCss + '\n' + nodeInformationCss + '\n' + skinCss + '\n' + nightCss + '\n' + cinemaCss + '\n' + softWorkbenchCss + '\n' + paperCss + '\n' + engineeringCss + '\n' + softNightCss + '\n' + softNightControlsCss)}; document.getElementById(style.id)?.remove(); document.head.appendChild(style); }
+` + await 界面语言段(true) + nodeOperations + stopShortcut + frame + treeReads + projectMetrics + projectData + nodeInformation + seatData + seatDrafts + seatPane + assistant + externalRunData + externalRunPane + artifactCard + projectStorage + projectService + releaseBar + '\n' + versionPanels + '\n' + switcher + projectEntry + modelReadiness + modelGuide + brand + nativeTabSlot + toolWindows + workspaceTools + persistentSettings + skinProtocol + skinSettings + persistentQuestions + questionMaterials + chatMaterials + chatCopy + store + ['service', 'shortcut-locales', 'theme-presenter'].map(region).join('') + apply + ending
 // 抄来的对话样式换成 Blueprint 自己的标签名（11-23）：dsh 插样式前按标签名查、在就跳过，和原生同名时谁先插谁算，
 // 底稿 0.2.1 的类名哈希和桌面版 0.2.2 不同，另一边的组件就没样式（切回 dsh 时对话区散架、运行鲸鱼撑满整栏）。
 let output = result

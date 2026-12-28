@@ -17,12 +17,22 @@ export function 图纸自动镜头(bounds, area, z = 1) {
   return { z, x: L + W / 2 - (x0 + x1) / 2 * z, y: T + H / 2 - (y0 + y1) / 2 * z };
 }
 
-// 重新打开项目时，位置和缩放一起归位；四周留白按屏幕像素计算。
-export function 图纸进入镜头(bounds, area) {
+// 能清楚显示时看全图，图纸太长或太宽时从项目根卡开始看。
+export function 图纸进入镜头(bounds, area, focus) {
   if (!图纸自动镜头(bounds, area)) return null;
-  const z = Math.min(1, Math.max(1, area.W - 48) / (bounds.x1 - bounds.x0),
-    Math.max(1, area.H - 48) / (bounds.y1 - bounds.y0));
-  return 图纸自动镜头(bounds, area, z);
+  const 留边 = 24, 最小可读比例 = .65;
+  const w = Math.max(1, area.W - 留边 * 2), h = Math.max(1, area.H - 留边 * 2);
+  const 看全比例 = Math.min(1, w / (bounds.x1 - bounds.x0), h / (bounds.y1 - bounds.y0));
+  if (看全比例 >= 最小可读比例) return 图纸自动镜头(bounds, area, 看全比例);
+  const z = 最小可读比例;
+  const 居中点 = (min, max, span, anchor) => {
+    const half = span / (2 * z);
+    const middle = (min + max) / 2;
+    if (max - min <= half * 2) return middle;
+    return Math.min(max - half, Math.max(min + half, Number.isFinite(anchor) ? anchor : middle));
+  };
+  return { z, x: area.L + area.W / 2 - z * 居中点(bounds.x0, bounds.x1, w, focus?.x),
+    y: area.T + area.H / 2 - z * 居中点(bounds.y0, bounds.y1, h, focus?.y) };
 }
 
 function 需要自动取景(camera, bounds, area) {
@@ -73,8 +83,8 @@ export function 创建图纸自动取景({ move, camera, enabled: initialEnabled
         stop(); placed = false; manualUntil = 0; nextAt = now() + 图纸手动静置时长; project = next.project;
       }
       input = next;
-      // 首次进入的双归位独立于持续自动取景，关闭开关也要保证打开时能看到整图。
-      const entry = frameOnEntry && !placed && next.active && 图纸进入镜头(next.bounds, next.area);
+      // 首次进入的视野独立于持续自动取景。
+      const entry = frameOnEntry && !placed && next.active && 图纸进入镜头(next.bounds, next.area, next.focus);
       if (entry) {
         move(entry, false); placed = true; nextAt = now() + 图纸手动静置时长;
       }
@@ -94,13 +104,11 @@ export function 创建图纸自动取景({ move, camera, enabled: initialEnabled
   };
 }
 
-/** 图纸横排还是竖排（11-22 晚）：记在这台电脑上，存不进就按竖排。 */
-const 方向键 = 'blueprint.canvas.direction';
-export function 读图纸方向(storage = globalThis.localStorage) {
-  try { return storage?.getItem(方向键) === '横' ? '横' : '竖'; } catch { return '竖'; }
-}
-export function 记图纸方向(方向, storage = globalThis.localStorage) {
-  try { storage?.setItem(方向键, 方向 === '横' ? '横' : '竖'); } catch {}
+/** 方向随项目树读取。还没单独设置过的项目沿用旧版的本机偏好。 */
+export function 读图纸方向(树, storage) {
+  if (树?.图纸方向 === '横' || 树?.图纸方向 === '竖') return 树.图纸方向;
+  try { return (storage ?? globalThis.localStorage)?.getItem('blueprint.canvas.direction') === '横' ? '横' : '竖'; }
+  catch { return '竖'; }
 }
 
 /** 收起的卡（11-28）：按项目记在这台电脑上，`Set(编号)`。存不进、读不出就当都展开着。 */

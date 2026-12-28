@@ -109,5 +109,5 @@ export async function MiniMax历史分叉({ spec, sessionId, 锚, 名字, 前缀
     if (!有ID(会话) || 会话 === sessionId || 回?.source_display_message_id !== assistant_message_id) throw new Error('MiniMax Code 没有确认所选轮次的独立分支')
     // 原生分叉逐条复制已经确认的前缀，保留轮次和消息 ID。
     return { 会话, 锚点: new Map(前缀锚.filter(读锚).map(原锚 => [原锚, 原锚])), 末锚: 锚 }
-  } finally { 关() }
+  } finally { await 关() }
 }

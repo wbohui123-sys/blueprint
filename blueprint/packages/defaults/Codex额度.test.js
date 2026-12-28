@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { 规整额度, 并进, 记更新, 记读到的, 存的额度, 读Codex额度, Codex额度设置 } from './src/外部agent/Codex额度.js'
 import { 程序覆盖 } from './src/外部agent/程序.js'
 import { Codex说, Codex在跑, 关项目Codex } from './src/外部agent/Codex会话.js'
-import { 开信息库, 关信息库, 开节点 } from './src/index.js'
+import { 开信息库, 关信息库, 开节点, 改外部 } from './src/index.js'
 
 const 在mac = process.platform === 'darwin'
 const 歇 = ms => new Promise(好 => setTimeout(好, ms))
@@ -97,7 +97,9 @@ test('节点的 Codex 会话开着：收 account/rateLimits/updated 存下来；
   mkdirSync(根)
   const 原家 = process.env.CODEX_HOME; process.env.CODEX_HOME = 家
   t.after(async () => { 关项目Codex(根); await 歇(50); if (原家 === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = 原家; 关信息库(根); for (const x of [外, 家]) rmSync(x, { recursive: true, force: true }) })
-  const 号 = 开节点(开信息库(根, { 新建: true }), { 类型: 'codex', 名字: '美术' })
+  const 库 = 开信息库(根, { 新建: true })
+  const 号 = 开节点(库, { 类型: 'codex', 名字: '美术' })
+  改外部(库, 号, 外 => ({ ...外, 模型: { model: 'codex-fixture', effort: 'medium' } }))
   await Codex说(根, 号, '画一张', { 开场: '开场' })
   await 等到(() => !Codex在跑(根, 号) && 调用们().some(c => c.method === 'account/rateLimits/read'), '一轮做完、读了一次额度')
   assert.equal(存的额度()?.额度?.窗们?.[0]?.剩, 60, '通知那份存下来了；做完那次读出错，不动它')

@@ -29,11 +29,11 @@ import { 喊 } from '../会话事件.js'
 import { 执行者们, 启动参数Of, 安全名 } from './开关.js'
 import { 程序位置, 干净环境, 外部范围, 外部环境 } from './程序.js'
 import { 过程步骤, 刚才 } from './过程.js'
-import { Codex在跑, Codex停, 关项目Codex, Codex清单, 听Codex变化 } from './Codex会话.js'
+import { Codex说, Codex在跑, Codex停, 关项目Codex, Codex清单, 听Codex变化 } from './Codex会话.js'
 import { 外部Agent们 } from './目录.js'
 import { 节点外部模型Of } from '../../../host/src/大师.js'
-import { ACP在跑, ACP停, ACP清单, 听ACP变化 } from './ACP会话.js'
-import { Claude在跑, Claude停, 关项目Claude, Claude清单, 听Claude变化 } from './Claude会话.js'
+import { ACP说, ACP在跑, ACP停, ACP清单, 听ACP变化 } from './ACP会话.js'
+import { Claude说, Claude在跑, Claude停, 关项目Claude, Claude清单, 听Claude变化 } from './Claude会话.js'
 
 const 跑命令 = promisify(execFile)
 
@@ -105,6 +105,11 @@ async function 开工(根, 编号, prompt) {
   if (在跑.has(key)) return false
   const 库 = 库Of(根), 节 = 库 && 节点Of(库, 编号), 执行者 = 外部执行者Of(节)
   if (!执行者 || !prompt.trim()) return false
+  // Windows 的权限由各自的会话启动器提供，旧的一次性入口沿用同一个会话。
+  if (process.platform === 'win32') {
+    const 说 = 节.类型 === 'codex' ? Codex说 : 节.类型 === 'claude-code' ? Claude说 : ACP说
+    return Boolean(await 说(根, 编号, prompt, { 谁: '系统' }))
+  }
   const 模型 = 节点的模型(节)
   if (!模型?.model || !模型.effort) throw new Error('请选择此节点的模型和思考强度，再开始工作')
   const ext = 节.外部 || {}

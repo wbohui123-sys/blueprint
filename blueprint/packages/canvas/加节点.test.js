@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { 译 } from '../../../viewer/界面语言.js';
+import { 当前语言, 译, 译境 } from '../../../viewer/界面语言.js';
 import { Agent按类型, 外部Agent们 } from '../defaults/src/外部agent/目录.js';
-import { 类型字 } from './台树.js';
+import { 类型字, 节点叫法 } from './台树.js';
 import { 分支默认名称, 分支名字上限 } from '../defaults/src/内核/分支命名.js';
-import { 类型选项们, 内置们, 落在哪张, 加节点要, 加在哪, 排大师, 有星, 描述Of, 外部可选, 预计编号, 换类型要, 能换类型, 家Of, 分家, 起始档, 模型名Of, 对话操作位置 } from './加节点.js';
+import { 创建加节点选项源, 类型选项们, 落在哪张, 加节点要, 加在哪, 排大师, 有星, 描述Of, 外部可选, 预计编号, 换类型要, 能换类型, 家Of, 分家, 起始档, 模型名Of, 对话操作位置, 节点加号锚点, 首页加节点尺寸, 加节点面板尺寸, 预设网格尺寸, 加节点出线距, 加节点选项间距 } from './加节点.js';
 
-test('DeepSeek Harness 和就绪的外部 Agent 并列，已有预设归到自定义节点', () => {
+test('DeepSeek Harness 和就绪的外部 Agent 并列', () => {
   const 们 = 类型选项们();
   assert.deepEqual(们.map(x => x.键), ['run'])
   assert.deepEqual(们.map(x => x.名), ['dsh']);
@@ -16,10 +16,12 @@ test('DeepSeek Harness 和就绪的外部 Agent 并列，已有预设归到自�
   assert.deepEqual(类型选项们({ 外部们: [{ 键: 'codex' }] }).map(x => x.键), ['run', 'codex'], '开了一个：两张');
   assert.deepEqual(类型选项们({ 外部们: [{ 键: 'codex' }, { 键: 'claude_code' }] }).map(x => x.键), ['run', 'codex', 'claude-code'], '都开了：三张');
   assert.deepEqual(类型选项们({ 外部们: [{ 键: 'antigravity' }, { 键: 'claude_code' }, { 键: 'pi' }] }).map(x => x.名), ['dsh', 'Claude Code', 'Antigravity', 'Pi']);
+  const 新Agent卡 = 类型选项们({ 外部们: [{ 键: 'zcode' }, { 键: 'doubao-work' }] }).slice(1);
+  assert.deepEqual(新Agent卡.map(x => [x.键, x.名]), [['zcode', 'ZCode'], ['doubao-work', '豆包工作']]);
+  assert.ok(新Agent卡.every(x => x.说));
   assert.deepEqual(类型选项们({ 外部们: [] }, 'codex').map(x => x.键), ['run', 'codex'], '改一个本来就是 Codex 的节点：开关关着也给它那张');
   assert.deepEqual([落在哪张('专家', 'spark'), 落在哪张('专家', 'plan'), 落在哪张('专家', '建模大师'), 落在哪张('codex', '演示文稿'), 落在哪张('codex'), 落在哪张('claude-code'), 落在哪张('普通'), 落在哪张()],
     ['presets', 'presets', 'presets', 'presets', 'codex', 'claude-code', 'run', 'run']);
-  assert.deepEqual(内置们().map(x => x.题), ['spark（想清楚）', 'plan（计划清楚）']);
   assert.ok(类型选项们({ 外部们: [{ 键: 'codex' }, { 键: 'claude_code' }] }).every(x => x.说 && x.题 && !/Chief|Owner|Worker|Platform/.test(x.说)));
   assert.ok(们.every(x => !/superagent|总管/.test(x.名 + x.题 + x.说)));
   assert.ok(加节点要(null, { 类型: '专家', 大师: 'plan', 名字: '' }).错);
@@ -78,7 +80,8 @@ const 表单源码 = (readFileSync(new URL('../../../viewer/外部会话选择.j
 
 const h = (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity).filter(x => x != null && x !== false) });
 
-function 画表单(目标, 选项 = null, { 项目路径, 项目模型, fetch, 打开Agent管理, 新建自定义节点, 节点标志 } = {}) {
+function 画表单(目标, 选项 = null, { 入口, 项目路径, 项目模型, fetch, 打开Agent管理, 新建自定义节点, 打开专家商店, 节点标志,
+  语言 = { 当前语言, 译, 译境 } } = {}) {
   const 状态 = [选项], 引用 = [], 提交们 = [];
   let 下标 = 0, 引用下标 = 0;
   const React = {
@@ -87,18 +90,73 @@ function 画表单(目标, 选项 = null, { 项目路径, 项目模型, fetch, �
       if (!(i in 状态)) 状态[i] = typeof 初 === 'function' ? 初() : 初;
       return [状态[i], 值 => { 状态[i] = typeof 值 === 'function' ? 值(状态[i]) : 值; }];
     },
-    useRef: current => 引用[引用下标++] ||= { current }, useEffect() {}, useLayoutEffect() {},
+    useRef: current => 引用[引用下标++] ||= { current },
+    useEffect(effect, deps) {
+      if (目标.选用大师 && deps?.[0] === 目标.选用大师) effect();
+    }, useLayoutEffect() {},
   };
-  const 表单 = runInNewContext(表单源码 + '\n加节点表单;', { React, h, 译, 类型字, Agent按类型, 外部Agent们, URLSearchParams,
+  const 表单 = runInNewContext(表单源码 + '\n加节点表单;', { React, h, ...语言, 类型字, 节点叫法, Agent按类型, 外部Agent们, URLSearchParams,
     AbortController, setTimeout, clearTimeout, fetch, 分支默认名称, 分支名字上限 });
   return {
     提交们,
     画() {
       下标 = 引用下标 = 0;
-      return 表单({ 目标, 项目路径, 项目模型, 节点标志, 提交: 要 => { 提交们.push(要); return 'N2'; }, 关() {}, 打开Agent管理, 新建自定义节点, 清草稿() {} });
+      return 表单({ 目标, 入口, 项目路径, 项目模型, 节点标志, 提交: 要 => { 提交们.push(要); return 'N2'; }, 关() {}, 打开Agent管理, 新建自定义节点, 打开专家商店, 清草稿() {} });
     },
   };
 }
+
+test('预读后第一次点开就显示完整入口，只用实时结果决定能否提交', async () => {
+  const 入口 = { 外部们: [{ 键: 'codex' }, { 键: 'pi' }], 导入会话: true };
+  const 目标 = { 上一层: null };
+  const { 画 } = 画表单(目标, null, { 入口 });
+  const 首帧 = 画();
+  for (const 名 of ['自定义节点', 'DeepSeek Harness', 'Codex', 'Pi', '导入对话']) assert.ok(有字的按钮(首帧, 名));
+  有字的按钮(首帧, 'Codex').props.onClick();
+  assert.equal(有字的按钮(画(), '建好').props.disabled, true);
+  const 验过 = 画表单(目标, { 外部们: [{ 键: 'pi' }] }, { 入口 }).画();
+  assert.equal(有字的按钮(验过, 'Codex'), undefined);
+  assert.ok(有字的按钮(验过, 'Pi'));
+});
+
+test('连续开关共用检查，预读和旧检查晚到不会覆盖新名单', async () => {
+  const 待回 = [];
+  const 源 = 创建加节点选项源('/画布 甲', url => new Promise(resolve => {
+    const 参数 = new URL(url, 'http://localhost').searchParams;
+    assert.equal(参数.get('项目'), '/画布 甲');
+    待回.push({ 预读: 参数.has('仅入口'), 回: (...键们) => resolve({ json: async () => ({
+      ok: true, value: { 外部们: 键们.map(键 => ({ 键 })), 导入会话: true, 下一个编号: 'N9', 大师们: [] },
+    }) }) });
+  }));
+  const 名单 = () => 源.取().外部们.map(x => x.键);
+  const 初读 = 源.预读(), 首次 = 源.读取();
+  assert.deepEqual(待回.map(x => x.预读), [true, false]);
+  assert.equal(源.读取(), 首次);
+  待回[0].回('codex', 'pi'); await 初读;
+  assert.deepEqual(名单(), ['codex', 'pi']);
+  assert.equal(源.取().下一个编号, undefined);
+  const 更新 = 源.读取(true);
+  待回[2].回('pi'); await 更新;
+  待回[1].回('codex', 'pi'); await 首次;
+  assert.deepEqual(名单(), ['pi']);
+  const 迟到 = 源.预读(), 再开 = 源.读取();
+  assert.deepEqual(名单(), ['pi']);
+  待回[4].回(); await 再开;
+  待回[3].回('pi'); await 迟到;
+  assert.deepEqual(名单(), []);
+  assert.equal(创建加节点选项源('/另一张图').取(), null);
+});
+
+test('我的节点点使用沿用原来的加号，只提交一次，不启动会话', async () => {
+  const 目标 = { 上一层:'N2', 选用大师:'分镜师' };
+  const { 画, 提交们 } = 画表单(目标, { 大师们:[{名:'分镜师',Agent:'dsh'}] });
+  画(); 画();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(提交们.length,1);
+  assert.equal(提交们[0].动作,'加节点');
+  assert.equal(提交们[0].上一层,'N2');
+  assert.equal(提交们[0].大师,'分镜师');
+});
 
 function 找(节点, 匹配) {
   if (!节点 || typeof 节点 !== 'object') return undefined;
@@ -128,11 +186,11 @@ test('新建节点卡用各自的 Agent 标志，分支按钮使用独立的操�
   assert.equal(标志Of(分支()), undefined);
 });
 
-test('扳手与「Agent 管理」一起显示，点击后保留新建节点表单', () => {
+test('扳手与「Agent 管理」一起显示，点击后保留所选 Agent 的填写表单', () => {
   let 打开次数 = 0;
   const { 画, 提交们 } = 画表单({ 上一层: 'N1', 名字: '母节点' }, { 外部们: [{ 键: 'codex' }] }, { 打开Agent管理: () => 打开次数++ });
   有字的按钮(画(), 'Codex').props.onClick();
-  找(画(), n => n.type === 'input' && n.props.autoComplete === 'off').props.onChange({ target: { value: '节点草稿' } });
+  assert.ok(找(画(), n => n.type === 'input'));
   const 管理钮 = 找(画(), n => n.props['aria-label'] === 'Agent 管理');
   assert.equal(管理钮.props.className, 'bpc-add bpc-add-agent-settings');
   assert.deepEqual(管理钮.children.map(项 => 项.type || 项), ['svg', 'Agent 管理']);
@@ -140,16 +198,69 @@ test('扳手与「Agent 管理」一起显示，点击后保留新建节点表�
   assert.equal(打开次数, 1);
   const 面板 = 画();
   assert.ok(找(面板, n => n.type === 'span' && n.children.includes('接在「母节点」后面')));
-  assert.ok(找(面板, n => n.type === 'input' && n.props.value === '节点草稿'));
+  assert.ok(找(面板, n => n.type === 'textarea'));
   assert.ok(找(面板, n => n.type === 'form'));
   assert.deepEqual(提交们, []);
 });
 const 提交表单 = 树 => 找(树, n => n.type === 'form').props.onSubmit({ preventDefault() {} });
+const 填名字并提交 = (画, 名字 = '新节点') => {
+  找(画(), n => n.type === 'input').props.onChange({ target: { value: 名字 } });
+  return 提交表单(画());
+};
 const 本机导入来源 = [{ key: 'codex', 名: 'Codex', 范围: 'local' }, { key: 'pi', 名: 'Pi', 范围: 'local-and-blueprint' }];
 
-test('新建节点使用目录公布的思考档并保存节点模型', async () => {
+test('独立节点从左侧新建上一层，表单预览连线并提交目标编号', async () => {
+  const 插入 = 画表单({ 上一层: null, 名字: '方案整理', 插在前面: 'N3', 前加目标: 'N3',
+    前加范围: { 母们: [], 子们: ['N3'] } }, { dsh: true, 导入会话: true });
+  assert.ok(找(插入.画(), n => n.type === 'strong' && n.children.includes('新建上一层')));
+  assert.ok(找(插入.画(), n => n.props['data-conversation-action'] === 'import'));
+  assert.equal(找(插入.画(), n => n.props['data-conversation-action'] === 'branch'), undefined);
+  有字的按钮(插入.画(), 'DeepSeek Harness').props.onClick();
+  assert.ok(找(插入.画(), n => n.type === 'p' && n.children.includes('新节点 → 方案整理')));
+  await 填名字并提交(插入.画);
+  assert.equal(插入.提交们[0].动作, '添加前置节点');
+  assert.equal(插入.提交们[0].插在前面, 'N3');
+});
+
+test('已有母节点时，表单标出整组连接数，提交仍使用点中的子节点', async () => {
+  const 前加范围 = { 母们: ['N1'], 子们: ['N2', 'N3', 'N4', 'N5'] };
+  const 插入 = 画表单({ 上一层: null, 名字: '角色设计', 插在前面: 'N3', 前加范围 }, { dsh: true });
+  assert.ok(找(插入.画(), n => n.type === 'strong' && n.children.includes('添加并行母节点')));
+  有字的按钮(插入.画(), 'DeepSeek Harness').props.onClick();
+  assert.ok(找(插入.画(), n => n.type === 'p' && n.children.includes('新节点 → 4 个子节点')));
+  assert.ok(有字的按钮(插入.画(), '建好'));
+  await 填名字并提交(插入.画);
+  assert.equal(插入.提交们[0].插在前面, 'N3');
+});
+
+test('从独立卡或同层中间卡新建并行节点，表单始终提交点中的卡片编号', async () => {
+  for (const 上一层 of [null, 'N1']) {
+    const { 画, 提交们 } = 画表单({ 上一层, 并行目标: 'N3', 同层: true }, { dsh: true });
+    assert.ok(找(画(), n => n.type === 'strong' && n.children.includes('新建并行节点')));
+    有字的按钮(画(), 'DeepSeek Harness').props.onClick();
+    await 填名字并提交(画);
+    const [请求] = 提交们;
+    assert.equal(请求.动作, '新建并行节点');
+    assert.equal(请求.并行目标, 'N3');
+    assert.equal(请求.上一层, 上一层);
+    assert.equal(请求.独立, undefined);
+  }
+});
+
+test('独立新建面板提交自由摆放的根节点', async () => {
+  const 独立 = 画表单({ 上一层: null, 独立: true }, { dsh: true });
+  assert.ok(找(独立.画(), n => n.type === 'strong' && n.children.includes('新建独立 Agent')));
+  有字的按钮(独立.画(), 'DeepSeek Harness').props.onClick();
+  await 填名字并提交(独立.画);
+  assert.equal(独立.提交们[0].动作, '加节点');
+  assert.equal(独立.提交们[0].上一层, null);
+  assert.equal(独立.提交们[0].独立, true);
+  assert.equal(独立.提交们[0].插在前面, undefined);
+});
+
+test('模板预览表单仍使用目录公布的思考档并保存节点模型', async () => {
   const 项目模型 = { provider: 'deepseek', model: 'flash', reasoningEffort: 'low' };
-  const { 画, 提交们 } = 画表单({ 上一层: null }, { dsh: true }, { 项目模型 });
+  const { 画, 提交们 } = 画表单({ 上一层: null, 模板预览: true }, { dsh: true }, { 项目模型 });
   const 模型栏 = 找(画(), n => n.type?.name === '节点模型块');
   const 模型块 = runInNewContext(表单源码 + '\n节点模型块;', { h, 译, Agent按类型, 外部Agent们 });
   const 目录 = { groups: [{ id: 'deepseek', models: [
@@ -170,77 +281,293 @@ test('新建节点使用目录公布的思考档并保存节点模型', async ()
   assert.deepEqual({ ...提交们[0].模型 }, { provider: 'deepseek', model: 'flash', reasoningEffort: 'high' });
 });
 
-test('独立的自定义节点入口汇总不同 Agent 的预设，带入选中的 Agent 和模型', async () => {
+test('自定义节点与 Agent 并列，选择后展示各 Agent 的自定义节点网格', async () => {
   const 模型 = { model: 'gpt-5', effort: 'high' };
   const dsh模型 = { provider: 'deepseek', model: 'deepseek-chat' };
-  let 打开次数 = 0;
-  const { 画, 提交们 } = 画表单({ 上一层: 'N7' }, { dsh: true, 外部们: [{ 键: 'codex' }], 大师们: [
-    { 名: 'PPT 制作', Agent: 'codex', 外部模型们: { codex: 模型 } }, { 名: '需求整理', Agent: 'dsh', 模型: dsh模型 },
+  let 打开次数 = 0, 商店次数 = 0;
+  const { 画, 提交们 } = 画表单({ 上一层: 'N7', 名字: '沿港道路与码头' }, { dsh: true, 下一个编号: 'N72', 外部们: [{ 键: 'codex' }], 大师们: [
+    { 名: 'PPT 制作', Agent: 'codex', 外部模型们: { codex: 模型 } }, { 名: '需求整理', Agent: 'dsh', 模型: dsh模型, 一句: '梳理用户需求并确认工作目标' },
     { 名: '写专栏', Agent: 'claude-code' },
-  ] }, { 新建自定义节点: () => 打开次数++ });
-  assert.equal(有字的按钮(画(), 'PPT 制作'), undefined);
-  有字的按钮(画(), 'Codex').props.onClick();
-  assert.equal(找(画(), n => n.type === 'select'), undefined);
-  有字的按钮(画(), '自定义节点').props.onClick();
-  有字的按钮(画(), '＋ 新建自定义节点').props.onClick();
-  assert.equal(打开次数, 1);
+  ] }, { 新建自定义节点: () => 打开次数++, 打开专家商店: () => 商店次数++, 节点标志: 类型 => 类型 });
+  const 初始 = 画();
+  assert.ok(有字的按钮(初始, '自定义节点'));
+  assert.ok(有字的按钮(初始, 'DeepSeek Harness'));
+  assert.ok(有字的按钮(初始, 'Codex'));
+  assert.equal(有字的按钮(初始, 'PPT 制作'), undefined);
+  assert.equal(有字的按钮(初始, 'Claude Code'), undefined);
+  assert.equal(找(初始, n => n.type === 'input' || n.type === 'textarea' || n.type === 'select' || n.type === 'form'), undefined);
+  有字的按钮(初始, '自定义节点').props.onClick();
   const 列表 = () => 找(画(), n => n.props.role === 'list' && n.props['aria-label'] === '自定义节点');
+  const 快建头 = 找(画(), n => n.type === 'header');
+  const 新建钮 = 有字的按钮(快建头, '＋ 新建自定义节点');
+  assert.equal(新建钮.props.className, 'bpc-add-preset-new');
+  assert.equal(快建头.children.at(-1).props['aria-label'], '关闭');
+  assert.ok(找(快建头, n => n.type === 'strong' && n.children.includes('新开一个节点')));
+  assert.ok(找(快建头, n => n.type === 'span' && n.children.includes('接在「沿港道路与码头」后面')));
+  assert.equal(初始.props['data-awaiting-choice'], '', '第一层只显示候选列');
+  assert.equal(画().props['data-awaiting-choice'], undefined, '选择自定义节点后展开选择板');
+  assert.equal(列表().props.className, 'bpc-add-preset-grid');
+  assert.equal(列表().children.length, 4, '各 Agent 的自定义节点与商店入口');
+  assert.equal(有字的按钮(列表(), '白板'), undefined);
+  const 需求卡 = 有字的按钮(列表(), '需求整理');
+  assert.equal(需求卡.props.className, 'bpc-add-kind bpc-add-preset-pick');
+  assert.ok(找(需求卡, n => n.type === 'i' && n.props.className === 'bpc-add-kind-spine'));
+  const 卡头 = 卡 => 找(卡, n => n.props.className === 'bpc-add-kind-head');
+  assert.equal(卡头(需求卡).children[0].children[0], '需求整理');
+  assert.equal(卡头(需求卡).children[1].children[0], 'N72');
+  assert.ok(找(需求卡, n => n.type === 'b' && n.props.className === 'bpc-add-kind-name has-agent-logo' && n.children.includes('需求整理')));
+  const 详情 = 卡 => 找(卡, n => n.props.className === 'bpc-add-kind-say bpc-add-preset-details');
+  assert.ok(找(详情(需求卡), n => n.props.className === 'bpc-add-preset-summary' && n.children.includes('梳理用户需求并确认工作目标')));
+  assert.equal(标志Of(需求卡), 'url(专家)');
+  assert.ok(找(详情(需求卡), n => n.type === 'span' && n.children.includes('deepseek-chat')));
+  const PPT卡 = 有字的按钮(列表(), 'PPT 制作');
+  assert.equal(卡头(PPT卡).children[0].children[0], 'Codex');
+  assert.equal(卡头(PPT卡).children[1].children[0], 'N72');
+  assert.equal(标志Of(PPT卡), 'url(codex)');
+  assert.ok(找(详情(PPT卡), n => n.type === 'span' && n.children.includes('gpt-5 · high')));
+  assert.equal(有字的按钮(列表(), 'spark（想清楚）'), undefined);
+  const 未就绪 = 有字的按钮(列表(), '写专栏');
+  assert.ok(未就绪.props.title.includes('未就绪'));
+  await 未就绪.props.onClick();
+  assert.equal(提交们.length, 0);
   找(列表(), n => n.props['aria-label'] === '星标「需求整理」').props.onClick();
   assert.equal(列表().children[0].props.key, '需求整理');
-  assert.ok(找(有字的按钮(列表(), 'PPT 制作'), n => n.type === 'small' && n.children.includes('Codex')));
-  有字的按钮(列表(), '写专栏').props.onClick();
-  assert.deepEqual(找(画(), n => n.props.role === 'alert').children, ['Claude Code 尚未启用或未就绪']);
-  await 提交表单(画());
-  assert.deepEqual(提交们, []);
-  有字的按钮(列表(), '需求整理').props.onClick();
-  assert.equal(找(画(), n => n.type?.name === '节点模型块').props.继承模型, dsh模型);
-  有字的按钮(画(), '换一个').props.onClick();
-  有字的按钮(列表(), 'PPT 制作').props.onClick();
-  const 编辑 = 画();
-  assert.equal(找(编辑, n => n.type === 'input').props.value, 'PPT 制作');
-  assert.equal(找(编辑, n => n.type?.name === '外部模型选择').props.继承设置, 模型);
-  await 提交表单(编辑);
-  assert.equal(提交们[0].大师, 'PPT 制作');
-  assert.equal(提交们[0].类型, 'codex');
-  assert.equal(提交们[0].上一层, 'N7');
+  assert.equal(提交们.length, 0, '星标按钮与创建卡片独立');
+  新建钮.props.onClick();
+  assert.equal(打开次数, 1);
+  const 更多 = 有字的按钮(列表().children.at(-1), '更多专家节点');
+  assert.equal(更多.props.className, 'bpc-add-kind bpc-add-preset-pick bpc-add-preset-more');
+  assert.deepEqual(更多.children.map(项 => 项.type), ['svg', 'b']);
+  assert.equal(更多.props.title, 'Printhub');
+  更多.props.onClick();
+  assert.equal(商店次数, 1);
+  assert.deepEqual(提交们, [], '进入商店不会建节点');
+  assert.equal(找(画(), n => n.type === 'input' || n.type === 'textarea' || n.type === 'select' || n.type === 'form'), undefined);
+  const 创建 = 有字的按钮(列表(), 'PPT 制作').props.onClick;
+  await Promise.all([创建(), 创建()]);
+  assert.equal(提交们.length, 1, '重复点击只建一次');
+  assert.deepEqual(JSON.parse(JSON.stringify(提交们[0])), { 动作: '加节点', 上一层: 'N7', 类型: 'codex', 名字: 'PPT 制作', 描述: '', 关键信息: '', 大师: 'PPT 制作', 外部模型: 模型 });
 });
 
-test('spark 和 plan 只出现在自定义节点列表，沿用内置预设的 Agent 和模型', async () => {
-  const 模型 = { provider: 'deepseek', model: 'deepseek-chat' };
-  for (const [名, 标题] of [['spark', 'spark（想清楚）'], ['plan', 'plan（计划清楚）']]) {
-    const { 画, 提交们 } = 画表单({ 上一层: 'N7' }, { 大师们: [{ 名, Agent: 'dsh', 模型, 系统: true }] });
-    assert.equal(有字的按钮(画(), 标题), undefined);
+test('普通 Agent 打开名字、关键信息与模型表单，确认后才创建', async () => {
+  for (const [Agent, 类型] of [['DeepSeek Harness', '普通'], ['Codex', 'codex']]) {
+    const { 画, 提交们 } = 画表单({ 上一层: null }, { 外部们: [{ 键: 'codex' }] });
     有字的按钮(画(), '自定义节点').props.onClick();
-    const 列表 = 找(画(), n => n.props['aria-label'] === '自定义节点');
-    assert.deepEqual(列表.children.map(n => n.props.key), ['spark', 'plan']);
-    const 预设 = 有字的按钮(列表, 标题);
-    assert.ok(找(预设, n => n.type === 'small' && n.children.includes('系统自带')));
-    assert.ok(找(预设, n => n.type === 'small' && n.children.includes('DeepSeek Harness')));
-    预设.props.onClick();
-    const 表单 = 画();
-    assert.equal(找(表单, n => n.type === 'input').props.value, 名);
-    const 模型栏 = 找(表单, n => n.type?.name === '节点模型块');
-    assert.equal(模型栏.props.继承模型, 模型);
-    assert.equal(模型栏.props.偏档, 'low');
-    await 提交表单(表单);
-    assert.equal(提交们[0].类型, '专家');
-    assert.equal(提交们[0].大师, 名);
+    有字的按钮(画(), Agent).props.onClick();
+    assert.equal(找(画(), n => n.props.className === 'bpc-add-preset-grid'), undefined);
+    assert.ok(找(画(), n => n.type === 'form'));
+    assert.equal(画().props['data-preset-picker'], undefined);
+    const 模型 = 类型 === '普通' ? { provider: 'deepseek', model: 'flash', reasoningEffort: 'high' } : { model: 'gpt-5', effort: 'high' };
+    const 模型栏 = 找(画(), n => n.type?.name === (类型 === '普通' ? '节点模型块' : '外部模型选择'));
+    模型栏.props.set选(模型);
+    找(画(), n => n.type === 'textarea').props.onChange({ target: { value: '角色模型设计' } });
+    assert.deepEqual(提交们, []);
+    await 填名字并提交(画, '美术');
+    assert.deepEqual(JSON.parse(JSON.stringify(提交们[0])), { 动作: '加节点', 上一层: null, 类型, 名字: '美术', 描述: '角色模型设计', 关键信息: '角色模型设计',
+      [类型 === '普通' ? '模型' : '外部模型']: 模型 });
   }
 });
 
-test('导入和分支各自在起始节点的上下居中', () => {
-  const 起点 = { l: 54, t: 247, b: 319, w: 200 };
-  assert.deepEqual(对话操作位置(起点, 110, 30, 264), { 左: 99, 上: 205 });
-  assert.deepEqual(对话操作位置(起点, 110, 30, 264, true), { 左: 99, 上: 331 });
-  assert.equal(对话操作位置(null, 110, 30), null);
-  assert.equal(对话操作位置(起点, 110, 0), null);
+test('外置预设仅指定模型时，从该模型目录补足真实思考强度', async () => {
+  const 请求们 = [];
+  const { 画, 提交们 } = 画表单({ 上一层: null }, { 外部们: [{ 键: 'codex' }], 大师们: [{ 名: '调研', Agent: 'codex', 外部模型们: { codex: { model: 'preset-model' } } }] }, {
+    fetch: async url => {
+      请求们.push(url);
+      const model = new URLSearchParams(url.split('?')[1]).get('model');
+      return { json: async () => ({ ok: true, value: { codex: { 当前: { model: model || 'default-model', effort: model ? 'medium' : 'low' } } } }) };
+    },
+  });
+  有字的按钮(画(), '自定义节点').props.onClick();
+  await 有字的按钮(画(), '调研').props.onClick();
+  assert.deepEqual(请求们, ['/studio/api/subagents/models?agent=codex', '/studio/api/subagents/models?agent=codex&model=preset-model']);
+  assert.deepEqual(JSON.parse(JSON.stringify(提交们[0].外部模型)), { model: 'preset-model', effort: 'medium' });
 });
 
-test('对话动作向左让出选项列和连线的空间', () => {
-  const 列左 = 270, 预留 = 36, 钮宽 = 150;
-  const 位 = 对话操作位置({ l: 120, t: 224, w: 200 }, 钮宽, 30, 列左 - 预留);
-  assert.equal(位.上, 182);
-  assert.equal(列左 - (位.左 + 钮宽), 预留);
+test('自定义节点网格只渲染目录中的岗位，没有内置 Spark 和 Plan 卡', async () => {
+  const 模型 = { provider: 'deepseek', model: 'deepseek-chat' };
+  const { 画, 提交们 } = 画表单({ 上一层: 'N7' }, { 大师们: [{ 名: '项目策划', Agent: 'dsh', 模型 }] });
+  有字的按钮(画(), '自定义节点').props.onClick();
+  const 列表 = 找(画(), n => n.props['aria-label'] === '自定义节点' && n.props.role === 'list');
+  assert.deepEqual(列表.children.slice(0, -1).map(n => n.props.key), ['项目策划']);
+  assert.ok(有字的按钮(列表.children.at(-1), '更多专家节点'));
+  await 有字的按钮(列表, '项目策划').props.onClick();
+  assert.equal(提交们[0].类型, '专家');
+  assert.equal(提交们[0].大师, '项目策划');
+  assert.equal(提交们[0].模型, undefined, '模型由已选预设提供');
+});
+
+test('导入和分支共用一行，居中贴在卡片下方并受可用宽度限制', () => {
+  const 起点 = { l: 54, b: 319, w: 200 };
+  assert.deepEqual(对话操作位置(起点, 600), { 左: 50, 上: 327, 宽: 208 });
+  assert.deepEqual(对话操作位置(起点, 180), { 左: 64, 上: 327, 宽: 180 });
+  assert.deepEqual(对话操作位置({ ...起点, w: 240 }, 600), { 左: 54, 上: 327, 宽: 240 });
+  assert.equal(对话操作位置(null, 600), null);
+});
+
+test('从前、后、并行方向新建始终锚定预览卡右侧中央', () => {
+  const 源 = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
+  const 取目标 = 源.slice(源.indexOf('    const 试排目标 ='), 源.indexOf('    const 能动 ='));
+  const 起 = 源.indexOf('        const 目标 = 试排目标(加在);', 源.indexOf('      const 摆面板 ='));
+  const 止 = 源.indexOf('        const 镜 = cam.current;', 起);
+  assert.ok(起 >= 0 && 止 > 起);
+  const 虚卡 = { getBoundingClientRect: () => ({ left: 700, right: 900, top: 420, bottom: 508, width: 200, height: 88 }) };
+  const 期望 = { l: 908, r: 926, t: 455, b: 473, w: 18, h: 18 };
+  for (const 加在 of [{ 上一层: 'N3', 子加目标: 'N3' }, { 上一层: 'N1', 同层: true, 并行目标: 'N3' }, { 插在前面: 'N3', 前加目标: 'N3' }]) {
+    const 值 = runInNewContext(取目标 + '(() => {\n' + 源.slice(起, 止) + '\nreturn { 起, 节点新建, 法, q };\n})()', {
+      加在, 钉: null, 底: {}, 虚卡号: 'preview:parent', 框: { left: 0, top: 0 }, 节点加号锚点,
+      画布卡: () => 虚卡, 起始卡: () => assert.fail('应当直接使用预览卡'), 牵法: () => assert.fail('不应按原来加号方向摆放'),
+    });
+    assert.equal(值.起, 虚卡);
+    assert.equal(值.节点新建, true);
+    assert.equal(值.法, '右');
+    assert.deepEqual({ ...值.q }, 期望);
+  }
+});
+
+test('首页只选类型时加号不动，打开新建或导入后整组居中', () => {
+  const 初 = 首页加节点尺寸(1280, 48, 200, true, true, 88);
+  assert.deepEqual(初, { 卡宽: 200, 线距: 64, 宽: 0, 偏移: 0 });
+  const 表 = 首页加节点尺寸(1280, 48, 200, false, false, 88);
+  assert.equal(表.宽, 440);
+  assert.equal(表.偏移, -370);
+  for (const 画布宽 of [390, 620, 761, 800, 1024, 1280, 1921]) {
+    for (const 导入宽 of [0, 88, 110]) for (const 网格 of [true, false]) {
+      const { 卡宽, 线距, 左展, 间距, 宽, 偏移 } = 首页加节点尺寸(画布宽, 48, 200, 网格, false, 导入宽);
+      const 加号中 = 画布宽 / 2 + 偏移;
+      const 候选右 = 加号中 + 24 + 线距 + 卡宽;
+      const 表单左 = 左展 ? 加号中 - 24 - 间距 - 宽 : 候选右 + 间距;
+      const 左 = Math.min(表单左, 加号中 - Math.max(48, 导入宽) / 2);
+      const 右 = Math.max(候选右, 表单左 + 宽);
+      assert.equal(左, 画布宽 - 右);
+      assert.ok(左 >= 12);
+      assert.ok(!左展 || 表单左 + 宽 < 加号中 - 导入宽 / 2);
+      if (画布宽 >= 761) assert.ok(!左展 && 偏移 < 0);
+    }
+  }
+});
+
+test('所有节点新建共用画布卡宽及面板间距，狭窄时保留可填写的宽度', () => {
+  assert.deepEqual(加节点面板尺寸(636, 200, true, true), { 卡宽: 200, 宽: 0 });
+  assert.deepEqual(加节点面板尺寸(1216, 200, false), { 卡宽: 200, 宽: 440 });
+  assert.deepEqual(加节点面板尺寸(1216, 200, true), { 卡宽: 200, 列数: 3, 宽: 662 });
+  assert.deepEqual(加节点面板尺寸(1036, 200, true), { 卡宽: 200, 列数: 2, 宽: 450 });
+  assert.equal(加节点面板尺寸(1100, 240, false).卡宽, 240);
+  assert.equal(加节点选项间距, 56);
+  assert.equal(加节点出线距, 64);
+  for (const W of [1216, 1036, 800, 636]) for (const 网格 of [true, false]) {
+    const 尺寸 = 加节点面板尺寸(W, 200, 网格);
+    const 卡 = { l: 0, r: 尺寸.卡宽, t: 0, h: 88, w: 尺寸.卡宽, b: 88 };
+    const 钉 = 节点加号锚点(卡), 对话 = 对话操作位置(卡, W);
+    const 右 = 钉.r + 加节点出线距 + 尺寸.卡宽 + 加节点选项间距 + 尺寸.宽;
+    assert.ok(右 - Math.min(0, 对话.左) <= W);
+  }
+});
+
+test('模板预览的旧预设列表保留原标题、系统说明和创建入口', () => {
+  const { 画 } = 画表单({ 上一层: null, 模板预览: true }, { 大师们: [{ 名: 'plan', Agent: 'dsh', 系统: true }] });
+  有字的按钮(画(), '自定义节点').props.onClick();
+  const 旧列表 = 找(画(), n => n.props.className === 'bpc-add-masters');
+  assert.ok(旧列表);
+  assert.ok(找(旧列表, n => n.type === 'small' && n.children.includes('系统自带')));
+  const 旧标题 = 找(画(), n => n.props.className === 'bpc-add-lead bpc-add-preset-heading');
+  assert.ok(有字的按钮(旧标题, '＋ 新建自定义节点'));
+  assert.equal(找(画(), n => n.props.className === 'bpc-add-preset-new'), undefined);
+  assert.equal(有字的按钮(画(), '更多专家节点'), undefined);
+});
+
+test('快建专家网格保持固定三列宽度，窄窗才减少列数', () => {
+  assert.deepEqual(预设网格尺寸(1216 - 520, 200), { 列数: 3, 宽: 662 });
+  assert.deepEqual(预设网格尺寸(1036 - 520, 200), { 列数: 2, 宽: 450 });
+  assert.deepEqual(预设网格尺寸(662, 200), { 列数: 3, 宽: 662 });
+  assert.deepEqual(预设网格尺寸(256, 144), { 列数: 1, 宽: 182 });
+  const 样式 = readFileSync(new URL('./节点身份.css', import.meta.url), 'utf8');
+  assert.ok(样式.includes('grid-template-columns:repeat(var(--bpc-preset-columns,2),var(--bpc-add-card-width,200px))'));
+  assert.match(样式, /\.bpc-add-preset-grid\{[^}]*gap:12px/);
+  assert.match(样式, /\.bpc-add-panel\[data-preset-picker\]\{[^}]*height:var\(--bpc-add-full-height\);[^}]*max-height:var\(--bpc-add-full-height\)/);
+  assert.match(样式, /--bpc-add-full-height:min\(530px,calc\(100vh - 150px\)\)/);
+  assert.match(样式, /\.bpc-add-panel\{[^}]*height:var\(--bpc-add-full-height\)/, '旧表单的固定高度不变');
+  assert.match(样式, /\.bpc-add-panel\[data-preset-picker\] \.bpc-add-side\{[^}]*overflow:auto/, '超过高度上限时滚动浏览卡片');
+  assert.match(样式, /\.bpc-add-preset-card \.bpc-add-kind\{[^}]*box-shadow:none/);
+  assert.match(样式, /\.bpc-add-kind\{[^}]*height:88px/);
+  assert.match(样式, /\.bpc-add-preset-card \.bpc-add-preset-more\{[^}]*border-style:dashed/);
+  assert.match(样式, /header button:last-child\{flex:none/, '窄板关闭按钮不被宽标题挤掉');
+  assert.ok(样式.indexOf('.bpc-add-panel[data-preset-picker]{border-color:') > 样式.indexOf('.bpc-add-panel{box-shadow:0 2px 4px'), '专家板轻投影覆盖通用重阴影');
+});
+
+test('三个方向的取景只围绕统一操作区，选项卡和表单在画面内', () => {
+  const 源 = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
+  const 起 = 源.indexOf('            const 面板盒 ='), 止 = 源.indexOf('            if (空白加号', 起);
+  assert.ok(起 >= 0 && 止 > 起);
+  const 取镜 = (W, 预设网格, 虚, 等选择 = false) => {
+    const 区 = { W, H: 700, L: 32, T: 70, r: { height: 820 } };
+    const 尺寸 = 加节点面板尺寸(W, 200, 预设网格, 等选择);
+    const hh = 等选择 ? 426 : 530;
+    const 目标卡 = { l: 1100, r: 1100 + 尺寸.卡宽, t: 500, b: 588, w: 尺寸.卡宽, h: 88 };
+    const 目标钉 = 节点加号锚点(目标卡);
+    const 对话目标 = 对话操作位置(目标卡, W);
+    const w = 等选择 ? 尺寸.卡宽 : 尺寸.卡宽 + 加节点选项间距 + 尺寸.宽;
+    const p = { 左: 目标钉.r + 加节点出线距, 上: 目标钉.t + (目标钉.h - hh) / 2 };
+    const 值 = runInNewContext(源.slice(起, 止) + '\n({ dx, dy })', {
+      目标钉, p, w, hh, 目标卡, 对话目标, 对话行: { offsetHeight: 30 },
+      预设网格, 虚, 节点新建: true, 区, 偏x: 0, 偏y: 0,
+    });
+    for (const 左 of [目标卡.l, 对话目标.左, p.左]) assert.ok(左 + 值.dx >= 区.L - 0.001);
+    for (const 右 of [目标卡.r, 对话目标.左 + 对话目标.宽, p.左 + w]) assert.ok(右 + 值.dx <= 区.L + 区.W + 0.001);
+    assert.ok(p.上 + 值.dy >= 区.T && p.上 + hh + 值.dy <= 区.T + 区.H);
+    return { ...值 };
+  };
+  for (const W of [1216, 1036, 800, 636]) for (const 网格 of [true, false]) {
+    assert.deepEqual(取镜(W, 网格, true), 取镜(W, 网格, false));
+  }
+  for (const 虚 of [true, false]) {
+    const 初始 = 取镜(1216, true, 虚, true);
+    assert.equal(取镜(1216, false, 虚).dx - 初始.dx, -(加节点选项间距 + 440) / 2);
+    assert.equal(取镜(1216, true, 虚).dx - 初始.dx, -(加节点选项间距 + 662) / 2);
+  }
+  assert.match(源, /版式变化 = [^\n]+加在\.等选择 !== 等选择/);
+  assert.match(源, /if \(!加在\.居中过 \|\| 版式变化 \|\| 尺寸越界\)/);
+  assert.match(源, /显示分点 = q && !对话操作选中/);
+  assert.match(源, /对话位置\(c, q\)/);
+  const 样式 = readFileSync(new URL('./节点身份.css', import.meta.url), 'utf8');
+  assert.match(样式, /data-awaiting-choice\]>\.bpc-add-panel\{display:none\}/);
+  assert.match(样式, /nbrick\.is-add-ghost:not\(\.is-add-origin\)\{z-index:2/);
+  assert.match(样式, /nbrick\.is-add-origin\{z-index:41/);
+  assert.match(样式, /bpc-add-veil\{[^}]*z-index:40/);
+});
+
+test('更多专家入口走商店浏览事件而不打开新建专家编辑器', () => {
+  const 源 = readFileSync(new URL('./画布.js', import.meta.url), 'utf8');
+  const 起 = 源.indexOf('const 打开专家商店 ='), 止 = 源.indexOf('const 新建自定义节点 =', 起);
+  assert.ok(起 >= 0 && 止 > 起);
+  for (const 有设置页 of [true, false]) {
+    const tabs = [], events = [], latest = { current: {} };
+    const 打开 = runInNewContext(源.slice(起, 止) + '\n打开专家商店', {
+      latest, clearTimeout() {}, setAddNodeTab: 有设置页 ? tab => tabs.push(tab) : null,
+      window: { dispatchEvent: event => events.push(event) }, Event, CustomEvent,
+    });
+    打开();
+    assert.deepEqual(tabs, []);
+    assert.deepEqual(events.map(event => event.type), ['blueprint-open-left-tab']);
+    assert.deepEqual({ ...events[0].detail }, { tab: 'node-store', 浏览: true });
+  }
+});
+
+test('加节点的英文对话按钮用短文案，导入页仍使用完整标题', () => {
+  const 源 = readFileSync(new URL('../../../viewer/界面语言.js', import.meta.url), 'utf8').replace(/^export /gm, '');
+  const 英文表 = JSON.parse(readFileSync(new URL('../../../viewer/英文.json', import.meta.url), 'utf8'));
+  const 语言 = runInNewContext(源 + `
+    登记英文(英文表);
+    界面语言.locale = { getLocale: () => ({ active: 'en' }) };
+    ({ 当前语言, 译, 译境 });
+  `, { 英文表 });
+  const { 画 } = 画表单({ 上一层: 'N1' }, { 导入会话: true }, { 语言 });
+  const 初始 = 画();
+  const 导入 = 有字的按钮(初始, 'Import chat'), 分支 = 有字的按钮(初始, 'Branch');
+  assert.equal(导入.props['data-conversation-action'], 'import');
+  assert.equal(分支.props['data-conversation-action'], 'branch');
+  assert.match(分支.props.title, /last completed turn/);
+  导入.props.onClick();
+  assert.equal(找(画(), n => n.type === 'strong' && n.children[0] === 'Import conversation').children[0], 'Import conversation');
 });
 
 test('从加号导入旧对话，保留选中的母节点位置', async () => {
@@ -256,7 +583,9 @@ test('从加号导入旧对话，保留选中的母节点位置', async () => {
   const { 画, 提交们 } = 画表单(目标, { 导入会话: true }, 设置);
   const 初 = 画();
   const 选择 = 找(初, n => n.props.className === 'bpc-add-choices');
-  const [导入钮, 卡片, 分支钮] = 选择.children;
+  const [入口行, 卡片] = 选择.children;
+  assert.equal(入口行.props.className, 'bpc-add-conversation-actions');
+  const [导入钮, 分支钮] = 入口行.children;
   const 面板 = 找(初, n => n.props.className === 'bpc-add-panel');
   assert.equal(导入钮, 有字的按钮(选择, '导入对话'));
   assert.equal(有字的按钮(面板, '导入对话'), undefined);
@@ -264,7 +593,7 @@ test('从加号导入旧对话，保留选中的母节点位置', async () => {
   assert.equal(导入钮.props['data-conversation-action'], 'import');
   assert.equal(标志Of(导入钮), undefined);
   assert.equal(卡片.children[0], 有字的按钮(卡片, '自定义节点'));
-  assert.equal(卡片.children[1].props.role, 'separator');
+  assert.ok(有字的按钮(卡片, 'DeepSeek Harness'));
   assert.equal(分支钮.props['data-conversation-action'], 'branch');
   导入钮.props.onClick();
   assert.equal(有字的按钮(画(), '导入为新节点').props.disabled, true);
@@ -293,6 +622,23 @@ test('从加号导入旧对话，保留选中的母节点位置', async () => {
   assert.deepEqual({ ...提交们[0] }, { 动作: '导入外部会话', 上一层: 'N7', 来源: 'codex', id: 'old-thread' });
   assert.equal(有字的按钮(画表单({ ...目标, 模板预览: true }, { 导入会话: true }, 设置).画(), '导入对话'), undefined);
   assert.equal(有字的按钮(画表单(目标, {}, 设置).画(), '导入对话'), undefined);
+});
+
+test('导入为并行母节点时，保留原会话和点中的子节点，继续显示将连接的子节点数', async () => {
+  const 目标 = { 上一层: null, 插在前面: 'N14', 前加目标: 'N14', 前加范围: { 母们: ['N12'], 子们: ['N14', 'N16', 'N13'] } };
+  const { 画, 提交们 } = 画表单(目标, { 导入会话: true }, { 项目路径: '/projects/游戏', fetch: async url => {
+    const 问 = new URLSearchParams(url.split('?')[1]);
+    const value = 问.has('导入来源') ? 本机导入来源 : 问.has('预览导入会话') ? { agent: 'Codex' }
+      : { 会话们: [{ id: 'old-thread', title: '旧任务' }], 更多: false };
+    return { json: async () => ({ ok: true, value }) };
+  } });
+  有字的按钮(画(), '导入对话').props.onClick();
+  await new Promise(setImmediate);
+  await 找(画(), n => n.props.className === 'bpc-import-session').props.onClick();
+  assert.ok(找(画(), n => n.type === 'p' && n.children.includes('旧任务 → 3 个子节点')));
+  assert.equal(有字的按钮(画(), '导入为母节点').props.disabled, false);
+  await 提交表单(画());
+  assert.deepEqual({ ...提交们[0] }, { 动作: '导入前置会话', 上一层: null, 来源: 'codex', id: 'old-thread', 插在前面: 'N14' });
 });
 
 test('首页与顶层加号可以导入旧对话，只有接在已有节点下面时才有分支', async () => {
@@ -369,20 +715,17 @@ test('分支使用独立按钮，沿用母节点 Agent 和模型并提交已预�
   });
   const 初 = 画();
   const 选择 = 找(初, n => n.props.className === 'bpc-add-choices');
-  const [卡片, 分支] = 选择.children;
+  const [对话行, 卡片] = 选择.children;
+  const [分支] = 对话行.children;
   assert.equal(分支, 有字的按钮(初, '从此节点分支'));
   assert.equal(有字的按钮(卡片, '从此节点分支'), undefined);
   assert.equal(分支.props['data-conversation-action'], 'branch');
   assert.equal(初.props['data-has-conversation-actions'], '');
   assert.equal(卡片.children[0], 有字的按钮(卡片, '自定义节点'));
-  assert.equal(卡片.children[1].props.role, 'separator');
-  assert.equal(卡片.children[2], 有字的按钮(卡片, 'DeepSeek Harness'));
+  assert.ok(有字的按钮(卡片, 'DeepSeek Harness'));
   assert.equal(找(初, n => n.props.className === 'bpc-add-masters'), undefined);
-  assert.ok(找(初, n => n.type === 'input'));
+  assert.equal(找(初, n => n.type === 'input'), undefined);
   assert.equal(找(初, n => n.props.role === 'switch'), undefined);
-  const 普通表单 = 画();
-  找(普通表单, n => n.type === 'textarea').props.onChange({ target: { value: '普通节点的说明' } });
-  找(普通表单, n => n.type?.name === '节点模型块').props.set选({ provider: 'deepseek', model: 'example-model' });
   有字的按钮(画(), '从此节点分支').props.onClick();
   await new Promise(setImmediate);
   const 填写 = 画();
@@ -416,17 +759,20 @@ test('同级入口和子节点入口各自说明分支来源，预览和提交�
     { node_id: 'N1', 上一层: 'N0', 名字: '故事背景', 分支: true },
   ];
   for (const [同层, 母, 入口, 表单名, 位置] of [
-    [true, 节点们[0], '从母节点分支', '新建同级节点', '母节点「制作王国风格游戏 Demo」'],
+    [true, 节点们[0], '从母节点分支', '新建并行节点', '母节点「制作王国风格游戏 Demo」'],
     [false, 节点们[1], '从此节点分支', '新开一个节点', '接在「故事背景」后面'],
   ]) {
     const 来源们 = [];
     const { 画, 提交们 } = 画表单({
-      上一层: 母.node_id, 名字: 母.名字, 节点们, 同层,
+      上一层: 母.node_id, 名字: 母.名字, 节点们, 同层, 并行目标: 同层 ? 'N1' : null,
     }, null, { fetch: async url => {
       来源们.push(new URL(url, 'http://blueprint.test').searchParams.get('分支来源'));
       return { json: async () => ({ ok: true, value: { 可继承: true } }) };
     } });
     const 标题 = () => 找(画(), n => n.type === 'header');
+    assert.equal(标题().children[0].children[0], 表单名);
+    assert.equal(标题().children[1].children[0], 位置);
+    有字的按钮(画(), '自定义节点').props.onClick();
     assert.equal(标题().children[0].children[0], 表单名);
     assert.equal(标题().children[1].children[0], 位置);
     const 分支 = 有字的按钮(画(), 入口);
@@ -438,6 +784,8 @@ test('同级入口和子节点入口各自说明分支来源，预览和提交�
     assert.equal(找(画(), n => n.type === 'input').props.value, `${母.名字}分支${同层 ? '2' : '1'}`);
     await 提交表单(画());
     assert.equal(提交们[0].上一层, 母.node_id);
+    assert.equal(提交们[0].动作, 同层 ? '新建并行对话分支' : '新建对话分支');
+    assert.equal(提交们[0].并行目标, 同层 ? 'N1' : undefined);
   }
 });
 
@@ -464,16 +812,13 @@ test('分支名由母节点名和序号生成，旧命名与已改名的分支�
   assert.equal(提交们[0].名字, '我自己的分支名');
 });
 
-test('从对话分支切回 DeepSeek Harness，直接使用普通节点表单', async () => {
+test('从对话分支切回 DeepSeek Harness，打开普通 Agent 的表单', async () => {
   const { 画, 提交们 } = 画表单({ 上一层: 'N1' });
   有字的按钮(画(), '从此节点分支').props.onClick();
   await new Promise(setImmediate);
   有字的按钮(画(), 'DeepSeek Harness').props.onClick();
-  assert.equal(找(画(), n => n.props.className === 'bpc-add-masters'), undefined);
-  const 名字 = 找(画(), n => n.type === 'input');
-  assert.equal(名字.props.value, '');
-  名字.props.onChange({ target: { value: '接下来的工作' } });
-  await 提交表单(画());
+  assert.ok(找(画(), n => n.type === 'input'));
+  await 填名字并提交(画);
   assert.equal(提交们[0].类型, '普通');
   assert.equal('大师' in 提交们[0], false);
   assert.equal('继承上下文' in 提交们[0], false);
@@ -739,8 +1084,8 @@ test('Antigravity 换模型先等待新模型报告，再显示它的思考档',
   assert.deepEqual(请求们, ['/studio/api/subagents/models?agent=antigravity', '/studio/api/subagents/models?agent=antigravity&model=gemini-other']);
 });
 
-test('Pi 新建节点和编辑节点只保存改过的模型设置', async () => {
-  const 新建 = 画表单({ 上一层: 'N1' }, { 外部们: [{ 键: 'pi' }] });
+test('Pi 模板预览新建节点和编辑节点只保存改过的模型设置', async () => {
+  const 新建 = 画表单({ 上一层: 'N1', 模板预览: true }, { 外部们: [{ 键: 'pi' }] });
   有字的按钮(新建.画(), 'Pi').props.onClick();
   const 表单 = 新建.画();
   找(表单, n => n.type === 'input').props.onChange({ target: { value: '材质核查' } });
@@ -806,6 +1151,14 @@ test('打开换类型表单时读回节点设定，切换 Agent 保留全文，�
   await latest.current.开换类型('N2');
   assert.equal(latest.current.加在.换类型.初.关键信息, 正文);
   assert.equal(读取们.length, 2, '预览使用本地草稿');
+  await latest.current.开换类型('N2');
+  latest.current.模板预览 = { 名:'场景制作模板', 节点们: [{ 键:'N2', 描述:'卡片简介' }] };
+  应答 = { ok:true, value:正文 };
+  await latest.current.开换类型('N2');
+  const [模板分工] = 读取们.at(-1);
+  assert.equal(模板分工.searchParams.get('模板分工'), '场景制作模板');
+  assert.equal(模板分工.searchParams.get('编号'), 'N2');
+  assert.equal(latest.current.加在.换类型.初.关键信息, 正文);
 });
 
 test('建好后的编号：后台给了照后台；没给照图上最大号加一，灰的不算', () => {

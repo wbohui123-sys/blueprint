@@ -48,12 +48,12 @@ function fixture(z = 1, options = {}) {
   return { api, update, advance, flush: () => advance(90), moves, jobs, setCamera: value => { current = value; } };
 }
 
-test('项目进入镜头同时还原位置与缩放，整图避开左右面板并保留屏幕留白', () => {
-  for (const bounds of [root, grown, { ...grown, x1: 8000, y1: 12000 }]) {
-    for (const box of [area, { ...area, L: 40, W: 680 }, { ...area, L: 700, W: 300, H: 240 }]) {
+test('打开可完整显示的图纸时居中，避开左右面板并保留屏幕留白', () => {
+  for (const bounds of [root, { ...root, x1: 840, y1: 560 }]) {
+    for (const box of [area, { ...area, L: 40 }]) {
       const camera = 图纸进入镜头(bounds, box);
       centered(bounds, box, camera);
-      assert.ok(camera.z > 0 && camera.z <= 1);
+      assert.ok(camera.z >= .65 && camera.z <= 1);
       assert.ok(camera.x + bounds.x0 * camera.z >= box.L + 24 - 1e-8);
       assert.ok(camera.x + bounds.x1 * camera.z <= box.L + box.W - 24 + 1e-8);
       assert.ok(camera.y + bounds.y0 * camera.z >= box.T + 24 - 1e-8);
@@ -63,6 +63,21 @@ test('项目进入镜头同时还原位置与缩放，整图避开左右面板�
   assert.equal(图纸进入镜头(root, area).z, 1, '小项目最多使用原大显示');
   assert.equal(图纸进入镜头(root, { ...area, W: 0 }), null);
   assert.equal(图纸进入镜头(null, area), null);
+});
+
+test('打开长图或宽图时按 65% 显示根卡，避免视野落在远处空白', () => {
+  const focus = { x: 164, y: 44 };
+  for (const bounds of [{ ...root, y1: 4300 }, { ...root, x1: 4300 }]) {
+    const f = fixture(1.6, { enabled: false, frameOnEntry: true });
+    f.update({ bounds, focus });
+    const camera = f.moves[0];
+    assert.equal(camera.z, .65);
+    assert.ok(camera.x + root.x0 * camera.z >= area.L + 24 - 1e-8);
+    assert.ok(camera.y + root.y0 * camera.z >= area.T + 24 - 1e-8);
+    assert.ok(camera.x + root.x1 * camera.z <= area.L + area.W - 24);
+    assert.ok(camera.y + root.y1 * camera.z <= area.T + area.H - 24);
+    f.api.dispose();
+  }
 });
 
 test('关闭持续取景也在每次打开项目时双归位，同项目补发、切线和手动操作不重复归位', () => {
@@ -171,10 +186,12 @@ test('到期时处于选择或隐藏状态则不移动，恢复可见后才居�
   f.api.manual(); f.api.dispose(); f.advance(15_000); assert.equal(f.jobs.size, 0); assert.equal(f.moves.length, 3);
 });
 
-test('图纸横排还是竖排记在这台电脑上；读不出就按竖排', async () => {
-  const { 读图纸方向, 记图纸方向 } = await import('./图纸自动取景.js');
-  const 存 = new Map(), storage = { getItem: k => 存.get(k) ?? null, setItem: (k, v) => 存.set(k, v) };
-  assert.equal(读图纸方向(storage), '竖');
-  记图纸方向('横', storage); assert.equal(读图纸方向(storage), '横');
-  assert.equal(读图纸方向({ getItem() { throw new Error('不让读'); } }), '竖');
+test('项目树的图纸方向优先，未设置时兼容旧偏好，读不出时默认竖排', async () => {
+  const { 读图纸方向 } = await import('./图纸自动取景.js');
+  const 旧 = { getItem: k => k === 'blueprint.canvas.direction' ? '横' : null };
+  const 禁用 = { getItem() { throw new Error('不让读'); } };
+  assert.equal(读图纸方向({ 图纸方向: '竖' }, 旧), '竖');
+  assert.equal(读图纸方向({ 图纸方向: '横' }, 禁用), '横');
+  assert.equal(读图纸方向({}, 旧), '横');
+  assert.equal(读图纸方向({}, 禁用), '竖');
 });

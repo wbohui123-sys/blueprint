@@ -36,7 +36,7 @@ export async function apply(ctx) {
 function dsh基() {
   for (const 参 of process.argv) {
     const 路 = String(参 ?? '')
-    if (路.includes('/node_modules/@deepseek-ai/') && /\.[cm]?js$/.test(路)) return pathToFileURL(路).href
+    if (路.replaceAll('\\', '/').includes('/node_modules/@deepseek-ai/') && /\.[cm]?js$/.test(路)) return pathToFileURL(路).href
   }
   return null
 }

@@ -20,7 +20,7 @@ import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { 开信息库, 信息库路径, 文档夹 } from './内核/库.js'
 import { 会话的节点 } from './内核/节点.js'
-import { 后台工具环境, 后台工具命令 } from './后台工具.js'
+import { 后台工具环境, 后台工具命令, Windows后台工具环境 } from './后台工具.js'
 import { 流水夹路径 } from './记忆/流水.js'
 import { 快照夹 } from './快照.js'
 import { 记忆目录 } from './记忆/梦.js'
@@ -76,10 +76,10 @@ export function 共用缓存位置(home = homedir()) {
 
 /** 用户的私人文件夹：先拒，macOS 就不会一个个弹框问（10-23）。只写字面路径，宿主自己去解析也会惊动系统。 */
 export function 用户私人位置(home = homedir()) {
-  if (!是Mac) return ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos', 'OneDrive', '.dsh/sessions'].map(name => join(home, name))
+  if (!是Mac) return ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos', 'OneDrive', '.dsh/sessions', '.blueprint-media-cli'].map(name => join(home, name))
   return [...['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Movies',
     'Library/Containers', 'Library/Group Containers', 'Library/Mobile Documents', 'Library/CloudStorage',
-    'Library/Application Support/AddressBook', 'Library/Calendars', '.dsh/sessions'].map(name => join(home, name)), '/Volumes']
+    'Library/Application Support/AddressBook', 'Library/Calendars', '.dsh/sessions', '.blueprint-media-cli'].map(name => join(home, name)), '/Volumes']
 }
 
 /** 原话流水夹的真路径（Seatbelt 规则要真路径）；还没有这个夹就用原路径，不替它建（第一次记原话时才建）。 */
@@ -164,7 +164,10 @@ export function 隔离规则(范围) {
 export function 隔离命令(spec, 范围) {
   let cwd
   try { cwd = 许可(范围, spec.cwd || 范围.根, false, 范围.根, true) } catch { cwd = 范围.写[0] }
-  if (!是Mac) return { ...spec, cwd, env: { ...(spec.env || process.env), BLUEPRINT_PROJECT_ROOT: 范围.根 } }
+  if (!是Mac) {
+    const env = { ...(spec.env || process.env), BLUEPRINT_PROJECT_ROOT: 范围.根 }
+    return { ...spec, cwd, env: process.platform === 'win32' ? Windows后台工具环境(env) : env }
+  }
   // 后台窗口保护（流 149）：先换上后台入口（Godot、浏览器、open 的包装和原生库），再关进 Seatbelt。
   const 后台环境 = 后台工具环境(范围.根, spec.env)
   const argv = 后台工具命令(spec.argv, 后台环境)

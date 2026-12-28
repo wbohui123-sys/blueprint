@@ -18,15 +18,22 @@
  * 要么归进「未画出」并逐类报数。三个筐加起来必须等于事件总数,由历史 API 保留诊断计数。
  */
 
-import { readFile, readdir, mkdir, stat, open, rmdir, copyFile, writeFile, rename } from 'node:fs/promises'
+import { readFile, readdir, mkdir, stat, open, copyFile, writeFile, rename } from 'node:fs/promises'
 import { existsSync, readdirSync, rmSync, mkdirSync, realpathSync } from 'node:fs'
-import { 创建图纸实时 } from './图纸实时.js'
+import { 创建图纸实时, 创建图纸存档 } from './图纸实时.js'
 import { 读树账本 } from './树账本.js'
 import { 创建树摘要盘 } from './树摘要盘.js'
 import { 创建会话快照读取 } from './会话快照读取.js'
+import { 完整路径, 目录键 } from '../../defaults/src/项目路径.js'
 import { 接项目分组 } from './项目分组.js'
 import { 项目名称HTTP } from './项目名称入口.js'
-import { 平台HTTP, 大师HTTP, 外部工具可用 } from './平台入口.js'
+import { 平台HTTP, 大师HTTP, 外部工具可用, 项目随首节点, 检查模板环境 } from './平台入口.js'
+import { 版本HTTP, 展示HTTP } from './版本发布.js'
+import { 读DeepSeek署名 } from './DeepSeek余额.js'
+import { 市场账号HTTP, 读市场署名 } from './市场账号.js'
+import { 记录作品使用 } from './商店状态.js'
+import { 商店HTTP } from './商店入口.js'
+import { 评价HTTP } from './商店评价.js'
 import { DSH对话消息, DSH对话设置 } from './本机会话来源.js'
 import { 记忆HTTP } from './记忆入口.js'
 import { 读项目名称, 项目显示名 } from './借来的/项目名称.js'
@@ -41,7 +48,7 @@ import {
   Blueprint号, 父号, 名册, 我是谁, 会话的模型, 全局模型, 改模型, 壳文, 读到的文件, 项目会话, 座位们Of, 座位记忆Of,
 } from './名册视图.js'
 /* 建项目、打开已有文件夹、删除项目：新系统版在 `新项目.js`（读 信息.db）；旧功能的桩在 `旧功能桩.js`；旧包里的纯小工具拷在 `借来的/`。 */
-import { 建项目, 打开文件夹, 空名字, 删除项目 } from './新项目.js'
+import { 建项目, 打开文件夹, 空名字, 删除项目, 工作区目录 } from './新项目.js'
 import { 准备节点续工, 停下等回条, 拼公共前缀, 节点提示身份, 自动批准, 外部run清单, 听外部run变化, 停外部run, 停项目外部run, 外部在跑 } from './旧功能桩.js'
 import { 数据根, 项目存储, 项目位置们, 项目父目录, 项目路径 as 项目夹, 文字路径 } from './借来的/路径.js'
 import { 用户技能夹 } from '../../host/src/专家.js'
@@ -49,16 +56,22 @@ import { 选单会话模型 } from '../../host/src/模型.js'
 import { 技能根们, 扫技能, 接插件技能, 改开关 } from '../../host/src/技能总表.js'
 import { 设分工接口 } from '../../defaults/src/外部agent/分工MCP.js'
 import { 开分工服务 } from './分工服务.js'
-import { 模板草稿夹, 模板Of, 用模板 as 照模板开 } from '../../host/src/模板.js'
+import { 模板草稿夹, 准备应用模板, 使用项目图纸, 模板模型Of } from '../../host/src/模板.js'
+import { 接图纸大师证据 } from '../../host/src/图纸大师工具.js'
+import { 图纸大师HTTP } from './图纸大师入口.js'
+import { 图纸大师上下文, 图纸大师来源号, 图纸大师证据 } from './图纸大师上下文.js'
+import { 打开图纸编辑稿 } from './图纸编辑稿.js'
+import { 打开提炼草稿 } from './图纸大师草稿.js'
 import { 信息库路径, 开信息库 as 开内核库, 节点们 as 内核节点们, 会话的节点 as 内核会话的节点, 会话的队员, 记队员, 记队员结束, 是队员号, 队员Of as 内核队员Of, 节点模型, 设节点模型 } from '../../defaults/src/index.js'
 import { Codex队员在跑, Codex队员停, Codex队员说 } from '../../defaults/src/外部agent/Codex会话.js'
 import { Claude队员在跑, Claude队员停, Claude队员说 } from '../../defaults/src/外部agent/Claude会话.js'
 import { 项目存储HTTP } from './项目存储入口.js'
 import { 项目请求上限 } from './借来的/项目附件.js'
+import { Windows保留文件名 } from './借来的/Windows文件名.js'
 import { 纸条等待事件, 条件等待事件, 是用户续工输入, 是回话停下, 是用户回话, 是开工调用, 调的工具, 子run提供方们, 节点本体技能名, 退役技能名 } from './借来的/杂项.js'
 import { 扫问答, 写问答, 验人工回答 } from './借来的/问答.js'
 import { 接问答链, 创建恢复送答, 标记提醒已读 } from './问答链.js'
-import { dirname, resolve, join, basename, isAbsolute, sep } from 'node:path'
+import { dirname, resolve, join, basename, isAbsolute, sep, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomUUID, createHash } from 'node:crypto'
 import { 产物路径, 续产物引用, 定位产物引用, 产物范围, 汇集产物, 安全产物文件, 允许打开, 打开本地产物 } from './产物.js'
@@ -70,7 +83,7 @@ import { 发送预览文件 } from './预览.js'
 import { createConnectionManager, connectionHandler } from './连接.js'
 import { 接Magpie模型 } from './Magpie模型.js'
 import { 项目操作会话, 检查项目操作 } from './项目操作.js'
-import { 树Of, 是外部类型, 状态表 } from './新名册.js'
+import { 树Of, 是外部类型, 状态表, 设项目模型 } from './新名册.js'
 import { 对账回话提醒 } from './回话提醒.js'
 import { assembleAssistantStream, lastAssistantStreamChunk } from '@deepseek-ai/dsh-llm'
 import { nativeFileManager, openNativePath } from '@deepseek-ai/dsh-native-command'
@@ -1834,7 +1847,7 @@ export function seatTree(by, ids, root, evsById, 等你, 册, 等着, 退了, �
       /* 三行字的分工（2026-08-25 用户定）：小词块＝座位名（渲染器认 `座位` 那个字，
          认不出的原样印），r1＝Blueprint 写任务名称、子写角色名称（派活的人取的），r2＝工作内容（10 字以内，
          Blueprint 座位固定），验收＝镜像卡那一行（18 字以内，派活的人写的；Blueprint＝图景头一行）。 */
-      r1: id === root ? (String(r.cwd || '').split('/').filter(Boolean).pop() || '（无文件夹）')
+      r1: id === root ? (basename(String(r.cwd || '')) || '（无文件夹）')
                       : (我.name || '（还没落分工手册）'),
       /* r2 ＝ 工作内容，**所有座位一个出处：名册**。Blueprint 那一行由建项目时机器落的
          《登记·0》给（2026-08-31 之前这儿对 Blueprint 写死一句，现在 Blueprint 跟别人一样了）。 */
@@ -2636,6 +2649,7 @@ export function apply(ctx, config) {
 
   /** @type {Set<import('node:http').ServerResponse>} */
   const clients = new Set()
+  const 增量图纸连接 = new WeakSet()
   const busy = new Map()        /* sessionId → 当前轮的开跑时刻；运行与否读原生 Agent.status */
   const openTurns = new Map()   /* sessionId → 真实 turn/start 的数字轮号；收件盒消息不用它 */
   const lastActive = new Map()  /* sessionId → 最近一条事件的时刻 */
@@ -2646,12 +2660,22 @@ export function apply(ctx, config) {
   const 排队 = new Map()
 
   let 图纸流, 工作计时
-  const send = (frame) => {
+  const send = (frame, delta = null) => {
     if (frame.type === 'blueprint.ask' || frame.type === 'blueprint.ask_done') 工作计时?.刷新(frame.session)
     if (['blueprint.busy', 'blueprint.ask', 'blueprint.ask_done', 'blueprint.entry',
       'blueprint.external_changed'].includes(frame.type)) 图纸流?.update(frame.session)
-    const line = `data: ${JSON.stringify(frame)}\n\n`
-    for (const res of clients) { try { res.write(line) } catch { clients.delete(res) } }
+    let line, deltaLine
+    for (const res of clients) {
+      try {
+        if (delta?.type === 'blueprint.tree_delta' && 增量图纸连接.has(res)) {
+          deltaLine ??= `data: ${JSON.stringify(delta)}\n\n`
+          res.write(deltaLine)
+        } else {
+          line ??= `data: ${JSON.stringify(frame)}\n\n`
+          res.write(line)
+        }
+      } catch { clients.delete(res) }
+    }
   }
   /* 等你回话的提醒（10-26 协 6，`回话提醒.js`）：节点在对话里问用户、只等用户输入的等待，各发一帧给桌面通知和角标；等到了就收。
      出处只有名册：每一轮开始、结束时照这个项目的名册对一次账，起来时把各项目对一遍（重启前挂着的也补上），重连时补发。 */
@@ -2719,7 +2743,7 @@ export function apply(ctx, config) {
     externalProjects: () => 外部run清单().map(row => row.根),
     seed: async (root, before) => {
       const rows = await listSessions()
-      const anchor = rows.find(row => row.cwd && resolve(row.cwd) === root)
+      const anchor = rows.find(row => row.cwd && relative(root, row.cwd) === '')
       if (!anchor) return 0
       const members = 项目操作会话(rows.map(row => ({ ...row, sessionId: row.id,
         parentSessionId: row.parentSession })), anchor.id)
@@ -3178,8 +3202,8 @@ export function apply(ctx, config) {
 
   /* `范围` ＝ 项目文件夹：只要这个文件夹里的会话（节点会话都开在项目根上），名册投影只读这一个项目。 */
   async function listSessions(新鲜 = false, 范围 = '') {
-    const 根 = 范围 ? resolve(String(范围)).replace(/\/+$/, '') : ''
-    const 在范围 = cwd => !根 || (!!cwd && (resolve(String(cwd)) === 根 || resolve(String(cwd)).startsWith(根 + '/')))
+    const 根 = 范围 ? resolve(String(范围)) : ''
+    const 在范围 = cwd => !根 || (!!cwd && 项目内产物路径(根, String(cwd)) !== null)
     let headers = [], 快照们 = []
     try {
       /* dsh 0.1.5 起 `list()` 回的是快照 `{header, revision, sizeBytes}`，头包在 `header` 里
@@ -3556,7 +3580,7 @@ export function apply(ctx, config) {
     try {
       const all = await listSessions(), g = await 项目文件夹(want)
       if (g.错) return json(res, 404, { ok: false, message: g.错 })
-      const sessions = all.filter(s => s.cwd && resolve(s.cwd) === g.dir)
+      const sessions = all.filter(s => s.cwd && relative(g.dir, s.cwd) === '')
       const roster = await 名册c(join(g.dir, 文档夹名))
       const selected = 产物范围(sessions, want, roster, scope)
       const refs = [], warnings = []
@@ -3589,7 +3613,7 @@ export function apply(ctx, config) {
         return json(res, 200, {ok:true, session:want, warnings:[], ...page})
       }
       const scope = ['self','project'].includes(params.get('scope')) ? params.get('scope') : 'branch'
-      const all = await listSessions(), sessions = all.filter(s => s.cwd && resolve(s.cwd) === g.dir)
+      const all = await listSessions(), sessions = all.filter(s => s.cwd && relative(g.dir, s.cwd) === '')
       const roster = await 名册c(join(g.dir, 文档夹名)), selected = 产物范围(sessions, want, roster, scope)
       const refs = [], stamps = [], warnings = []
       for (const s of selected) {
@@ -3830,7 +3854,7 @@ export function apply(ctx, config) {
 
     /* 这个项目的会话们 ＝ cwd 就是这个项目文件夹的(Blueprint、派出去的、支线都在内)。 */
     const 我的 = sessions.filter((s) => {
-      try { return resolve(String(s.cwd || '')) === g.dir } catch { return false }
+      try { return !!s.cwd && relative(g.dir, String(s.cwd)) === '' } catch { return false }
     })
     const Blueprint会话 = 我的.find(s => s.projectRootSession === s.id)?.id || 我的.find(s => !s.parentSession)?.id || chosen
 
@@ -3911,7 +3935,7 @@ export function apply(ctx, config) {
     }
 
     json(res, 200, {
-      ok: true, session: chosen, Blueprint会话, 项目名: g.dir.split('/').pop(), 流, 等待, 待完成,
+      ok: true, session: chosen, Blueprint会话, 项目名: basename(g.dir), 流, 等待, 待完成,
       ...(等待挂 ? { 等待挂 } : {}),
     })
   }
@@ -4159,6 +4183,7 @@ export function apply(ctx, config) {
         const ids = new Set(sessionIds)
         for (const record of [...持久问题.values()]) if (ids.has(record.frame.session)) 关闭问题(record, 'cancelled')
       } })
+      工作计时.forget(root)
       图纸流?.forget(root)
       自动停止.forget(resolve(root))
       send({ type: 'blueprint.project_deleted', ...value })
@@ -4390,14 +4415,6 @@ export function apply(ctx, config) {
      路径分隔与保留字符会跑出目录,点开头是隐藏文件,空名字是无名项目。 */
   const BAD_NAME = /[/\\:*?"<>|\u0000-\u001f]/
 
-  /* 座位没开成就把刚建的空文件夹撤掉，不留半拉子。
-     **只删我们自己刚建的那两层，而且只在它们是空的时候** —— rmdir 遇到非空会拒绝，
-     这正是我们要的：里面万一已经有东西了，宁可留着让人看见，也不许递归删。 */
-  async function 回滚(dir) {
-    await rmdir(join(dir, 文档夹名)).catch(() => {})
-    await rmdir(dir).catch(() => {})
-  }
-
   /* ---------------------------------------------- 文件浏览器
      项目根仍从会话的 cwd 认定。每次只列一个目录的直属条目；展开哪一层才读哪一层。
      不递归、不按整个项目的文件总数截断，.git／node_modules 也可以按需展开。
@@ -4450,7 +4467,7 @@ export function apply(ctx, config) {
   async function 认项目({ 项目, session } = {}) {
     const 路 = typeof 项目 === 'string' ? 项目.trim() : ''
     if (路) {
-      if (!isAbsolute(路)) throw new Error('项目要写文件夹的完整路径')
+      if (!完整路径(路)) throw new Error('项目要写文件夹的完整路径')
       const dir = resolve(路)
       if (!existsSync(信息库路径(dir))) throw new Error(`这个文件夹不是 Blueprint 项目：${dir}`)
       return dir
@@ -4462,7 +4479,10 @@ export function apply(ctx, config) {
 
   /** 节点此刻在不在跑：有会话的看 dsh 会话在不在跑；外部节点（codex、claude-code）看它的程序。 */
   // 队员（11-27）：照它自己的程序问——dsh 的看会话在不在跑，Codex 的看它那条 thread 有没有一轮在做。
-  const 队员在跑 = (根, 节) => { const 员 = 内核队员Of(开内核库(String(根)), 节.编号); return !!员 && (员.由 === 'codex' ? Codex队员在跑(根, 员) : 员.由 === 'claude-code' ? Claude队员在跑(根, 员) : 运行.在跑(员.会话)) }
+  const 队员在跑 = (根, 节) => {
+    const 员 = 节.由 ? 节 : 内核队员Of(开内核库(String(根)), 节.编号)
+    return !!员 && (员.由 === 'codex' ? Codex队员在跑(根, 员) : 员.由 === 'claude-code' ? Claude队员在跑(根, 员) : 运行.在跑(员.会话))
+  }
   const 节点在跑 = 根 => 节 => 是队员号(节.编号) ? 队员在跑(根, 节) : 是外部类型(节.类型) ? 外部在跑(根, 节.编号) : !!节.会话 && 运行.在跑(节.会话)
   /** 给图纸的树（新名册.js 的 树Of）。 */
   /** dsh 会话最后一轮没善终（在对话里按停、出错、撞上限、重启切断）→ 卡上算停了：这些不经过卡上的暂停，内核里没有暂停事件（11-24 真跑：对话里按停，卡上写"交了"）。
@@ -4478,24 +4498,10 @@ export function apply(ctx, config) {
   }
   /**
    * 没载进内存的会话（重启以后没点开过的）：照盘上的记录算（11-25 真跑：重启后没点开的节点一律写成"交了"——原来读不到就当跑过、当没断）。
-   * 盘上的只在会话没活着时才用；按 revision 记住，没变就不再读。`预读存档` 在算树之前把这个项目里没载进来的都读一遍。
+   * 与项目计量共用按 revision 落盘的瘦账。它保留了每轮开头和结束原因，重启后不必重新解码整段对话。
    */
-  const 存档事实 = new Map()
-  async function 预读存档(根) {
-    const persistence = ctx.get('sessionPersistence'), 库 = 开内核库(String(根))
-    if (!persistence || !库) return
-    for (const 节 of 内核节点们(库)) {
-      const id = 节.会话 ? String(节.会话) : ''
-      if (!id || 是外部类型(节.类型) || ctx.sessions.get(id)) continue
-      try {
-        const snapshot = await persistence.stat(id)
-        if (!snapshot) { 存档事实.set(id, { 版: null, 跑过: false, 断了: false }); continue }
-        if (存档事实.get(id)?.版 === snapshot.revision) continue
-        const { events } = await 读树账本(persistence, id)
-        if (!ctx.sessions.get(id)) 存档事实.set(id, { 版: snapshot.revision, ...轮事实(events) })
-      } catch { /* 读不出就照旧：当跑过、当没断 */ }
-    }
-  }
+  const 存档 = 创建图纸存档({ ctx, 摘要: 瘦账Of, 轮事实 })
+  ctx.on('session/disposed', session => 存档.失效(String(session.id)))
   /** 一个会话的两样事实：活着的看它自己的事件，没载进来的看盘上记下的。都读不到就当跑过、当没断（照旧）。 */
   const 会话事实 = 节 => {
     // 外部节点（Codex、Claude Code）：没在跑（在跑的状态表先认了「在做」），「外部」里却还写着在做、停了、出错，就是这一轮断了
@@ -4506,23 +4512,37 @@ export function apply(ctx, config) {
       const 们 = ctx.sessions.get(String(节.会话))?.ownEvents?.()
       if (Array.isArray(们)) return 轮事实(们)
     } catch { /* 下面看盘上的 */ }
-    const 存 = 存档事实.get(String(节.会话))
+    const 存 = 存档.查(String(节.会话))
     return 存 ? { 跑过: 存.跑过, 断了: 存.断了 } : { 跑过: true, 断了: false }
   }
   /** 会话开了、一轮都没开过（点卡进对话会先开好会话）→ 算没开始（11-23 真跑：卡上误写"交了"）。 */
   const 会话跑过 = 节 => 会话事实(节).跑过
   const 会话断了 = 节 => 会话事实(节).断了
-  const 项目树 = 根 => 树Of(根, 节点在跑(根), 会话跑过, 会话断了)
-  const 读项目树 = async 根 => { await 预读存档(根); return 项目树(根) }
+  const 项目树 = 根 => {
+    const 记录 = new Map()
+    const 事实 = 节 => {
+      if (!记录.has(节.编号)) 记录.set(节.编号, 会话事实(节))
+      return 记录.get(节.编号)
+    }
+    return 树Of(根, 节点在跑(根), 节 => 事实(节).跑过, 节 => 事实(节).断了)
+  }
+  const 读项目树 = async (根, 后台 = false) => {
+    const 库 = 开内核库(String(根))
+    if (!库) return null
+    const ids = 内核节点们(库).filter(节 => 节.会话 && !是外部类型(节.类型)).map(节 => String(节.会话))
+    await 存档.预读(ids, 后台)
+    return 项目树(根)
+  }
 
   /** GET /api/history?要=树&项目=|session= → { 项目, 名字, 根们, 节点们 }；顺手盯上这个项目，之后变了走 SSE `blueprint.tree`。 */
   async function 树(res, 项目, session) {
     let 根
     try { 根 = await 认项目({ 项目, session }) } catch (error) { return json(res, 200, { ok: false, message: error.message }) }
+    const 名记 = await 读项目名称(根).catch(() => null)
     const 值 = await 读项目树(根)
     if (!值) return json(res, 200, { ok: false, message: '这个文件夹不是 Blueprint 项目' })
-    await 图纸流.track(根, 根, 值)
-    return json(res, 200, { ok: true, 项目: 根, 名字: 项目显示名(await 读项目名称(根).catch(() => null), basename(根)), ...值 })
+    const treeRevision = await 图纸流.track(根, 根, 值)
+    return json(res, 200, { ok: true, 项目: 根, treeRevision, 名字: 项目显示名(名记, basename(根)), ...值 })
   }
 
   /**
@@ -4532,12 +4552,15 @@ export function apply(ctx, config) {
   async function 项目们() {
     const registry = ctx.get('workspaceRegistry')
     if (!registry?.list) return []
-    const 们 = []
+    const 们 = [], 已列 = new Set()
     for (const workspace of registry.list()) {
-      const dir = resolve(String(workspace.path || ''))
-      if (!existsSync(信息库路径(dir)) || 项目删除中(dir)) continue
+      let dir
+      try { dir = 工作区目录(registry, workspace) }
+      catch (error) { ctx.logger?.warn?.(`工作区 ${workspace.id} 目录读取失败：${error.message}`); continue }
+      if (!dir || 已列.has(目录键(dir)) || !existsSync(信息库路径(dir)) || 项目删除中(dir)) continue
+      已列.add(目录键(dir))
       // 编辑模板用的那张（模板草稿夹里）不是项目，不列。
-      if ([resolve(模板草稿夹()), (() => { try { return realpathSync(模板草稿夹()) } catch { return '' } })()].some(夹 => 夹 && (dir + '/').startsWith(夹 + '/'))) continue
+      if ([resolve(模板草稿夹()), (() => { try { return realpathSync(模板草稿夹()) } catch { return '' } })()].some(夹 => 夹 && 项目内产物路径(夹, dir) !== null)) continue
       let 值 = null
       try { 值 = 项目树(dir) } catch { /* 读不出就只列名字 */ }
       const 节点 = Object.values(值?.节点们 || {})
@@ -4559,7 +4582,7 @@ export function apply(ctx, config) {
     if (!id) return { 错: '没说看哪个项目' }
     // 自由蓝图起图纸给左窗的 root 是项目文件夹路径，左窗各页签照旧放在 session 里送来（11-23 真跑：插槽页报"没有工作目录"）：
     // 给的是完整路径、又是 Blueprint 项目，就直接是它。
-    if (isAbsolute(id)) {
+    if (完整路径(id)) {
       const dir = resolve(id)
       if (!existsSync(信息库路径(dir))) return { 错: `这个文件夹不是 Blueprint 项目：${dir}`, 不是项目: true }
       return { dir }
@@ -4571,7 +4594,7 @@ export function apply(ctx, config) {
     } catch (e) {
       return { 错: `读不到这个会话的工作目录：${String((e && e.message) || e)}` }
     }
-    if (!cwd) return { 错: '这个会话没有工作目录 —— 它不是我们建的项目', 不是项目: true }
+    if (!完整路径(cwd)) return { 错: '这个会话没有工作目录 —— 它不是我们建的项目', 不是项目: true }
     const dir = resolve(cwd)
     if (!项目父目录(dir) && !existsSync(信息库路径(dir))) {
       return { 错: `这个会话的工作目录不是 Blueprint 项目（${dir}）`, 不是项目: true }
@@ -4641,7 +4664,7 @@ export function apply(ctx, config) {
     }
     const 截了 = st.size > 文件上限
     json(res, 200, {
-      ok: true, 位置: 位, 名: 位.split('/').pop(), 字节: st.size, 截了,
+      ok: true, 位置: 位, 名: basename(位), 字节: st.size, 截了,
       可写: !!L.卡.可写 && !截了,          /* 截了就不许写 —— 存回去会把后半截抹掉 */
       提示: L.卡.提示 || '',
       文: buf.subarray(0, 文件上限).toString('utf8'),
@@ -4796,7 +4819,7 @@ export function apply(ctx, config) {
    *  ＋ dsh 全局注册表里插件带的（Office 之类）。节点本体、退役的那几份不列；官方 Office 的开关照旧由 Blueprint 的默认开关管。
    *  项目：Skill 页所在的蓝图文件夹（外壳放在 __blueprintShared.当前项目根），给了才列这个项目自己的技能。 */
   const 合法项目 = 项目 => {
-    const p = typeof 项目 === 'string' && isAbsolute(项目) ? resolve(项目) : ''
+    const p = 完整路径(项目) ? resolve(项目) : ''
     try { return p && existsSync(p) ? p : '' } catch { return '' }
   }
   const 藏技能 = 名 => 节点本体技能名.includes(名) || 退役技能名.includes(名)
@@ -4934,11 +4957,22 @@ export function apply(ctx, config) {
     return { 项目: 根, 名字: 显示 }
   }
 
-  /* 新项目（11-22 自由蓝图，工单 2.5）：在保存位置新建一个空文件夹（自己一个 git 仓库）＋信息库（零节点）。
-     不开会话、不发第一句话；回 { 项目, 名字 }，界面打开它的空画布。没写名字就叫「新项目」（有了就「新项目 2」……），名字在画布上改。 */
+  /** 创建空白项目，或校验并写入模板预览后再登记项目。会话由接下来的开工动作创建。 */
   async function createProject(req, res) {
-    const want = await 小请求(req, res)
+    const want = await 小请求(req, res, 项目请求上限)
     if (!want) return
+    let 模板计划, 模型
+    if (want.模板 != null) {
+      try {
+        const { 名, 节点们, 连线们 } = want.模板
+        if (typeof 名 !== 'string' || !Array.isArray(节点们) || !Array.isArray(连线们)) throw new Error('模板预览数据无效')
+        模板计划 = 准备应用模板(名, { 节点们, 连线们, 图纸方向: want.模板.图纸方向, 记版本:true })
+        模型 = 模板模型Of(want.模板.模型)
+        const 缺失 = await 检查模板环境(模板计划.节点们, 模型, { 外部状态: manageSubagents.外部状态,
+          验外部模型: manageSubagents.验模型, 模型目录: connections.modelCatalog })
+        if (缺失) return json(res, 200, { ok: false, ...缺失 })
+      } catch (e) { return json(res, 200, { ok: false, message: e.message }) }
+    }
     const parent = 项目存储.snapshot()
     if (Object.hasOwn(want, '存储版本') && (want.存储版本 !== parent.revision || want.项目位置 !== parent.defaultRoot))
       return json(res, 200, { ok: false, message: '保存位置已更新，请重新确认后创建项目' })
@@ -4950,6 +4984,7 @@ export function apply(ctx, config) {
     const 输入名字 = String(want['名字'] ?? '').trim()
     if (BAD_NAME.test(输入名字)) return json(res, 200, { ok: false, message: '名字里不能有 / \\ : * ? " < > | 这些字符 —— 它要当文件夹名用' })
     if (输入名字.startsWith('.')) return json(res, 200, { ok: false, message: '名字不能用点开头 —— 那是隐藏文件夹' })
+    if (process.platform === 'win32' && Windows保留文件名(输入名字)) return json(res, 200, { ok: false, message: '项目名不能是 Windows 保留名称或以点结尾' })
     if (输入名字.length > 60) return json(res, 200, { ok: false, message: `名字太长了（${输入名字.length} 字），60 字以内` })
     const 名字 = 输入名字 || 空名字(createRoot)
     const dir = join(createRoot, 名字)
@@ -4957,14 +4992,19 @@ export function apply(ctx, config) {
     if (existsSync(dir)) return json(res, 200, { ok: false, message: `已经有一个叫「${名字}」的项目了（${dir}）—— 换个名字` })
     let 子代理设置
     try { 子代理设置 = 表单子代理(want) } catch (error) { return json(res, 200, { ok: false, message: error.message }) }
-    let 根
+    let 根, 套用
     try {
-      根 = await 建项目(createRoot, 名字, { 子代理: 子代理设置, Agent默认: Agent默认设置 })
+      根 = await 建项目(createRoot, 名字, { 子代理: 子代理设置, Agent默认: Agent默认设置,
+        初始化: 模板计划 && (async 路径 => {
+          套用 = await 使用项目图纸(路径, 模板计划, 输入名字 || 模板计划.节点们[0]?.名字 || 名字)
+          if (模型) 设项目模型(开内核库(路径), 模型)
+          await 项目随首节点(路径).catch(error => ctx.logger?.warn?.(error.message))
+        }) })
     } catch (e) {
-      await 回滚(dir)
       return json(res, 200, { ok: false, message: `建不出来：${String((e && e.message) || e)}` })
     }
-    json(res, 200, { ok: true, value: await 项目信息(根, 名字) })
+    if (套用) 记录作品使用(模板计划.模,'blueprint',根)
+    json(res, 200, { ok: true, value: { ...await 项目信息(根, 名字), ...(套用 ? { 模板节点键: 套用.键们 } : {}) } })
   }
 
   /* 打开已有文件夹（11-22，工单 2.5）：拿它当项目，只在里面建 系统文档/ 和信息库，别的文件不动；已经是 Blueprint 项目的直接打开。回 { 项目, 名字 }。 */
@@ -4979,23 +5019,13 @@ export function apply(ctx, config) {
     } catch (e) { return json(res, 200, { ok: false, message: String((e && e.message) || e) }) }
   }
 
-  /* 新建／修改模板（11-24 用户：「新建模板就是打开一张空页面，右上角有一个保存模板按钮，然后我自己噼里啪啦添加一大堆」）：
-     在模板草稿夹里立一张空白蓝图（一次只留一张，旧的清掉）；改已有的模板就照它整棵开在上面（都停着）。回 { 项目, 名字, 模板草稿: { 原名, 一句 } }。 */
   async function openTemplateDraft(req, res) {
     const want = await 小请求(req, res, 16 * 1024)
     if (!want) return
     try {
-      const 原名 = String(want['名'] ?? '').trim()
-      const 模 = 原名 ? 模板Of(原名) : null
-      if (原名 && !模) throw new Error(`没有模板「${原名}」`)
-      const 夹 = 模板草稿夹()
-      rmSync(夹, { recursive: true, force: true })
-      const 草稿 = join(夹, 原名 || '新模板')
-      mkdirSync(草稿, { recursive: true })
-      const { 根 } = await 打开文件夹(草稿, { 禁止们: [数据根], Agent默认: Agent默认设置 })
-      if (模) await 照模板开(根, 原名)
-      return json(res, 200, { ok: true, value: { ...(await 项目信息(根)), 模板草稿: { 原名, 一句: 模?.一句 || '' } } })
-    } catch (e) { return json(res, 200, { ok: false, message: String((e && e.message) || e) }) }
+      const { 根, 模板草稿 } = await 打开图纸编辑稿(want, 路径 => 打开文件夹(路径, { 禁止们: [数据根], Agent默认: Agent默认设置 }))
+      return json(res, 200, { ok:true, value:{ ...(await 项目信息(根,模板草稿.原名 || '新模板')), 模板草稿 } })
+    } catch (e) { return json(res, 200, { ok:false,message:String(e?.message || e) }) }
   }
 
   /* 新结构（11-05）：没有新建工作、新建阶段了。 */
@@ -5064,7 +5094,7 @@ export function apply(ctx, config) {
   接一条链('approval/request', 'approval')
   接一条链('user-questions/request', 'question')
 
-  async function stream(res, sessionId) {
+  async function stream(res, sessionId, treeDelta = false) {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -5072,6 +5102,7 @@ export function apply(ctx, config) {
     })
     res.write(': studio\n\n')
     clients.add(res)
+    if (treeDelta) 增量图纸连接.add(res)
     res.write(`data: ${JSON.stringify({ type: 'blueprint.hello' })}\n\n`)
     for (const frame of 图纸流.snapshots()) res.write(`data: ${JSON.stringify(frame)}\n\n`)
     /* 刚连上就把还悬着的问话补一遍 —— 这张脸后开的、刷新过的,都不能漏掉
@@ -5105,7 +5136,7 @@ export function apply(ctx, config) {
 
   // 图纸推送只列这个项目文件夹里的会话：全机上千个会话、上百个项目名册不必每次都过一遍（11-09）。
   // 图纸按项目文件夹盯（11-22）：信息.db 一变就重读树（新名册.js 的 树Of），跟上次推的不一样才推 `blueprint.tree`。
-  图纸流 = 创建图纸实时({ send, read: 读项目树 })
+  图纸流 = 创建图纸实时({ send, read: 根 => 读项目树(根, true) })
   接项目分组(ctx, 项目位置们)
   ctx.inject(['llm'], 接Magpie模型)
   const connections = createConnectionManager(ctx, { projectRoot: 项目位置们 })
@@ -5123,7 +5154,7 @@ export function apply(ctx, config) {
     let dir
     try { dir = await 认项目({ 项目 }) } catch (error) { return json(res, 400, { ok: false, message: error.message }, 记) }
     const sessions = await listSessions(false)
-    const 有 = sessions.find(row => row.cwd && resolve(row.cwd) === dir)
+    const 有 = sessions.find(row => row.cwd && relative(dir, row.cwd) === '')
     if (有) return history(res, 有.id, '项目统计')
     const 计量 = await 项目计量Of(sessions, null, dir)
     return json(res, 200, { ok: true, 计量, 工作时间: await 工作计时.读取(dir) }, 记)
@@ -5134,7 +5165,7 @@ export function apply(ctx, config) {
     const scope = async () => {
       const { items = [] } = await h.session.list({}, signal)
       const members = 项目操作会话(items, projectSessionId)
-      if (resolve(members.find(row => String(row.sessionId) === projectSessionId).cwd) !== root) {
+      if (relative(root, members.find(row => String(row.sessionId) === projectSessionId).cwd) !== '') {
         throw new Error('自动停止的项目目录已变化')
       }
       return { items, members }
@@ -5157,7 +5188,7 @@ export function apply(ctx, config) {
       停项目外部run(root, '已达到自动停止上限', { 用户: true }),
     ])
     const { members: live } = await scope()
-    const active = live.some(row => row.running) || 外部run清单().some(row => row.根 === root)
+    const active = live.some(row => row.running) || 外部run清单().some(row => 完整路径(row.根) && relative(root, row.根) === '')
       || (await 项目外部目录(ctx, live, projectSessionId, signal)).some(row => 外部运行状态.has(row.status))
     if (active) return false
     const failure = results.find(result => result.status === 'rejected')
@@ -5171,7 +5202,7 @@ export function apply(ctx, config) {
     readCost: async (root, id) => {
       const sessions = await listSessions()
       const anchor = sessions.find(row => row.id === id)
-      if (!anchor?.cwd || resolve(anchor.cwd) !== root) throw new Error('自动停止的项目会话暂不可用')
+      if (!anchor?.cwd || relative(root, anchor.cwd) !== '') throw new Error('自动停止的项目会话暂不可用')
       return 项目计量Of(sessions, id)
     },
     stop: 自动停项目,
@@ -5223,7 +5254,8 @@ export function apply(ctx, config) {
   const 说 = (会话, 话) => ctx.get('sessionController').prompt({ requestId: randomUUID(), sessionId: String(会话), mode: 'steer',
     content: [{ type: 'text', text: String(话) }] }, new AbortController().signal)
   const 共享能力Of = () => Agent默认设置.readSync().共享能力
-  const managePlatform = 平台HTTP(json, { projectRootOf: 认项目, onChange: 根 => 图纸流?.update(根), ctx, 外部状态: manageSubagents.外部状态, 会话简况, 说, 共享能力Of, 测试记录路径,
+  const managePlatform = 平台HTTP(json, { 技能总表行, projectRootOf: 认项目, onChange: 根 => 图纸流?.update(根), ctx, 外部状态: manageSubagents.外部状态,
+    会话简况: id => ({ ...会话简况(id), ...会话事实({ 会话: id }) }), 说, 共享能力Of, 测试记录路径,
     项目根们: async () => (await 项目们()).map(行 => 行.项目),
     列出DSH: async () => (await listSessions()).filter(行 => 行.origin !== 'subagent').map(行 => {
       const 库 = 行.项目 && 行.节点 ? 开内核库(行.项目) : null
@@ -5259,16 +5291,66 @@ export function apply(ctx, config) {
   设分工接口((根, 编号) => 外部工具可用(共享能力Of(), 根, 编号) ? 分工服务.连接(根, 编号) : null)
   // 左窗「大师」页签（11-21）：大师卡所有项目共用，不用会话。
   const manageMasters = 大师HTTP(json)
+  const storeAccount = 市场账号HTTP(json, cfg.storeCatalogUrl, () => 读DeepSeek署名(ctx))
+  const 署名 = () => 读市场署名(cfg.storeCatalogUrl)
+  const manageReleases = 版本HTTP(json, cfg.storeCatalogUrl, 署名)
+  const storeMedia = 展示HTTP(json, cfg.storeCatalogUrl)
+  const storeReviews = 评价HTTP(json, cfg.storeCatalogUrl, 署名)
+  const manageStore = 商店HTTP(json, { catalogUrl: cfg.storeCatalogUrl })
+  const 图纸证据选项 = (根, 排除节点) => {
+    let 项目会话
+    return { 排除节点, 会话产物引用: async ({ id }, 项目) => {
+      if (项目 !== 根) return null
+      项目会话 ??= listSessions(false, 根).then(行们 => new Map(行们.filter(行 => 行.cwd && relative(根, 行.cwd) === '' && 行.origin !== 'subagent').map(行 => [行.id, 行])))
+      const 行 = (await 项目会话).get(id)
+      if (!行) return null
+      const 果 = await 会话产物引用(行, 根)
+      return { ...果, inherited: 行.seedLength ?? 继承截点.get(id) ?? 0 }
+    } }
+  }
+  ctx.effect(() => 接图纸大师证据({
+    async 概览(根, 编号) {
+      const 概览 = await 图纸大师上下文(根, 图纸证据选项(根, 编号))
+      return { 概览, 来源: 图纸大师来源号(概览) }
+    },
+    读: (根, 编号, id) => 图纸大师证据(根, id, 图纸证据选项(根, 编号)),
+  }))
+  const manageBlueprintMaster = 图纸大师HTTP(json, { 认项目, 读请求: 小请求, 在跑: (根, 节) => 节点在跑(根)(节),
+    通知项目: 根 => 图纸流?.update(根),
+    打开草稿: 草稿 => 打开提炼草稿(草稿, { 打开项目: 路径 => 打开文件夹(路径, { 禁止们: [数据根], Agent默认: Agent默认设置 }) }) })
   // 左窗「记忆」页签（段四）：所有蓝图共用的记忆，能看、改、删（记忆入口.js）。
   const manageMemory = 记忆HTTP(json)
   // 11-18：dreaming、后端 Briefing 撤了，"听整理""听压现状"跟着撤。内核记的事都在 信息.db 里，图纸实时.js 盯着它变就重推。
 
+  let 排版脚本;
   const dispose = ctx.webServer.register({
     kind: 'prefix',
     path: mount,
     handler: async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const rel = url.pathname.slice(mount.length)
+
+      const 示例封面 = /^\/assets\/printhub\/((?:thumb\/)?[a-z0-9-]+\.webp)$/.exec(rel)
+      if (示例封面 && (req.method === 'GET' || req.method === 'HEAD')) {
+        try {
+          const 图片 = await readFile(new URL('./covers/' + 示例封面[1], import.meta.url))
+          res.writeHead(200, { 'Content-Type': 'image/webp', 'Content-Length': 图片.length,
+            'Cache-Control': 'public, max-age=86400' })
+          res.end(req.method === 'HEAD' ? undefined : 图片)
+        } catch (e) {
+          res.writeHead(e.code === 'ENOENT' ? 404 : 500)
+          res.end()
+        }
+        return
+      }
+
+      if (rel === '/assets/elk-worker-0.12.2.min.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+        排版脚本 ??= await readFile(new URL('../vendor/elkjs/elk-worker-0.12.2.min.js', import.meta.url))
+        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': 排版脚本.length,
+          'Cache-Control': 'public, max-age=31536000, immutable' })
+        res.end(req.method === 'HEAD' ? undefined : 排版脚本)
+        return
+      }
 
       /* 旧页面 10-15 下线：打开 /studio/ 的转到新界面（dsh 网页界面的根）。 */
       if (rel === '' || rel === '/' || rel === '/studio.html') { res.writeHead(302, { Location: '/' }); res.end(); return }
@@ -5279,8 +5361,14 @@ export function apply(ctx, config) {
       if (rel === '/api/node-information') return manageNodeInformation(req, res, url)
       if (rel === '/api/platform') return managePlatform(req, res)
       if (rel === '/api/masters') return manageMasters(req, res)
+      if (rel === '/api/store/manage') return manageReleases(req,res)
+      if (rel === '/api/store/account') return storeAccount(req,res)
+      if (rel === '/api/store/reviews') return storeReviews(req,res)
+      if (rel.startsWith('/api/store/media/') || rel.startsWith('/api/store/draft/')) return storeMedia(req,res,rel)
+      if (rel === '/api/store') return manageStore(req, res)
+      if (rel === '/api/blueprint-master') return manageBlueprintMaster(req, res, url)
       if (rel === '/api/memory') return manageMemory(req, res)
-      if (rel === '/api/stream') return stream(res, url.searchParams.get('session'))
+      if (rel === '/api/stream') return stream(res, url.searchParams.get('session'), url.searchParams.get('treeDelta') === '1')
       if (rel === '/api/history' && url.searchParams.get('要') === '项目统计' && url.searchParams.get('项目') && !url.searchParams.get('session')) return 文件夹统计(res, url.searchParams.get('项目'))
       if (rel === '/api/history' && url.searchParams.get('要') === '树') return 树(res, url.searchParams.get('项目'), url.searchParams.get('session'))
       if (rel === '/api/history') return history(res, url.searchParams.get('session'), url.searchParams.get('要') || '全',

@@ -35,3 +35,9 @@
 .bpm-page .bp-sk-heading .bps-lede{flex:none}
 .bpm-page .bp-sk-top{flex:none}
 .bpm-page .bpa-card:focus-visible{outline-offset:2px}
+.bpa-member{min-width:0}
+.bpa-member>.bpa-card{width:100%}
+.bpa-member:has(>.bpa-card[aria-expanded=true]){grid-column:1/-1}
+.bpa-member>.bpa-open{margin-top:0;border-top:0;overflow-wrap:anywhere;font-size:12px;line-height:1.55}
+.bpa-member .bp-sk-actions{flex-wrap:wrap}
+.bpa-member summary{cursor:pointer;color:var(--bp-secondary)}

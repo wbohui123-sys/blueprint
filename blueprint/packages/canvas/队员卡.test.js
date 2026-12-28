@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { 台树, 层次, 排台树, 台树规格 } from './台树.js';
-import { 落点, 虚座位 } from './拖节点.js';
+import { 命中接入, 虚座位 } from './拖节点.js';
 import { 能换类型 } from './加节点.js';
 
 const 后台树 = {
@@ -31,25 +31,26 @@ test('队员拖不动、不能当落点；不能换类型', () => {
   const 树 = 台树(后台树), vis = 树.nodes;
   const 尺 = { 宽: () => 200, 高: () => 74 }, 果 = 排台树(vis, 尺, 台树规格);
   const 中 = id => ({ x: 果.pos[id].x + 100, y: 果.pos[id].y + 37 });
-  assert.equal(落点(中('N2'), { 果, 尺, 拖的: 'N1.1', vis }), null, '拿起队员：哪里都落不了');
-  const 落 = 落点(中('N1.1'), { 果, 尺, 拖的: 'N2', vis });
+  assert.equal(命中接入(中('N2'), { 果, 尺, 拖的: 'N1.1', vis }), null, '拿起队员：哪里都落不了');
+  const 落 = 命中接入(中('N1.1'), { 果, 尺, 拖的: 'N2', vis });
   assert.ok(!落 || 落.上一层 !== 'N1.1', '别的节点不会接到队员后面');
   assert.equal(能换类型({ ...vis.find(n => n.node_id === 'N1.1'), 状态: '没开始' }), false);
   assert.equal(能换类型(vis.find(n => n.node_id === 'N2')), true);
 });
 
-test('拖到有队员的一排时，正式节点排在队员前，队员不占提交的序号', () => {
+test('同级卡换序时，正式节点排在队员前，队员不占提交的序号', () => {
   const vis = 台树(后台树).nodes;
   const 尺 = { 宽: () => 200, 高: () => 74 };
   for (const 方向 of ['竖', '横']) {
     const 规格 = { ...台树规格, 方向 };
     const 果 = 排台树(vis, 尺, 规格);
     const 场 = 拖的 => ({ 果, 尺, 拖的, vis, 规格 });
-    const 末 = 果.pos['N1.2'];
-    const 点 = { x: 末.x + 100, y: 末.y + 37 };
-    assert.equal(落点(点, 场('N2')), null, '已经排在正式节点的最后');
-    const 落 = 落点(点, 场('N7'));
-    assert.deepEqual(落, { 上一层: 'N1', 序: 1 });
+    const 末 = 果.pos.N2;
+    const 点 = 方向 === '竖' ? { x: 末.x + 196, y: 末.y + 37 } : { x: 末.x + 100, y: 末.y + 68 };
+    assert.equal(命中接入({ x: 果.pos['N1.2'].x + 100, y: 果.pos['N1.2'].y + 35 }, 场('N7')).回原位, true);
+    assert.equal(命中接入(点, 场('N2')), null, '已经排在正式节点的最后');
+    const 落 = 命中接入(点, 场('N7'));
+    assert.deepEqual(落, { 上一层: 'N1', 序: 1, 同层目标: 'N2', 同层侧: '后', 命中卡: 'N2', 边: 方向 === '竖' ? 'right' : 'bottom' });
     const 首 = 果.pos['N1.1'];
     const 座 = 虚座位(落, 场('N7'));
     if (方向 === '竖') assert.equal(座.x + 座.w + 规格.列缝, 首.x);

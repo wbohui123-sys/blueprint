@@ -92,7 +92,7 @@ export function 创建任务廊预览({renderer, ffmpeg = process.env.BLUEPRINT_
             : 'thumbnail=30,scale=640:360:force_original_aspect_ratio=increase,crop=640:360,setsar=1'
           const {stdout} = await run(ffmpeg, ['-hide_banner','-loglevel','error','-nostdin','-threads','1','-filter_threads','1','-filter_complex_threads','1',
             '-protocol_whitelist','file,pipe','-t',kind === 'audio' ? '30' : '3','-i',file,kind === 'audio' ? '-lavfi' : '-vf',filter,
-            '-frames:v','1','-threads','1','-f','image2pipe','-vcodec','png','pipe:1'], {encoding:'buffer',timeout:15000,maxBuffer:4*1024*1024})
+            '-frames:v','1','-threads','1','-f','image2pipe','-vcodec','png','pipe:1'], {encoding:'buffer',timeout:15000,maxBuffer:4*1024*1024,windowsHide:true})
           value = {type:'image',body:stdout}
         } else {
           value = {type:'info',kind,path,format:extname(path).slice(1).toUpperCase(),bytes:info.size,modified:info.mtimeMs}

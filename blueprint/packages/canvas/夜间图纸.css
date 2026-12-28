@@ -40,13 +40,14 @@
     background:color-mix(in srgb,var(--skin-st-stop-paper),var(--skin-st-stop-line) 23%);
   }
 
-  .bpc .bpc-stage>.ncompact.ntree:not(.sel,.is-marked,.bpc-lift,.o-idle,.o-gone) {
+  .bpc .bpc-stage>.ncompact.ntree:not(.sel,.is-marked,.o-idle,.o-gone) {
     box-shadow:0 4px 12px #0003;
   }
 
   .bpc .bpc-inbox[data-level=回答] .bpc-inbox-head {
     color:var(--workspace);
   }
+
 
   .bpc .bpc-add-panel {
     background:var(--skin-panel);

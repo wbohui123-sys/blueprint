@@ -48,26 +48,30 @@ export function 节点回收站({ React, 图上编号, 读, 提交 }) {
     finally { set处理中(false); }
   };
   const 名称 = 译('节点回收站');
+  const 回收图标 = 'M2 4h12M6 4V2h4v2M3.5 4l.7 9.2a1 1 0 0 0 1 .8h5.6a1 1 0 0 0 1-.8l.7-9.2M6.5 6.5v5m3-5v5';
+  const 图标 = d => h('svg', { viewBox: '0 0 16 16', 'aria-hidden': true, fill: 'none', stroke: 'currentColor',
+    strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d }));
   return h('div', { ref: 锚, className: 'bpc-trash' },
     h('button', { ref: 钮, type: 'button', className: 'bpc-trash-toggle', title: 名称, 'aria-label': 名称,
       'aria-expanded': 打开, 'aria-controls': 面板ID, onClick: () => set打开(旧 => !旧) },
-    h('svg', { viewBox: '0 0 16 16', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.2,
-      strokeLinecap: 'round', strokeLinejoin: 'round' },
-    h('path', { d: 'M2 4h12M6 4V2h4v2M3.5 4l.7 9.2a1 1 0 0 0 1 .8h5.6a1 1 0 0 0 1-.8l.7-9.2M6.5 6.5v5m3-5v5' })),
+    图标(回收图标),
     h('span', null, 译('回收站'))),
     打开 ? h('section', { id: 面板ID, className: 'bpc-running-panel bpc-trash-panel', 'aria-label': 名称 },
       h('header', null, h('b', null, 名称), h('span', null, 译('这个项目'))),
       出错 ? h('p', { className: 'bpc-running-note', role: 'alert' }, 出错) : null,
       !条目 && !出错 ? h('p', { className: 'bpc-running-note', role: 'status' }, 译('正在读取…')) : null,
       条目?.length === 0 ? h('p', { className: 'bpc-running-note' }, 译('没有回收的节点')) : null,
-      h('div', { className: 'bpc-running-list' }, (条目 || []).map(项 =>
-        h('div', { className: 'bpc-trash-row', key: 项.编号 },
-        h('div', null, h('b', { title: 项.名字 }, [项.编号, 项.名字].filter(Boolean).join(' ')),
-          项.旧记录 ? h('small', null, 译('旧记录，仅能恢复基本信息')) : null),
-        h('div', { className: 'bpc-trash-actions' },
-          h('button', { type: 'button', disabled: 处理中, 'aria-label': 译('恢复 {name}', { name: 项.名字 }),
-            onClick: () => void 操作('恢复节点', 项) }, 译('恢复')),
-          h('button', { type: 'button', className: 'bpc-trash-permanent', disabled: 处理中,
-            'aria-label': 译('永久删除 {name}', { name: 项.名字 }),
-            onClick: () => void 操作('永久删除节点', 项) }, 译('永久删除'))))))) : null);
+      h('div', { className: 'bpc-running-list' }, (条目 || []).map(项 => {
+        const 节点 = [项.编号, 项.名字].filter(Boolean).join(' ');
+        const 旧记录 = 项.旧记录 ? 译('旧记录，仅能恢复基本信息') : '';
+        return h('div', { className: 'bpc-trash-row', key: 项.编号 },
+          h('div', { className: 'bpc-trash-info', title: 旧记录 ? 节点 + '\n' + 旧记录 : 节点 },
+            h('b', null, 节点), 旧记录 ? h('small', null, 旧记录) : null),
+          h('div', { className: 'bpc-trash-actions' },
+            h('button', { type: 'button', disabled: 处理中, title: 译('恢复'), 'aria-label': 译('恢复 {name}', { name: 节点 }),
+              onClick: () => void 操作('恢复节点', 项) }, 图标('M2 3v4h4M2 7a6 6 0 1 1 1 5')),
+            h('button', { type: 'button', className: 'bpc-trash-permanent', disabled: 处理中, title: 译('永久删除'),
+              'aria-label': 译('永久删除 {name}', { name: 节点 }),
+              onClick: () => void 操作('永久删除节点', 项) }, 图标(回收图标))));
+      }))) : null);
 }

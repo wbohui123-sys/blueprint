@@ -1,18 +1,19 @@
 // 从旧系统 node/src/媒体服务.js 拷来：11-09 只拷了第 1–152 行（目录、凭据），11-25 用户「把之前版本的硅基流动的图像 api 加进去」，把调用那半（第 153 行起：callMedia、会话附件、存档）也拷回来，节点的 media_catalog／media_call（host/src/媒体工具.js）用它。
 /** 媒体 API 的目录、凭据与调用；配置走原生 settings/credentials，结果落当前项目。 */
+import { 会员目录, 会员连接, 会员任务 } from '../会员媒体.js'
 import { randomUUID } from 'node:crypto'
 import { readFile, writeFile, rename, mkdir, stat, realpath, readdir } from 'node:fs/promises'
-import { join, relative, extname, basename, isAbsolute } from 'node:path'
+import { join, extname, basename, isAbsolute, resolve, dirname } from 'node:path'
 import { realpathSync, existsSync } from 'node:fs'
-import { resolve, dirname, sep } from 'node:path'
+import { 项目内产物路径 } from './产物.js'
 
 /** 旧版 项目隔离.js 的 文件许可 的小替身：路径落在项目里（技能夹只读）才放行，回真实路径；不在就报错。新结构的整体边界由 隔离.js 管，这里只管媒体读写的文件。 */
 function 真路径(path) {
   let 已有 = path, 尾 = []
-  while (!existsSync(已有) && dirname(已有) !== 已有) { 尾.unshift(已有.slice(dirname(已有).length + 1)); 已有 = dirname(已有) }
+  while (!existsSync(已有) && dirname(已有) !== 已有) { 尾.unshift(basename(已有)); 已有 = dirname(已有) }
   try { return resolve(realpathSync(已有), ...尾) } catch { return path }
 }
-const 在内 = (根, path) => { const r = 真路径(根); return path === r || path.startsWith(r.endsWith(sep) ? r : r + sep) }
+const 在内 = (根, path) => 项目内产物路径(真路径(根), path) !== null
 function 文件许可(范围, 路径, 写 = false, 基准 = 范围.根) {
   const 实际 = 真路径(resolve(基准, String(路径)))
   if (在内(范围.根, 实际) || (!写 && 范围.技能 && 在内(范围.技能, 实际))) return 实际
@@ -124,7 +125,7 @@ export function createMediaManager(ctx) {
     return {id,warning}
   }) }
   async function catalog() {
-    return (await list()).filter(p => p.active).flatMap(p => p.models.map(m => ({ connection:p.id, provider:p.name, model:m.id, name:m.name, operations:m.operations, description:m.description, defaults:JSON.parse(m.defaults), protocol:p.api })))
+    return 会员目录(ctx).concat((await list()).filter(p => p.active).flatMap(p => p.models.map(m => ({ connection:p.id, provider:p.name, model:m.id, name:m.name, operations:m.operations, description:m.description, defaults:JSON.parse(m.defaults), protocol:p.api }))))
   }
   async function check(body) {
     const profile = normalizeMedia(body), old = profiles(ctx)[body.id]
@@ -255,8 +256,8 @@ export async function 更新媒体归档路径(根, 移动们) {
   const scope = {根, 技能:根, 机器写入:true}
   const moves = 移动们.map(({from, to}) => {
     if (typeof from !== 'string' || typeof to !== 'string' || isAbsolute(from) || isAbsolute(to)) throw new Error('媒体归档路径须为项目相对路径')
-    const source = relative(根, 文件许可(scope, from))
-    const target = relative(根, 文件许可(scope, to, true))
+    const source = 项目内产物路径(根, 文件许可(scope, from))
+    const target = 项目内产物路径(根, 文件许可(scope, to, true))
     if (!source || !target) throw new Error('媒体归档不能移动项目根目录')
     return {from:source, to:target}
   }).sort((a, b) => b.from.length - a.from.length)
@@ -271,9 +272,11 @@ export async function 更新媒体归档路径(根, 移动们) {
     const job = JSON.parse(await readFile(path, 'utf8'))
     let modified = false
     for (const file of job.result?.files || []) {
-      const move = moves.find(move => file.path === move.from || file.path.startsWith(move.from + '/'))
+      const entry = 项目内产物路径(根, file.path)
+      if (!entry) continue
+      const move = moves.find(move => entry === move.from || entry.startsWith(move.from + '/'))
       if (!move) continue
-      file.path = move.to + file.path.slice(move.from.length)
+      file.path = move.to + entry.slice(move.from.length)
       modified = true
     }
     if (!modified) continue
@@ -297,7 +300,11 @@ export async function callMedia(ctx, args, {root, cwd = root, signal, session, f
     receipt = 文件许可(scope,join(receiptDir,`${args.job}.json`))
     job = JSON.parse(await readFile(receipt,'utf8'))
     if (job.result) {
-      for (const file of job.result.files || []) await stat(文件许可(scope,file.path))
+      for (const file of job.result.files || []) {
+        const path = 文件许可(scope, file.path)
+        await stat(path)
+        file.path = 项目内产物路径(root, path)
+      }
       return job.result
     }
   } else {
@@ -306,14 +313,16 @@ export async function callMedia(ctx, args, {root, cwd = root, signal, session, f
     job = {id:randomUUID(),connection:idOf(args.connection),model:String(args.model || ''),operation:args.operation,...(name ? {name} : {}),createdAt:new Date().toISOString()}
     receipt = 文件许可(scope,join(receiptDir,`${job.id}.json`),true)
   }
-  const profile = profiles(ctx)[job.connection]
+  const member = 会员连接(ctx, job.connection)
+  if (member && profiles(ctx)[job.connection]) throw new Error('会员标识与 API 连接冲突，请更换 API 连接标识')
+  const profile = member || profiles(ctx)[job.connection]
   if (!profile) throw new Error('媒体 API 未配置，请在 API 页面添加连接')
-  const model = profile.models.find(m=>m.id === job.model)
+  const model = profile.models.find(m=>m.id === job.model && (args.action === 'status' || m.operations.includes(job.operation)))
   if (args.action !== 'status' && (!model || !model.operations.includes(job.operation))) throw new Error('所选媒体模型没有配置这项用途；先用 media_catalog 查看可用服务')
-  const key = (await ctx.get('credentials').resolve(profile.apiKeyEnv))?.value || ''
-  const local = ['localhost','127.0.0.1','[::1]'].includes(new URL(profile.baseURL).hostname)
+  const key = member ? '' : (await ctx.get('credentials').resolve(profile.apiKeyEnv))?.value || ''
+  const local = member || ['localhost','127.0.0.1','[::1]'].includes(new URL(profile.baseURL).hostname)
   if (!key && !local) throw new Error('媒体 API 尚未配置 Key')
-  const base = mediaEndpoint(profile.baseURL), api = profile.api
+  const base = member ? 'cli://' + member.id : mediaEndpoint(profile.baseURL), api = profile.api
   if (job.baseURL && (job.baseURL !== base || job.api !== api)) throw new Error('该任务创建后的连接地址或协议已改变，无法向新接口查询旧任务')
   const headers = key ? api === 'gemini-media' ? {'x-goog-api-key':key} : {Authorization:`${api === 'fal-queue' ? 'Key' : 'Bearer'} ${key}`} : {}
   const request = async (path, body, method = body ? 'POST' : 'GET') => {
@@ -340,7 +349,7 @@ export async function callMedia(ctx, args, {root, cwd = root, signal, session, f
     await mkdir(outputDir,{recursive:true}); 文件许可(scope,outputDir,true)
     const path = 文件许可(scope,join(outputDir,`${job.name || MEDIA_OPERATIONS[job.operation]}-${files.length+1}.${EXT[mimeType] || 'bin'}`),true)
     await writeFile(path,data)
-    files.push({path:relative(root,path),mimeType,bytes:data.length})
+    files.push({path:项目内产物路径(root,path),mimeType,bytes:data.length})
     await 写媒体说明(scope, job, promptPath)
   }
   const download = async (url,mimeType,authenticated = false) => {
@@ -353,8 +362,15 @@ export async function callMedia(ctx, args, {root, cwd = root, signal, session, f
   }
   try {
     let data
+    const invokeMember = async extra => 会员任务({
+      profile, job, signal: controllerSignal, saveReceipt, asset,
+      download: url => download(url, suffixMime(job.operation)), ...extra
+    })
     if (args.action === 'status') {
-      if (job.downloads?.length) {
+      if (member) {
+        const pending = await invokeMember({ query: true })
+        if (pending) return pending
+      } else if (job.downloads?.length) {
         for (const item of job.downloads) await download(item.url,item.mimeType)
       } else if (api === 'openai-media' && job.remoteId) {
         data = await send(`/videos/${encodeURIComponent(job.remoteId)}`)
@@ -376,6 +392,7 @@ export async function callMedia(ctx, args, {root, cwd = root, signal, session, f
       job.baseURL = base; job.api = api; job.status = 'submitting'
       await saveReceipt()
       if (job.operation.endsWith('.generate')) await writeFile(promptPath, String(args.prompt), { flag: 'wx', mode: 0o600 })
+      if (member) return await invokeMember({ input, options, prompt })
       if (api === 'gemini-media') {
         const parts = [{text:prompt},...input.map(f=>({inlineData:{mimeType:f.mimeType,data:f.data.toString('base64')}}))]
         data = await send(`/models/${encodeURIComponent(job.model.replace(/^models\//,''))}:generateContent`,{contents:[{role:'user',parts}],generationConfig:{...options,...(job.operation === 'image.generate' ? {responseModalities:['TEXT','IMAGE']} : {})}})
@@ -474,12 +491,12 @@ export async function callMedia(ctx, args, {root, cwd = root, signal, session, f
     }
     if (!files.length && !texts.length) throw new Error('媒体服务未返回可用文件或文字结果')
     if (job.operation.endsWith('.generate') && !files.length) throw new Error('媒体服务只返回了文字，未生成所需媒体文件')
-    const result = {job:job.id,status:'completed',files,...(texts.length ? {text:texts.join('\n').slice(0,20000)} : {}),...(data?.usage || data?.usageMetadata ? {usage:data.usage || data.usageMetadata} : {})}
+    const result = {job:job.id,status:'completed',files,...(job.usage ? { usage:job.usage } : {}),...(texts.length ? {text:texts.join('\n').slice(0,20000)} : {}),...(data?.usage || data?.usageMetadata ? {usage:data.usage || data.usageMetadata} : {})}
     job.status='completed'; job.result=result; await saveReceipt(); return result
   } catch (error) {
     job.lastError=hide(error,key)
-    if (job.status !== 'completed') job.status=job.remoteId || job.downloads?.length ? 'pending' : job.requestSentAt ? 'unknown' : 'failed'
+    if (job.status !== 'completed') job.status=job.terminalError ? 'failed' : job.remoteId || job.downloads?.length ? 'pending' : job.requestSentAt ? 'unknown' : 'failed'
     await saveReceipt().catch(()=>{})
-    throw new Error(`${job.lastError}；本地任务 ${job.id}${job.remoteId || job.downloads?.length ? '，可用 status 查询或重试下载，勿重复生成' : job.status === 'unknown' ? '，提交结果未确定，请检查服务商任务记录后再决定是否重新生成' : ''}`)
+    throw new Error(`${job.lastError}；本地任务 ${job.id}${job.terminalError ? '' : job.remoteId || job.downloads?.length ? '，可用 status 查询或重试下载，勿重复生成' : job.status === 'unknown' ? '，提交结果未确定，请检查服务商任务记录后再决定是否重新生成' : ''}`)
   }
 }

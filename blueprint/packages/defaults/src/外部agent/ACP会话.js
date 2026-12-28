@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { 开信息库, 现在 } from '../内核/库.js'
 import { 节点Of, 改外部 } from '../内核/节点.js'
+import { 准备节点关系 } from '../看得到.js'
 import { 系统临时目录, 隔离命令, 真路径 } from '../隔离.js'
 import { Agent按类型 } from './目录.js'
-import { 程序位置, 干净环境, 外部范围, 试跑范围, PiWindows设置目录, Pi会话根, Pi项目会话目录, Pi桥路径 } from './程序.js'
+import { 程序位置, 干净环境, 外部范围, 试跑范围, 外部临时目录, PiWindows设置目录, Pi会话根, Pi项目会话目录, Pi桥路径 } from './程序.js'
 import { 记对话, 记对话多条 } from './Codex会话.js'
 import { 分工MCP, 分工MCP名 } from './分工MCP.js'
 import { ACP连接 } from './ACP连接.js'
@@ -18,6 +19,7 @@ import { Pi连接 } from './Pi连接.js'
 import { PiMagpie配置 } from './PiMagpie.js'
 import { Kimi会话服务参数, Kimi分叉锚, Kimi历史分叉, Kimi账号额度, Kimi额度窗口 } from './KimiCode.js'
 import { MiniMax会话服务参数, MiniMax分叉锚, MiniMax历史分叉 } from './MiniMaxCode.js'
+import { ZCode启动环境, ZCode分叉参数, ZCode分叉结果, ZCode分叉锚 } from './ZCode.js'
 import { WindowsAgent进程 } from './WindowsAgent进程.js'
 import { 准备PiWindows配置 } from './PiWindows配置.js'
 
@@ -66,8 +68,8 @@ export const ACP清单 = () => [...活着.values()].map(轮 => ({ 根: 轮.根, 
 
 function ACP进程(Agent, 根, 编号, { 试跑 = false, 分叉 = false, 目录临时, 参数 = Agent.参数, Magpie = null } = {}) {
   const Pi = Agent.转接 === 'Pi RPC'
-  const WindowsPi = Pi && process.platform === 'win32'
-  if (Pi && !WindowsPi && process.platform !== 'darwin') throw new Error('Pi 节点需要 macOS 或 Windows 的项目沙箱')
+  const Windows = process.platform === 'win32'
+  if (Pi && !Windows && process.platform !== 'darwin') throw new Error('Pi 节点需要 macOS 或 Windows 的项目沙箱')
   const 节点范围 = 外部范围(根, { 编号 }, Agent.key)
   const 范围 = 试跑 ? { ...试跑范围(根, Agent.key), 写: 节点范围.写 } : 节点范围
   if (试跑 && !Pi) 范围.读.push(...节点范围.读.filter(路径 => 路径 !== 范围.根 && 范围.写.includes(路径)))
@@ -80,18 +82,21 @@ function ACP进程(Agent, 根, 编号, { 试跑 = false, 分叉 = false, 目录�
     范围.护.push(Pi会话根())
     范围.写 = 范围.写.filter(路径 => 路径 !== Pi项目会话目录(范围.根))
   }
-  const where = 程序位置(Agent.key), 环境 = 干净环境()
+  const where = 程序位置(Agent.key), 环境 = 干净环境(Agent.key)
   const env = Magpie ? Magpie不经代理(环境) : 环境
   if (Agent.key === 'grok') env.GROK_DISABLE_API_KEY_AUTH = '1'
+  if (Agent.key === 'doubaoWork') env.DOUBAO_CLI_NO_UPDATE_CHECK = '1'
   const 加参数 = process.platform === 'darwin' ? [] : (Agent.非Mac隔离参数 || [])
   const MCP = 编号 ? 分工MCP(根, 编号) : null
   let 会话目录, 临时目录, 私有配置
   const 清理 = () => rmSync(临时目录, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   try {
-    if (WindowsPi) {
-      临时目录 = mkdtempSync(join(系统临时目录(), 'Blueprint-Pi-'))
-      私有配置 = 准备PiWindows配置(PiWindows设置目录(), 临时目录)
-      env.PI_CODING_AGENT_DIR = 私有配置.路径
+    if (Windows) {
+      临时目录 = mkdtempSync(join(系统临时目录(), Pi ? 'Blueprint-Pi-' : 'Blueprint-ACP-'))
+      if (Pi) {
+        私有配置 = 准备PiWindows配置(PiWindows设置目录(), 临时目录)
+        env.PI_CODING_AGENT_DIR = 私有配置.路径
+      }
     }
     if (Pi) {
       会话目录 = 试跑 ? join(临时目录 || 目录临时 || 范围.根, 'Pi试跑会话') : Pi项目会话目录(范围.根)
@@ -105,12 +110,15 @@ function ACP进程(Agent, 根, 编号, { 试跑 = false, 分叉 = false, 目录�
       if (Magpie) env.BLUEPRINT_PI_MAGPIE = JSON.stringify(Magpie)
     }
     let spec = 隔离命令({ argv: [...where.命令, ...参数, ...加参数], cwd: 范围.根, env }, 范围)
-    if (WindowsPi) {
-      const 可写目录 = 试跑 ? [] : [范围.根, 会话目录]
+    if (Agent.key === 'zcode') spec = { ...spec, env: ZCode启动环境(spec.env, 临时目录 || spec.env.TMPDIR || 外部临时目录(范围)) }
+    if (Windows) {
+      const 可写目录 = Pi ? (试跑 ? [] : [范围.根, 会话目录]) : 范围.写
+      for (const 路径 of 可写目录) mkdirSync(路径, { recursive: true })
       spec = {
-        ...WindowsAgent进程(spec, { 项目: 范围.根, 可写目录, 临时目录, 禁写目录: 试跑 ? [] : 范围.禁, 宿主入口: process.argv[1] }),
+        ...WindowsAgent进程(spec, { 项目: 范围.根, 可写目录, 临时目录, 写权身份: Agent.key,
+          禁写目录: 试跑 ? [] : 范围.禁, 宿主入口: process.argv[1] }),
         退出后: code => {
-          try { if (code === 0) 私有配置.保存续期() } finally { 清理() }
+          try { if (code === 0) 私有配置?.保存续期() } finally { 清理() }
         },
       }
     }
@@ -145,10 +153,24 @@ async function 认证账号(Agent, 连接, authMethods, 时限) {
   return true
 }
 
-async function 握手(Agent, 连接, 时限) {
-  const { agentCapabilities = {}, authMethods } = await 初始化(连接, 时限)
-  await 认证账号(Agent, 连接, authMethods, 时限)
+async function 握手(Agent, 连接) {
+  const { agentCapabilities = {}, authMethods } = await 初始化(连接)
+  await 认证账号(Agent, 连接, authMethods)
   return agentCapabilities
+}
+
+export async function 用ACP历史连接(Agent, 更新, 读取) {
+  const 临时 = await mkdtemp(join(tmpdir(), 'Blueprint-ACP历史-'))
+  let 连接
+  try {
+    const 开 = 起连接(Agent, 临时, null, { 更新 }, { 试跑: true })
+    连接 = 开.连接
+    const { agentCapabilities = {} } = await 初始化(连接, 5000)
+    return await 读取(连接, agentCapabilities, 开.项目.cwd)
+  } finally {
+    await 连接?.关()
+    await rm(临时, { recursive: true, force: true })
+  }
 }
 
 export async function ACP检查账号(Agent) {
@@ -193,7 +215,7 @@ export async function ACP模型目录(Agent, { model, 根 } = {}) {
       ])
       return { 模型们, 当前 }
     }
-    const 能力 = await 握手(Agent, 连接, 时限)
+    const 能力 = await 握手(Agent, 连接)
     const 会话 = await 开会话(连接, 开.项目, 能力, null, 时限)
     try {
       const 初始 = 配置更新 ? { ...会话, configOptions: 配置更新 } : 会话
@@ -311,6 +333,7 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
   }
   const 跑 = async () => {
     let 错, 结束 = 'failed', 停原因 = ''
+    let 本轮关系
     try {
       const 选 = 外置节点选项(节)
       if (!选.model) throw new Error('请选择此节点的模型，再开始工作')
@@ -331,7 +354,8 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
           确认中 ??= 确认会话().catch(() => {})
           轮.文 += 更新.content.text
           const messageId = 更新.messageId ?? 更新._meta?.messageId
-          if (typeof messageId === 'string' && messageId) 轮.锚 = messageId
+          const 锚 = Agent.key === 'zcode' ? ZCode分叉锚(messageId) : Agent.历史分叉 ? messageId : null
+          if (typeof 锚 === 'string' && 锚) 轮.锚 = 锚
         },
         权限: (params, 回) => 收权限(轮, params, 回),
       }, { Magpie })
@@ -363,12 +387,16 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
       if (!连接.会话已保存) 绑定会话()
       改(旧 => ({ ...旧, state: 'running', startedAt: 轮.开始, endedAt: '', reason: '', stopReason: '' }))
       await 记对话(根, 编号, { 谁, 类: '话', 文: 话, ...记成 })
-      const 内容 = [轮.原会话 ? '' : 开场, 话].filter(Boolean).join('\n\n')
+      if (轮.停止 || 轮.作废) return
+      const 首次开场 = 轮.原会话 ? '' : 开场
+      本轮关系 = 准备节点关系(根, 编号, { 开场: 首次开场, 会话 })
+      const 内容 = [首次开场, 本轮关系.更新, 话].filter(Boolean).join('\n\n')
       const 服务 = 会话服务[Agent.key]
       const 发于 = Date.now()
       轮.阶段 = '等待'
       const 回 = await 连接.请('session/prompt', { sessionId: 会话, prompt: [{ type: 'text', text: 内容 }] }, 30 * 60_000)
       if (服务 && 回?.stopReason === 'end_turn') 轮.锚 = 服务.锚(回, 内容, 发于)
+      if (!服务 && !能力.sessionCapabilities?.fork) 轮.锚 = null
       if (轮.模型会话 && 轮.配置 !== 轮.模型会话.configOptions) {
         const 实际 = ACP当前模型({ ...轮.模型会话, configOptions: 轮.配置 })
         if (实际) 记实际(实际)
@@ -376,7 +404,7 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
       停原因 = 回?.stopReason || ''
       结束 = 轮.停止 || 停原因 === 'cancelled' ? 'cancelled' : 停原因 === 'end_turn' ? 'completed' : 'failed'
       if (结束 === 'failed') 错 = new Error(停原因 || 'ACP Agent 没有返回本轮结束原因')
-      if (服务 && 结束 === 'completed' && 能力.sessionCapabilities?.close) {
+      if (结束 === 'completed' && 能力.sessionCapabilities?.close) {
         await 连接.请('session/close', { sessionId: 会话 }, 3000).catch(() => {})
       }
     } catch (error) { 错 = error }
@@ -390,6 +418,11 @@ export function ACP说(根, 编号, 话, { 开场 = '', 谁 = '你', 记成 = nu
         await 确认中
         await 确认会话().catch(() => {})
         if (!轮.作废) {
+          const 现 = 节点Of(库, 编号)
+          if (!轮.停止 && 结束 === 'completed' && 现?.类型 === 节.类型 && 现.外部?.会话 === 轮.会话) {
+            try { 本轮关系?.已送(轮.会话) }
+            catch (e) { console.log(`Blueprint ACP ${编号} 的关系送达记录：${e.message}`) }
+          }
           await 记对话多条(根, 编号, 轮.条们)
           轮.已写 = true
           if (错 && !轮.停止) await 记对话(根, 编号, { 类: '错', 文: 错.message })
@@ -466,8 +499,12 @@ export async function ACP分叉(根, 母, 锚, 名字, { 用最新, 前缀锚 } 
   try {
     const 能力 = await 握手(Agent, 连接)
     if (!能力.sessionCapabilities?.fork) throw new Error(Agent.名 + ' 当前版本未提供会话分叉')
-    if (锚 && !Agent.历史分叉) throw new Error(Agent.名 + ' 未提供指定轮次的分叉')
-    const _meta = 锚 ? Agent.历史分叉(锚) : null
+    if (Agent.key === 'zcode') {
+      await 开会话(连接, 项目, 能力, sessionId)
+      return ZCode分叉结果(await 连接.请('session/fork', { ...项目, sessionId, ...ZCode分叉参数(锚) }))
+    }
+    if (锚 && !Agent.历史分叉 && !用最新) throw new Error(Agent.名 + ' 未提供指定轮次的分叉')
+    const _meta = 锚 && Agent.历史分叉 ? Agent.历史分叉(锚) : null
     const 回 = await 连接.请('session/fork', { ...项目, sessionId, ...(Agent.转接 === 'Pi RPC' && 名字 ? { title: 名字 } : {}), ...(_meta ? { _meta } : {}) })
     return { 会话: 回?.sessionId, 锚点: 回?.锚点 || new Map(), 末锚: null }
   } finally { await 连接.关() }

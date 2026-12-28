@@ -102,6 +102,7 @@ function 源文件() {
     收('viewer/', name => /\.(js|html)$/.test(name) && name !== '界面语言.js');
     for (const pkg of 界面包) 收(`blueprint/packages/${pkg}/`, name => /\.(js|mjs)$/.test(name) && name !== 'client.js' && !name.endsWith('.test.js'));
     收('blueprint/packages/studio/src/', name => name.endsWith('.js') && name !== '界面语言.js');
+    收('blueprint/packages/studio/src/借来的/', name => name.endsWith('.js'));
     // 默认搭配里给用户看的那几句（关卡问人的题目和钮，11-13 夜）。
     for (const dir of ['blueprint/packages/defaults/src/插件/', 'blueprint/packages/defaults/src/底座/']) 收(dir, name => name.endsWith('.js'));
     return files;

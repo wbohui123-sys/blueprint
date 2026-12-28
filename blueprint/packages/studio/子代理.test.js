@@ -19,6 +19,63 @@ const 测试接口 = (响应, 依赖) => 子代理HTTP(响应, {
   读Magpie: async () => ({ 已连接: false, 模型们: [] }), 检测Magpie安装: () => null, ...依赖,
 })
 
+test('加节点入口只读已启用且通过测试的记录，不等程序和网关，完整检查可撤下失效入口', async t => {
+  const 根 = await mkdtemp(join(tmpdir(), 'blueprint-agent-preview-'))
+  t.after(() => rm(根, { recursive: true, force: true }))
+  const 文件 = join(根, '测试.json'), model = 'magpie:deepseek/flash'
+  await writeFile(文件, JSON.stringify({
+    codex: { 通过: true }, piMagpie: { 通过: true, model }, claudeCode: { 通过: true }, kimiCode: { 通过: false },
+  }))
+  const 开关 = { codex: true, pi: true, claudeCode: false, kimiCode: true }
+  const 模型 = { pi: { model } }
+  const 检测 = []
+  const json = (_, code, body) => body.value
+  const agents = 测试接口(json, {
+    默认设置: { read: async () => ({ 开关, 模型 }) }, 测试记录路径: 文件,
+    检查: async key => { 检测.push(key); return { 程序: { 在: true }, 登录: false } },
+    读Magpie: async () => { 检测.push('网关'); return { 已连接: false, 模型们: [] } },
+  })
+  const 平台 = 平台HTTP(json, { projectRootOf: async () => 根, 外部状态: agents.外部状态 })
+  const 预读 = (参数 = '') => 平台({ method: 'GET', url: '/studio/api/platform?加节点=1&仅入口=1' + 参数 })
+  const 页 = await 预读()
+  assert.deepEqual(页.外部们.map(x => x.键), ['codex', 'pi'])
+  assert.deepEqual(Object.keys(页).sort(), ['外部们', 'dsh', '导入会话'].sort())
+  await 写子代理设置(根, { 模型: { pi: { model: 'magpie:other/model' } } })
+  assert.deepEqual((await 预读('&项目=当前')).外部们.map(x => x.键), ['codex'])
+  assert.deepEqual(检测, [])
+  const 实时 = await agents.外部状态(null)
+  assert.equal(实时.就绪.codex, false)
+  assert.equal(实时.就绪.pi, false)
+  assert.deepEqual((await 预读()).外部们, [])
+})
+
+test('Agent 常驻独立于启用状态，按本机设置保存并在各项目读取', async t => {
+  const 根 = await mkdtemp(join(tmpdir(), 'blueprint-pinned-agents-'))
+  t.after(() => rm(根, { recursive: true, force: true }))
+  const 建接口 = () => 测试接口((res, _status, body) => { res.body = body }, {
+    默认设置: 创建Agent默认设置(根), 项目根Of: async () => 根,
+  })
+  let http = 建接口()
+  const 请求接口 = async (path, body) => {
+    const res = {}
+    await http({ ...请求(body ? 'POST' : 'GET', body), url: path,
+      headers: { host: 'local', origin: 'http://local', 'content-type': 'application/json' } }, res, path.split('?')[0])
+    return res.body
+  }
+  const 勾选 = (agent, on, session) => 请求接口('/api/subagents/switch', { key: '常驻', agent, on, session })
+  assert.deepEqual((await 请求接口('/api/subagents')).value.常驻, {})
+  assert.equal((await 勾选('dsh', true)).ok, false)
+  const 保存 = await Promise.all([勾选('claudeCode', true, '项目'), 勾选('qoder', true)])
+  assert.ok(保存.every(项 => 项.ok))
+  await 请求接口('/api/subagents/defaults', { 改动: { 偏好: { dsh: '普通工作' } } })
+  http = 建接口()
+  const 主列表 = (await 请求接口('/api/subagents?session=另一个项目')).value
+  assert.deepEqual(主列表.常驻, { claudeCode: true, qoder: true })
+  assert.equal(主列表.开关.claudeCode, false)
+  assert.equal(主列表.开关.qoder, false)
+  assert.deepEqual((await 勾选('qoder', false)).value.常驻, { claudeCode: true })
+})
+
 test('Magpie 安装与网关分开检测，连接按钮才打开已安装的桌面应用', async t => {
   const 根 = await mkdtemp(join(tmpdir(), 'blueprint-magpie-installed-'))
   t.after(() => rm(根, { recursive: true, force: true }))
@@ -243,13 +300,22 @@ test('首页模型目录按 Agent 列出，仅读取已启用且通过检测的�
   assert.deepEqual(查询.sort(), ['antigravity', 'codex', 'pi'], '并发读取和复用缓存不会重复启动 Agent')
 })
 
-test('Kimi Code、MiniMax Code 和 Grok Build 兼容旧设置，启用后进入首页和节点目录', async t => {
+test('新外部 Agent 兼容旧设置，启用后进入首页和节点目录', async t => {
   const 根 = await mkdtemp(join(tmpdir(), 'blueprint-coding-agents-'))
   t.after(() => rm(根, { recursive: true, force: true }))
   const 新Agent们 = {
     kimiCode: { executor: 'kimi-code', 模型: { id: 'kimi/code', 名字: 'Kimi 测试模型', 档们: ['high'] } },
     miniMaxCode: { executor: 'minimax-code', 模型: { id: 'minimax/code', 名字: 'MiniMax 测试模型', 档们: ['high'] } },
     grok: { executor: 'grok', 模型: { id: 'grok-4.7', 名字: 'Grok 4.7', 档们: ['high'] } },
+    zcode: { executor: 'zcode', 模型: { id: 'zcode/test-model', 名字: 'ZCode 测试模型', 档们: ['high'] } },
+    doubaoWork: { executor: 'doubao-work', 模型: { id: 'doubao/test-model', 名字: '豆包测试模型', 档们: ['high'] } },
+    trae: { executor: 'trae', 模型: { id: 'trae/test-model', 名字: 'TRAE 测试模型', 档们: ['high'] } },
+    qoder: { executor: 'qoder', 模型: { id: 'qoder/test-model', 名字: 'Qoder 测试模型', 档们: ['high'] } },
+    codeBuddy: { executor: 'codebuddy', 模型: { id: 'codebuddy/test-model', 名字: 'CodeBuddy 测试模型', 档们: ['high'] } },
+    qwenCode: { executor: 'qwen-code', 模型: { id: 'qwen/test-model', 名字: 'Qwen 测试模型', 档们: ['high'] } },
+    copilot: { executor: 'copilot', 模型: { id: 'copilot/test-model', 名字: 'Copilot 测试模型', 档们: ['high'] } },
+    devin: { executor: 'devin', 模型: { id: 'devin/test-model', 名字: 'Devin 测试模型', 档们: ['high'] } },
+    openCode: { executor: 'opencode', 模型: { id: 'opencode/test-model', 名字: 'OpenCode 测试模型', 档们: ['high'] } },
   }
   const 旧模型 = { model: 'legacy-codex-model', effort: 'medium' }
   await writeFile(join(根, 'Agent默认设置.json'), JSON.stringify({

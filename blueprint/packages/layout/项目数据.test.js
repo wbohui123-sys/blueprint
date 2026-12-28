@@ -1,6 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 项目列表, 项目工作, 项目提醒, 蓝图名单, 蓝图状态, 项目入口状态, 当前项目, 上次项目, 项目默认对话, 项目进入对话, 节点文档Of } from './项目数据.js';
+import { 项目列表, 项目工作, 项目提醒, 蓝图名单, 蓝图状态, 项目入口状态, 当前项目, 上次项目, 项目默认对话, 项目进入对话, 节点文档Of, 路径键, 项目偏好Of } from './项目数据.js';
+
+test('Windows 目录的盘符、大小写和分隔符变化后仍归同一项目，保留旧偏好与目录显示名', () => {
+    const path = 'D:\\Work\\Game Demo';
+    const preferences = 项目偏好Of({
+        'D:/Work/Game Demo': { 路径: path, 蓝图: true, lastOpenedAt: 20, starred: true, lastSession: 's1' },
+        'd:/work/game demo': { 路径: path, 蓝图: true, lastOpenedAt: 10 },
+    });
+    const projects = 项目列表([
+        { path, workspaceId: 'w', sessionIds: ['s1'] },
+        { path: 'd:/WORK/Game Demo/', workspaceId: 'alias', sessionIds: ['s2'] },
+    ], {}, [{ id: 's3', 项目: 'd:\\work\\game demo' }], preferences, [{ 项目: 'D:/WORK/GAME DEMO/' }]);
+    assert.equal(projects.length, 1);
+    assert.deepEqual(projects[0].sessionIds, ['s1', 's2', 's3']);
+    assert.equal(projects[0].name, 'Game Demo');
+    assert.equal(projects[0].path, path);
+    assert.equal(preferences[projects[0].key].starred, true);
+    assert.equal(上次项目(projects, preferences), projects[0]);
+    assert.equal(路径键('\\\\Server\\Share\\Game'), 路径键('//server/SHARE/Game/'));
+    assert.notEqual(路径键('/home/Game'), 路径键('/home/game'));
+});
 
 test('项目入口区分加载、失败、首页、草稿与项目；普通工作区不成为空节点入口', () => {
     const projects = [{ key: '/real', blueprint: true, sessionIds: ['helm'] }, { key: '/plain', blueprint: false, sessionIds: ['plain'] }];

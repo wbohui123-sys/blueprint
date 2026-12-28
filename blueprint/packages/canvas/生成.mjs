@@ -2,53 +2,60 @@
 import { readFile, writeFile as 写文件 } from 'node:fs/promises'
 // 内容没变就不写（11-28）：dsh 看 client.js 的修改时间、大小判断要不要把插件就地换新，白写一次 Blueprint 界面就从头来一次。
 const writeFile = async (url, text) => { if (await readFile(url, 'utf8').catch(() => null) === String(text)) return; await 写文件(url, text) }
-import { Agent目录, 外部Agent们 } from '../defaults/src/外部agent/目录.js'
-import { 界面语言段 } from '../../../viewer/界面语言生成.mjs'
+import { 外部Agent们 } from '../defaults/src/外部agent/目录.js'
+import { 界面语言段, 读取界面源码 } from '../../../viewer/界面语言生成.mjs'
+import { 画廊字标 } from '../../../viewer/产品字标.mjs'
+import { 节点标志数据 } from './节点标志生成.mjs'
 const agentKinds = 'const 外部Agent们 = ' + JSON.stringify(外部Agent们.map(({ key, 名, 短名, 驱动, 类型, executor, 卡片 }) => ({ key, 名, 短名, 驱动, 类型, executor, 卡片 }))) + ';\n'
   + 'const Agent按类型 = Object.fromEntries(外部Agent们.map(项 => [项.类型, 项]));\n'
-const agentLogos = await Promise.all(Agent目录.map(async ({ 类型 }) => {
-  const [extension, mime] = 类型 === 'minimax-code' ? ['png', 'image/png'] : ['svg', 'image/svg+xml']
-  const logo = await readFile(new URL(`./agent-logos/${类型 || 'deepseek-harness'}.${extension}`, import.meta.url))
-  return [类型 || '普通', `data:${mime};base64,${logo.toString('base64')}`]
-}))
-const agentLogoData = `const 节点标志们 = new Map(${JSON.stringify(agentLogos)});\n`
+const agentLogoData = await 节点标志数据()
 const root = new URL('../../../', import.meta.url)
-const read = path => readFile(new URL(path, root), 'utf8')
+const read = path => 读取界面源码(new URL(path, root))
 const [renderer, css, studio, canvas, benches, insets, activity, activityStyle] = await Promise.all([
   read('viewer/mirror-render.js'), read('viewer/mirror.css'), read('viewer/studio.html'),
-  readFile(new URL('./画布.js', import.meta.url), 'utf8'),
-  readFile(new URL('./台树.js', import.meta.url), 'utf8'),
-  readFile(new URL('./视图留白.js', import.meta.url), 'utf8'),
-  readFile(new URL('./当前运行.js', import.meta.url), 'utf8'),
-  readFile(new URL('./当前运行.css', import.meta.url), 'utf8'),
+  读取界面源码(new URL('./画布.js', import.meta.url)),
+  读取界面源码(new URL('./台树.js', import.meta.url)),
+  读取界面源码(new URL('./视图留白.js', import.meta.url)),
+  读取界面源码(new URL('./当前运行.js', import.meta.url)),
+  读取界面源码(new URL('./当前运行.css', import.meta.url)),
 ])
-const questionProjection = await readFile(new URL('./问题投影.js', import.meta.url), 'utf8')
-const cinemaWorkbench = await readFile(new URL('./放映工作台.js', import.meta.url), 'utf8')
-const easing = await readFile(new URL('./图纸缓出.js', import.meta.url), 'utf8')
-const entranceMotion = await readFile(new URL('./图纸入场动效.js', import.meta.url), 'utf8')
-const autoFraming = await readFile(new URL('./图纸自动取景.js', import.meta.url), 'utf8')
-const addNode = (await Promise.all(['blueprint/packages/defaults/src/内核/分支命名.js', 'viewer/外部会话选择.js',
+const questionProjection = await 读取界面源码(new URL('./问题投影.js', import.meta.url))
+const independentPlacement = await 读取界面源码(new URL('./独立摆放.js', import.meta.url))
+const cinemaWorkbench = await 读取界面源码(new URL('./放映工作台.js', import.meta.url))
+const easing = await 读取界面源码(new URL('./图纸缓出.js', import.meta.url))
+const entranceMotion = await 读取界面源码(new URL('./图纸入场动效.js', import.meta.url))
+const autoFraming = await 读取界面源码(new URL('./图纸自动取景.js', import.meta.url))
+const addNode = (await Promise.all(['blueprint/packages/defaults/src/内核/分支命名.js', 'blueprint/packages/defaults/src/内核/图纸关系.js', 'blueprint/packages/defaults/src/内核/图纸拖放.js', 'viewer/外部会话选择.js',
   'blueprint/packages/canvas/加节点.js'].map(read))).join('\n')
-const dragNode = await readFile(new URL('./拖节点.js', import.meta.url), 'utf8')
-const deleteNode = await readFile(new URL('./删节点.js', import.meta.url), 'utf8')
-const nodeTrash = await readFile(new URL('./节点回收站.js', import.meta.url), 'utf8')
+const dragNode = await 读取界面源码(new URL('./拖节点.js', import.meta.url))
+const graphLayout = (await Promise.all(['ELK排版.js', '同层插入.js', '折叠排版.js', '局部排版.js', '动画连线.js'].map(file => 读取界面源码(new URL(file, import.meta.url))))).join('\n')
+const edgeEditor = await 读取界面源码(new URL('./连线编辑.js', import.meta.url))
+const nodeMenu = await 读取界面源码(new URL('./节点菜单.js', import.meta.url))
+const deleteNode = await 读取界面源码(new URL('./删节点.js', import.meta.url))
+const nodeTrash = await 读取界面源码(new URL('./节点回收站.js', import.meta.url))
 // 主页点模板先画预览、开工才建项目（12-02）。
-const templatePreview = await readFile(new URL('./模板预览.js', import.meta.url), 'utf8')
-const proposal = await readFile(new URL('./方案.js', import.meta.url), 'utf8')
-const inbox = await readFile(new URL('./收件箱.js', import.meta.url), 'utf8')
+const templatePreview = await 读取界面源码(new URL('./模板预览.js', import.meta.url))
+const saveBlueprint = await 读取界面源码(new URL('./保存图纸入口.js', import.meta.url))
+const proposal = await 读取界面源码(new URL('./方案.js', import.meta.url))
+const inbox = await 读取界面源码(new URL('./收件箱.js', import.meta.url))
 // 节点的版本叠（段三 2.4，11-24 样稿乙）。
-const versions = await readFile(new URL('./版本叠.js', import.meta.url), 'utf8')
+const versions = await 读取界面源码(new URL('./版本叠.js', import.meta.url))
 // 空白蓝图上的首页（11-22 晚）：神经网络背景照原样搬回，大标题的字体随图纸发布。
-const homePage = await readFile(new URL('./首页.js', import.meta.url), 'utf8')
-const homeNetwork = await readFile(new URL('./首页神经网络.js', import.meta.url), 'utf8')
+const homePage = 'const 画廊字标 = ' + JSON.stringify(画廊字标) + ';\n' +
+  (await Promise.all(['首页.js', '项目库.js', '市场账号.js', '市场主页.js'].map(file => 读取界面源码(new URL(file, import.meta.url))))).join('\n')
+const storeBrowse = (await Promise.all(['资源操作', '作品推荐', '商店浏览', '商店评价'].map(name => read('viewer/' + name + '.js')))).join('\n')
+const blueprintStore = await 读取界面源码(new URL('./图纸商店.js', import.meta.url))
+const templateLibrary = await 读取界面源码(new URL('./我的模板.js', import.meta.url))
+const blueprintStoreStyle = (await Promise.all(['图纸商店.css','市场账号.css','市场主页.css'].map(file=>读取界面源码(new URL(file, import.meta.url))))).join('\n')
+const homeNetwork = await 读取界面源码(new URL('./首页神经网络.js', import.meta.url))
 const homeFont = (await readFile(new URL('../layout/fonts/inter-latin-regular.woff2', import.meta.url))).toString('base64')
-const nodeIdentityStyle = await readFile(new URL('./节点身份.css', import.meta.url), 'utf8')
-const nightCanvasStyle = await readFile(new URL('./夜间图纸.css', import.meta.url), 'utf8')
-const paperStyle = await readFile(new URL('./编辑纸页.css', import.meta.url), 'utf8')
-const softWorkbenchStyle = await readFile(new URL('./柔和工作台.css', import.meta.url), 'utf8')
-const engineeringCanvasStyle = await readFile(new URL('./工程蓝图.css', import.meta.url), 'utf8')
-const softNightAdaptationStyle = await readFile(new URL('./人文夜间适配.css', import.meta.url), 'utf8')
-const treeReads = (await readFile(new URL('../layout/图纸读取.js', import.meta.url), 'utf8')).replace(/^export /gm, '')
+const nodeIdentityStyle = await 读取界面源码(new URL('./节点身份.css', import.meta.url))
+const nightCanvasStyle = await 读取界面源码(new URL('./夜间图纸.css', import.meta.url))
+const paperStyle = await 读取界面源码(new URL('./编辑纸页.css', import.meta.url))
+const softWorkbenchStyle = await 读取界面源码(new URL('./柔和工作台.css', import.meta.url))
+const engineeringCanvasStyle = await 读取界面源码(new URL('./工程蓝图.css', import.meta.url))
+const softNightAdaptationStyle = await 读取界面源码(new URL('./人文夜间适配.css', import.meta.url))
+const treeReads = (await 读取界面源码(new URL('../layout/图纸读取.js', import.meta.url))).replace(/^export /gm, '')
 const tokens = studio.match(/:root\{([\s\S]*?)\n\}/)?.[1]
 if (!tokens) throw new Error('studio 白板令牌形状不合')
 const canvasTokens = `${tokens}
@@ -86,12 +93,21 @@ const style = `@scope (.bpc) { :scope {${canvasTokens}} ${css} }
   p{margin:0 0 20px;font:13px/1.6 var(--font-ui);color:var(--ink-2)}
   footer{display:flex;justify-content:flex-end;gap:8px}
   button{height:32px;padding:0 16px;border:1px solid var(--edge);background:var(--surface);color:var(--ink);cursor:pointer;font:13px var(--font-ui)}
+  select,input{width:100%;margin-bottom:16px;padding:7px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:13px var(--font-ui)}
+  input:focus{outline:1px solid var(--ink);outline-offset:-1px}
+  button:disabled{opacity:.5;cursor:default}
   .bpc-delete-list{max-height:180px;overflow:auto;margin:12px 0 0;padding:6px 0;border-top:1px solid var(--hairline,#e6e6e6);border-bottom:1px solid var(--hairline,#e6e6e6);list-style:none;font:12px/1.6 -apple-system,system-ui,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
   .bpc-delete-list b{display:inline-block;min-width:36px;font:500 11px/1.6 ui-monospace,"SF Mono",Menlo,"Cascadia Mono",Consolas,monospace;color:var(--ink-2,#626262)} }
 .bpc-operation-message{position:absolute;left:var(--bpc-left);bottom:58px;max-width:420px;padding:8px 12px;background:var(--skin-surface,#fff);border:1px solid #cfcfcf;display:flex;align-items:center;gap:12px;font-size:12px}
 .bpc-operation-message button{border:0;background:none;color:inherit;cursor:pointer;font:16px/1 sans-serif}
+.bpc-operation-message .bpc-operation-settings{font:inherit;text-decoration:underline;white-space:nowrap}
 /* 图纸只裁、不卷（11-22）：镜头全靠 transform 移；overflow:hidden 会被焦点、scrollIntoView 偷偷卷一截，卡和镜头就对不上了。 */
-.bpc-viewport{position:absolute;inset:0;overflow:hidden;overflow:clip;touch-action:none;cursor:grab;background-color:var(--workspace);background-image:linear-gradient(to right,var(--grid-major) 1px,transparent 1px),linear-gradient(to bottom,var(--grid-major) 1px,transparent 1px),linear-gradient(to right,var(--skin-grid-minor,var(--grid-minor)) 1px,transparent 1px),linear-gradient(to bottom,var(--skin-grid-minor,var(--grid-minor)) 1px,transparent 1px);background-size:120px 120px,120px 120px,24px 24px,24px 24px}
+.bpc-viewport{position:absolute;inset:0;overflow:hidden;overflow:clip;touch-action:none;cursor:grab;background-color:var(--workspace)}
+/* 120px 主格在 180% 时为 216px。右下各多画一格，平移时按主格回绕。 */
+.bpc-grid{position:absolute;inset:0 -240px -240px 0;contain:strict;will-change:transform;pointer-events:none}
+.bpc-grid>svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:1}
+html:is([data-blueprint-cinema],[data-blueprint-soft-workbench]) .bpc-grid>svg{display:none}
+html[data-blueprint-cinema] .bpc-grid{background-image:none}
 .bpc-viewport.panning{cursor:grabbing;user-select:none}
 .bpc-viewport[data-fixed-home]{cursor:default}
 /* 外层只平移、常驻独立图层（不缩放，所以按屏幕原生清晰度画）；里层 .bpc-scene 只缩放、不单独成层。 */
@@ -155,8 +171,11 @@ const style = `@scope (.bpc) { :scope {${canvasTokens}} ${css} }
 .bpc-collab-menu small{grid-area:2/1;color:var(--ink-2);font:400 10px/15px var(--font-ui)}
 .bpc-collab-menu span{grid-area:1/2;text-align:center}
 .bpc-command-tail{display:flex;align-items:center;flex:none}
+.bpc-master-actions{display:flex;align-items:center;flex:none}
+.bpc .bpc-master-actions .bpc-direction:disabled{opacity:.55;cursor:default;background:transparent}
 .bpc-project-overlay[data-view-only] .bp-view-tools{border-left:0}
 /* 工具栏空间不足时收起启停和 Live 的文字。 */
+.bpc-command-strip[data-fit="1"]{flex-wrap:wrap}
 .bpc .bpc-command-strip[data-fit="1"] .nkz :is(.pn,.st){display:none}
 .bpc .bpc-command-strip[data-fit="1"] :is(.nkill,.nstart){width:28px;padding:0;justify-content:center}
 .bpc-command-strip[data-fit="1"] .bpc-inbox-locate{flex:0 1 auto}
@@ -169,12 +188,20 @@ const style = `@scope (.bpc) { :scope {${canvasTokens}} ${css} }
 .bpc-tools button{display:grid;place-items:center;flex:none;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font:17px/1 -apple-system,system-ui,sans-serif;cursor:pointer}
 .bpc-tools button:hover{background:rgba(23,23,23,.05)}
 .bpc-tools button[aria-pressed=true]{background:#edf2ef;color:#303942}
+.bpc .bpc-tools button.bpc-arrange{position:relative;width:28px;height:28px;margin-left:5px;border-radius:0}
+.bpc-tools button.bpc-arrange::before{content:'';position:absolute;left:-3px;top:4px;bottom:4px;border-left:1px solid var(--hairline)}
+.bpc-tools button.bpc-arrange svg{width:18px;height:18px;stroke-width:1.5}
+.bpc-tools button.bpc-arrange:disabled{opacity:.55;cursor:default}
+.bpc-tools button.bpc-arrange[aria-busy=true]{cursor:progress}
 .bpc-tools button[aria-pressed=true] svg{transform:translateY(.5px)}
 .bpc-tools button:focus-visible{outline:1px solid #59636c;outline-offset:-2px}
 .bpc-tools svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.25}
 .bpc-zoom{display:block;width:28px;text-align:center;font:10px/22px ui-monospace,"SF Mono",Menlo,"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
 @font-face{font-family:BlueprintHomeInter;src:url("data:font/woff2;base64,${homeFont}") format('woff2');font-style:normal;font-weight:400;font-display:swap}
 ${nodeIdentityStyle}
+${blueprintStoreStyle}
+${await 读取界面源码(new URL('./项目库.css', import.meta.url))}
+@scope (.bpc-store-page) { ${await read('viewer/商店浏览.css')} }
 ${nightCanvasStyle}
 ${softWorkbenchStyle}
 ${engineeringCanvasStyle}
@@ -190,5 +217,5 @@ const install = `\n{ const tag = document.getElementById("blueprint-canvas/canva
 const language = await 界面语言段()
 // 加载器外面的顶层声明用 var：dsh 0.2.2 会在同一页里再载一次插件脚本，const／let 再载会报「已经声明过」，整个脚本停掉（11-21）。
 const rendererTop = renderer.replace(/^(?:const|let) /gm, 'var ')
-await writeFile(new URL('./client.js', import.meta.url), language + rendererTop + install + canvas.replace(seam, (agentKinds + agentLogoData + treeReads + '\n' + questionProjection + '\n' + activity + '\n' + benches + '\n' + addNode + '\n' + dragNode + '\n' + deleteNode + '\n' + nodeTrash + '\n' + templatePreview + '\n' + proposal + '\n' + inbox + '\n' + versions + '\n' + homePage + '\n' + homeNetwork + '\n' + cinemaWorkbench + '\n' + easing + '\n' + entranceMotion + '\n' + autoFraming + '\n' + insets).replace(/^import .*\n/gm, '').replace(/^export /gm, '') + '\n' + seam))
+await writeFile(new URL('./client.js', import.meta.url), language + rendererTop + install + canvas.replace(seam, (agentKinds + agentLogoData + treeReads + '\n' + questionProjection + '\n' + activity + '\n' + independentPlacement + '\n' + benches + '\n' + addNode + '\n' + dragNode + '\n' + graphLayout + '\n' + edgeEditor + '\n' + nodeMenu + '\n' + deleteNode + '\n' + nodeTrash + '\n' + templatePreview + '\n' + saveBlueprint + '\n' + proposal + '\n' + inbox + '\n' + versions + '\n' + homePage + '\n' + storeBrowse + '\n' + blueprintStore + '\n' + templateLibrary + '\n' + homeNetwork + '\n' + cinemaWorkbench + '\n' + easing + '\n' + entranceMotion + '\n' + autoFraming + '\n' + insets).replace(/^import .*\n/gm, '').replace(/^export /gm, '') + '\n' + seam))
 console.log('生成 @blueprint/canvas/client.js（viewer 原件）')

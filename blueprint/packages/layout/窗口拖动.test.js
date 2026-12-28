@@ -8,7 +8,7 @@ const 界面语言 = readFileSync(new URL('../../../viewer/界面语言.js', imp
 const tilesStart = frame.indexOf('const TILE_KEY ='), tilesEnd = frame.indexOf('// 常规语义图标', tilesStart);
 assert.ok(tilesStart >= 0 && tilesEnd > tilesStart);
 const brand = readFileSync(new URL('./品牌.js', import.meta.url), 'utf8');
-function windowHarness(initialOpen = true) {
+function windowHarness(initialOpen = true, logoLabel, width = 1280, height = 800) {
     const hooks = [], listeners = new Map(), stored = new Map(), captures = [];
     let cursor = 0, open = initialOpen;
     const state = () => { const index = cursor++; return index; };
@@ -40,20 +40,81 @@ function windowHarness(initialOpen = true) {
         : item?.children?.flat(Infinity).map(findLogo).find(Boolean);
     const render = () => {
         cursor = 0;
-        const tiles = sandbox.useTiles({ W: 1280, H: 800 }, open);
-        const pane = sandbox.Window({ open, setOpen: value => { open = value; }, tile: tiles.props('left'), grips: null, view: 'canvas' });
+        const tiles = sandbox.useTiles({ W: width, H: height }, !logoLabel && open, !!logoLabel && open, !!logoLabel);
+        const pane = sandbox.Window({ open, logoLabel, setOpen: value => { open = value; }, tile: tiles.props(logoLabel ? 'sys' : 'left'), grips: null, view: 'canvas' });
         return { tiles, pane, logoButton: findLogo(pane) };
     };
     const event = (kind, extra = {}) => ({ type: 'pointerdown', button: 0, pointerId: 7, clientX: 40, clientY: 80,
         target: target(kind), currentTarget: root, defaultPrevented: false, propagationStopped: false,
         preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.propagationStopped = true; }, ...extra });
-    return { stored, captures, render, get open() { return open; }, get listenerCount() { return listeners.size; },
+    return { stored, captures, render, resize(next) { width = next; }, get open() { return open; }, get listenerCount() { return listeners.size; },
         down(kind, extra) { const value = event(kind, extra); render().pane.props.onPointerDownCapture(value); return value; },
         emit(name, extra) { listeners.get(name)?.({ type: name, pointerId: 7, clientX: 940, clientY: 120, ...extra }); },
         clickLogo(detail = 1) { const current = render(), value = event('logo', { type: 'click', detail });
             current.pane.props.onClickCapture(value); if (!value.defaultPrevented) current.logoButton.props.onClick(); return value; },
     };
 }
+
+test('首页 B 保留 50px 方标，和第一张图纸顶边对齐，拖动预览同宽同高', () => {
+    const view = windowHarness(false, '配置界面');
+    const { pane, logoButton } = view.render();
+    assert.equal(pane.children.some(el => el?.type === 'label'), false);
+    assert.equal(pane.props.style.width, 50);
+    assert.equal(pane.props.style.height, 50);
+    assert.equal(pane.props.style.top, 84);
+    assert.equal(logoButton.props['aria-label'], '配置界面');
+    assert.equal(logoButton.props['aria-expanded'], false);
+    assert.equal(logoButton.props['aria-controls'], 'drag-test-content');
+    view.down('logo');
+    view.emit('pointermove', { clientX: 55, clientY: 81 });
+    const { ghost } = view.render().tiles;
+    assert.equal(ghost.w, 50);
+    assert.equal(ghost.h, 50);
+    assert.equal(ghost.top, 84);
+    assert.equal(ghost.left, pane.props.style.left);
+    view.emit('pointerup');
+    assert.equal(view.clickLogo().defaultPrevented, true);
+    view.clickLogo();
+    assert.equal(view.render().pane.props.style.width, 560);
+    assert.equal(view.render().logoButton.props['aria-expanded'], true);
+    view.clickLogo();
+    assert.equal(view.render().logoButton.props['aria-label'], '配置界面');
+    assert.equal(windowHarness(false).render().pane.props.style.width, 50);
+});
+
+test('首页配置面板从 B 原位向左打开，临时限宽与拖动落点共用右边界', () => {
+    for (const [宽, 高, 右边界, 顶] of [[1280, 820, 963.52, 84], [1440, 1000, 1112, 147],
+        [1024, 640, 762.816, 82.24], [761, 800, 551.8, 195.5], [760, 800, 744, 56], [390, 640, 374, 56]]) {
+        const view = windowHarness(false, '配置界面', 宽, 高);
+        const 对齐 = () => {
+            const { left, top, width, height } = view.render().pane.props.style;
+            assert.ok(Math.abs(top - 顶) < .01);
+            if (view.open) assert.ok(Math.abs(top + height - (高 - 16)) < .01);
+            assert.ok(left >= 16);
+            assert.ok(Math.abs(left + width - 右边界) < .01);
+        };
+        对齐();
+        view.clickLogo();
+        对齐();
+        if (宽 > 760) {
+            view.down('logo');
+            view.emit('pointermove', { clientX: 32, clientY: 80 });
+            const { ghost } = view.render().tiles;
+            assert.equal(ghost.corner, 'tr');
+            assert.ok(Math.abs(ghost.top - 顶) < .01);
+            assert.ok(Math.abs(ghost.left + ghost.w - 右边界) < .01);
+            view.emit('pointerup');
+            assert.equal(view.clickLogo().defaultPrevented, true);
+        }
+        对齐();
+        view.clickLogo();
+        对齐();
+        view.resize(1440);
+        view.clickLogo();
+        assert.equal(view.render().pane.props.style.width, 560);
+        assert.equal(view.stored.size, 0);
+    }
+});
 
 test('拖节点铭牌的把手会移动整窗，松手沿原规则停靠并保存', () => {
     const view = windowHarness();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { 创建图纸读取 } from './图纸读取.js';
+import { 创建图纸读取, 图纸方向队列, 模板保存方向 } from './图纸读取.js';
 import { 节点文档Of } from './项目数据.js';
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 function harness() {
@@ -11,6 +11,18 @@ function harness() {
     const finish = (index, value = { ok: true, lineage: { tree: { nodes: [] } } }) => calls[index].resolve({ ok: true, json: async () => value });
     return { calls, read, finish };
 }
+
+test('存模板只等同一项目的方向写入完成，避免保存到切换前的方向', async () => {
+    const 队列 = 图纸方向队列(), 任务 = deferred(), 项目 = '/网站模板';
+    队列.set(项目, { 完成: 任务.promise.finally(() => 队列.delete(项目)) });
+    let 已存 = false;
+    const 存 = 模板保存方向(项目).then(() => { 已存 = true; });
+    await 模板保存方向('/游戏模板');
+    assert.equal(已存, false);
+    任务.resolve();
+    await 存;
+    assert.equal(已存, true);
+});
 
 test('同会话图纸请求合并，读取结果不串项目，完成后不缓存旧状态', async () => {
     const h = harness(), first = h.read('project-a'), joined = h.read('project-a'), other = h.read('project-b');

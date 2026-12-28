@@ -60,7 +60,7 @@ function serverHarness(items, {
     捞醒: async (_ctx, id) => resumed.push(id),
     我是谁: identify, 准备节点续工: prepare, 准备用户续工: async () => null,
     删除项目: trash, 认项目: async ({ 项目 }) => { if (!['/projects/a', '/opened/x'].includes(项目)) throw new Error('这个文件夹不是 Blueprint 项目'); return 项目 },
-    自动停止: { forget() {} }, resolve: p => p, PROJ_ROOT: '/projects', 项目父目录: root => root?.startsWith('/projects/') ? '/projects' : null, 图纸流: { forget() {} }, send() {},
+    工作计时: { forget() {} }, 自动停止: { forget() {} }, resolve: p => p, PROJ_ROOT: '/projects', 项目父目录: root => root?.startsWith('/projects/') ? '/projects' : null, 图纸流: { forget() {} }, send() {},
     删除分身: remove, 关闭问题: () => {}, 停用会话持续目标,
     json: (res, status, body) => { res.status = status; res.body = body },
   })

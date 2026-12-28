@@ -7,7 +7,7 @@
  * 版本 12 的任务表、种类、章程在 `回收站/驾驶舱-2026-11-22/`。
  */
 import { DatabaseSync } from 'node:sqlite'
-import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, renameSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 // 13（11-22）：自由蓝图——节点全部平级，带类型、描述、上一层（null＝根）；版本表（段三用）；没有任务表。
@@ -49,6 +49,13 @@ const 建表 = `
 CREATE TABLE IF NOT EXISTS "项目信息" ("键" TEXT PRIMARY KEY, "值" TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS "节点" ${节点表结构};
 CREATE INDEX IF NOT EXISTS "节点_上一层" ON "节点" ("上一层", "序");
+CREATE TABLE IF NOT EXISTS "连线" (
+  "从" TEXT NOT NULL,
+  "到" TEXT NOT NULL,
+  PRIMARY KEY ("从", "到"),
+  CHECK ("从" <> "到")
+);
+CREATE INDEX IF NOT EXISTS "连线_到" ON "连线" ("到");
 CREATE TABLE IF NOT EXISTS "节点回收" (
   "编号" TEXT PRIMARY KEY,
   "批次" INTEGER NOT NULL,
@@ -115,6 +122,13 @@ CREATE TABLE IF NOT EXISTS "收件" (
 );
 `
 
+// Windows 同一库可经不同大小写或短文件名打开。用磁盘返回的路径复用连接，避免回收项目时仍有文件被占用。
+function 连接路径(根) {
+  if (process.platform === 'win32') {
+    try { return 信息库路径(realpathSync.native(根)) } catch (error) { if (error.code !== 'ENOENT') throw error }
+  }
+  return 信息库路径(根)
+}
 const 连接们 = new Map()
 const 深度们 = new WeakMap()
 const 提交后们 = new WeakMap()
@@ -127,7 +141,7 @@ export const 根Of库 = 库 => 根们.get(库) ?? null
  * 同一个库文件在进程里只开一个连接。
  */
 export function 开信息库(根, { 新建 = false } = {}) {
-  const 路径 = 信息库路径(根)
+  const 路径 = 连接路径(根)
   const 旧 = 连接们.get(路径)
   if (旧 && existsSync(路径)) return 旧
   if (旧) { try { 旧.close() } catch {} 连接们.delete(路径) }
@@ -171,6 +185,18 @@ export function 开信息库(根, { 新建 = false } = {}) {
   if (!库.prepare('SELECT "值" FROM "项目信息" WHERE "键" = ?').get('版本')) {
     库.prepare('INSERT INTO "项目信息" ("键", "值") VALUES (?, ?)').run('版本', String(信息库版本))
   }
+  if (!项目信息(库, '连线已迁移')) 事务(库, () => {
+    if (项目信息(库, '连线已迁移')) return
+    库.exec(`INSERT OR IGNORE INTO "连线" ("从", "到")
+      SELECT 父."编号", 子."编号" FROM "节点" AS 子
+      JOIN "节点" AS 父 ON 父."编号" = 子."上一层"
+      WHERE 父."隐藏" = 0 AND 子."隐藏" = 0;
+      INSERT OR IGNORE INTO "连线" ("从", "到")
+      SELECT substr("键", length('前置目标:') + 1), "值" FROM "项目信息"
+      WHERE "键" LIKE '前置目标:%' AND "值" <> '';
+      DELETE FROM "项目信息" WHERE "键" LIKE '前置目标:%';`)
+    记项目信息(库, '连线已迁移', '1')
+  })
   连接们.set(路径, 库)
   根们.set(库, resolve(根))
   return 库
@@ -178,7 +204,7 @@ export function 开信息库(根, { 新建 = false } = {}) {
 
 /** 关掉这个项目的信息库连接（删项目、测试收尾）。没开过也不出错。 */
 export function 关信息库(根) {
-  const 路径 = 信息库路径(根), 库 = 连接们.get(路径)
+  const 路径 = 连接路径(根), 库 = 连接们.get(路径)
   if (!库) return
   try { 库.close() } catch {}
   连接们.delete(路径)

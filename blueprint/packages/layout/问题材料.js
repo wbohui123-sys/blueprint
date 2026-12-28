@@ -2,13 +2,15 @@ import { 译 } from '../../../viewer/界面语言.js';
 // 每道问题的材料入口共用现有材料记录和安全文件入口；不扫描项目、不改问答协议。
 const 问材扩展名 = 'png|jpe?g|gif|webp|svg|avif|bmp|mp4|webm|mov|mp3|wav|ogg|m4a|html?|pdf|md|markdown|txt|csv|pptx?|docx?|xlsx?|odp|jsonl?|[cm]?jsx?|tsx?|css|py|sh|ya?ml|toml|xml|log|zip|app|command';
 const 问材类型 = () => ({ image: 译('图片'), video: 译('视频'), audio: 译('音频'), web: 译('网页'), pdf: 'PDF', document: 译('文档'), slides: 译('演示'), office: 译('办公文件'), playable: 译('试玩'), file: 译('文件') });
+const 问材标准路径 = value => value.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
+const 问材路径键 = path => /^(?:[a-z]:\/|\/\/[^/])/i.test(path) ? path.toLowerCase() : path;
 const 问材路径 = value => {
-    try {
-        const raw = value.trim().replace(/^<|>$/g, '');
-        if (/^https?:\/\//i.test(raw)) return raw;
-        return decodeURIComponent(raw).replace(/\\/g, '/').replace(/#.*$/, '').replace(/:\d+(?::\d+)?$/, '').replace(/^\.\//, '');
-    }
-    catch { return ''; }
+    if (typeof value !== 'string') return '';
+    const raw = value.trim().replace(/^<|>$/g, '');
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (raw.startsWith('#')) return '';
+    const path = raw.replace(/(\.[a-z\d]+)#.*$/i, '$1').replace(/:\d+(?::\d+)?$/, '');
+    try { return 问材标准路径(decodeURIComponent(path)); } catch { return 问材标准路径(path); }
 };
 export function 问题材料引用(question) {
     const found = new Map();
@@ -31,7 +33,7 @@ export function 问题材料引用(question) {
             const urls = /https?:\/\/[^\s<>`"'）)\]。，、；]+/g;
             for (const match of unquoted.matchAll(urls)) tokens.push({ at: match.index, path: match[0] });
             const bare = unquoted.replace(urls, match => ' '.repeat(match.length));
-            const pattern = new RegExp('(?:^|[\\s（(：:，,、；;])([^\\s<>`"\'（）()，,。；;：:]+\\.(' + 问材扩展名 + '))(?=$|[\\s）)。，,、；;])', 'gi');
+            const pattern = new RegExp('(?:^|[\\s（(：:，,、；;])((?:[a-z]:[\\\\/])?[^\\s<>`"\'（）()，,。；;：:]+\\.(' + 问材扩展名 + '))(?=$|[\\s）)。，,、；;])', 'gi');
             for (const match of bare.matchAll(pattern)) tokens.push({ at: match.index, path: match[1] });
             tokens.sort((a, b) => a.at - b.at).forEach(token => add(token.path, token.label, token.explicit));
         } else if (Array.isArray(value)) value.forEach(visit);
@@ -52,9 +54,10 @@ export function 匹配问题材料(references, items, session) {
             if (!seen.has(url.href)) { seen.add(url.href); entries.push({ ...reference, item: { path: url.href, url: url.href, kind, available: true, title: reference.label } }); }
             continue;
         }
-        const exact = local.filter(item => 问材路径(item.path) === reference.path || item.history.some(ref => ref.session === session && 问材路径(ref.input || '') === reference.path));
-        const matches = !reference.path.includes('/') ? local.filter(item => 问材路径(item.path).split('/').at(-1) === reference.path)
-            : exact.length ? exact : local.filter(item => !reference.path.startsWith('/') && 问材路径(item.path).endsWith('/' + reference.path));
+        const key = 问材路径键(reference.path);
+        const exact = local.filter(item => 问材路径键(问材标准路径(item.path)) === key || item.history.some(ref => ref.session === session && 问材路径键(问材路径(ref.input || '')) === key));
+        const matches = !reference.path.includes('/') ? local.filter(item => 问材标准路径(item.path).split('/').at(-1) === reference.path)
+            : exact.length ? exact : local.filter(item => !reference.path.startsWith('/') && 问材标准路径(item.path).endsWith('/' + reference.path));
         if (!matches.length) { missing.push(reference); continue; }
         if (matches.length > 1) ambiguous.push(reference.path);
         for (const item of matches) if (!seen.has(item.path)) {

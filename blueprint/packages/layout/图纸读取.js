@@ -44,3 +44,17 @@ export function 共用图纸读取(session, options) {
     const read = window[key] || (window[key] = 创建图纸读取((...args) => fetch(...args)));
     return read(session, options);
 }
+
+// 画布写方向，顶栏和模板编辑器存图时等待同一个项目的写入完成。
+export function 图纸方向队列() {
+    return globalThis[Symbol.for('blueprint.studio.direction-writes.v1')] ??= new Map();
+}
+
+export async function 模板保存方向(path) {
+    const 队列 = 图纸方向队列();
+    while (队列.has(path)) await 队列.get(path).完成;
+    try {
+        if (globalThis.localStorage?.getItem('blueprint.canvas.direction') === '横') return { 默认方向: '横' };
+    } catch {}
+    return {};
+}

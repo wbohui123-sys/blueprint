@@ -1,9 +1,9 @@
 // 外部节点（Codex、Claude Code）的页：和普通节点一样的对话流（11-25、11-26）。原来的「任务与执行记录」页 11-26 撤了。
-function BlueprintExternalRun({ node, pin = null, ...actions }) {
+function BlueprintExternalRun({ node, pin = null, active = true, ...actions }) {
     if (!node) return h('div', { className: 'bpx-page bpx-empty' }, 译('未选中节点'));
     // Codex 节点（11-25 用户：「外置节点为什么不能设计成普通节点的对话流呢？」「先做 Codex，照这个做」）、Claude Code 节点（11-26「Claude Code 节点也照这个做」）：
     // 和普通节点一样的对话流，两家记的是同一种 对话.jsonl。
-    return h(BlueprintCodexChat, { key: `${node.root}#${node.id}`, node, pin, onOpenFile: actions.onOpenFile, onOpenMaterial: actions.onOpenMaterial, onOpenBranch: actions.onOpenBranch });
+    return h(BlueprintCodexChat, { key: JSON.stringify([node.root, node.id, node.外部?.执行者 || node.类型]), node, pin, active, onOpenFile: actions.onOpenFile, onOpenMaterial: actions.onOpenMaterial, onOpenBranch: actions.onOpenBranch });
 }
 
 /* ── Codex 节点的对话页（11-25）：照 `Codex对话`（defaults 外部agent/Codex会话.js 记的 对话.jsonl）画——你的话在右、Codex 的话在左，
@@ -111,7 +111,18 @@ function BlueprintCodexFileCard({ item, onOpen, onOpenMaterial }) {
     return h('div', { className: 'bp-chat-material' }, h('div', { ref: host }), error ? h('div', { className: 'bp-file-error', role: 'alert' }, error) : null);
 }
 
-function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranch }) {
+function Codex工具状态(状态) {
+    switch (状态) {
+        case '待执行': return 译('待执行');
+        case '执行中': return 译('执行中');
+        case '完成': return 译('完成');
+        case '失败': return 译('失败');
+        case '中断': return 译('中断');
+        default: return 状态;
+    }
+}
+
+function BlueprintCodexChat({ node, pin, active = true, onOpenFile, onOpenMaterial, onOpenBranch }) {
     use界面语言(react);
     const 家 = 外部家Of(node);
     // Codex、Claude Code 自己开的队员（11-27，编号 N5.1）：对话记在同一种 对话.jsonl（平台 Codex对话 按队员编号读），在不在做照图纸的树（队员表）；
@@ -123,88 +134,174 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
     const 滚 = react.useRef(null), 贴底 = react.useRef(true), 读过的夹 = react.useRef(new Set());
     const [分支操作, set分支操作] = react.useState(null);
     const 分叉中 = react.useRef(false), 还在看 = react.useRef(true);
+    const 读取中 = react.useRef(null), 版本 = react.useRef(0);
     react.useEffect(() => { 还在看.current = true; return () => { 还在看.current = false; }; }, []);
-    const 平台 = async 要 => {
-        const r = await fetch('/studio/api/platform', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...要, 项目: node.root }) });
+    const 平台 = async (要, signal) => {
+        const r = await fetch('/studio/api/platform', { method: 'POST', credentials: 'same-origin', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...要, 项目: node.root }) });
         const d = await r.json().catch(() => null);
         if (!d?.ok || d.value?.ok === false) throw new Error(d?.value?.message || d?.message || 译('没办成'));
         return d.value ?? d;
     };
     const 分叉 = async 截至 => {
-        if (分叉中.current) return;
+        if (分叉中.current || 读取中.current?.signal.aborted) return;
+        const 本版 = 版本.current;
         分叉中.current = true;
         set分支操作({ 截至, 等待: true });
         try {
             const 新 = await 平台({ 动作: '外部对话分支', 上一层: node.id, 截至 });
-            if (还在看.current) { set分支操作(null); onOpenBranch?.(新); }
+            if (还在看.current && 本版 === 版本.current) { set分支操作(null); onOpenBranch?.(新); }
         } catch (error) {
-            if (还在看.current) set分支操作({ 截至, 错: error?.message || 译('没办成') });
-        } finally { 分叉中.current = false; }
+            if (还在看.current && 本版 === 版本.current) set分支操作({ 截至, 错: error?.message || 译('没办成') });
+        } finally { if (本版 === 版本.current) 分叉中.current = false; }
     };
     react.useEffect(() => {
-        const controller = new AbortController();
-        let timer, 在跑 = false, 有进度 = false, 下次概况 = 0;
-        const load = async () => {
-            if (!document.hidden) try {
-                // 正文与工具进度单独快读，材料预览和运行概况仍按原节奏刷新。
-                const 读概况 = 是队员 || Date.now() >= 下次概况;
-                const [读对话, 概, 料] = await Promise.all([平台({ 动作: 'Codex对话', 编号: node.id }).then(值 => ({ 值 }), 错误 => ({ 错误 })),
-                    !读概况 ? null : 是队员 ? { ok: true, value: { 在跑: 队员Of(node.root, node.id)?.状态 === '在做' } } : fetch('/studio/api/external-run?' + new URLSearchParams({ session: node.root, id: node.id, 视图: '工作' }), { credentials: 'same-origin', cache: 'no-store', signal: controller.signal }).then(r => r.json()).catch(() => null),
-                    // 它做出的文件（和文件廊「实时产物」同一份），在对话里点到它的那一条下面摆成卡（11-25 用户：「我希望直接在对话流里面出现，包括 codex 生成的所有文件」）。
-                    读概况 ? fetch('/studio/api/materials?' + new URLSearchParams({ session: node.root, view: 'live', scope: 'self', path: '', offset: '0', limit: '200', query: '', kind: '', id: String(node.id) }), { credentials: 'same-origin', cache: 'no-store', signal: controller.signal }).then(r => r.json()).catch(() => null) : null]);
-                if (controller.signal.aborted) return;
-                const 对话 = 读对话.值;
-                if (Array.isArray(对话?.条们)) {
-                    const 滚区 = 滚.current;
-                    贴底.current = !滚区 || 滚区.scrollHeight - 滚区.scrollTop - 滚区.clientHeight < 40;
-                    set条们(对话.条们); set权限们(对话.权限们 || []); set错('');
-                } else set错(读对话.错误?.message || 译('暂时无法读取对话记录'));
-                if (!是队员) {
-                    const 运行进度 = 对话?.运行进度;
-                    if (读概况) 下次概况 = Date.now() + 2000;
-                    if (有进度 && !运行进度 && !读概况) 下次概况 = 0;
-                    有进度 = !!运行进度;
-                    在跑 = 有进度 || (概?.ok ? !!概.value?.在跑 : 在跑);
-                    const 本轮在跑 = 在跑;
-                    set头(旧 => ({ ...(概?.ok ? 概.value : 旧), 在跑: 本轮在跑, 运行进度 }));
-                } else {
-                    if (概?.ok) set头(概.value);
-                    在跑 = !!概?.value?.在跑;
-                }
-                if (料?.ok) set材料(was => { const 新 = new Map((料.items || []).map(x => [x.path, x])); return JSON.stringify([...新]) === JSON.stringify([...was]) ? was : 新; });
-            } catch (failure) { if (!controller.signal.aborted) set错(failure?.message || String(failure)); }
-            if (!controller.signal.aborted) timer = setTimeout(load, 在跑 && !document.hidden ? (是队员 ? 2000 : 550) : 5000);
+        if (!active) { set权限们([]); set头(null); return; }
+        const controller = 读取中.current = new AbortController(), { signal } = controller;
+        const 读 = async (api, query) => {
+            const response = await fetch('/studio/api/' + api + '?' + new URLSearchParams({ session: node.root, ...query }),
+                { credentials: 'same-origin', cache: 'no-store', signal });
+            return response.json();
         };
-        void load();
-        return () => { controller.abort(); clearTimeout(timer); };
-    }, [node.root, node.id, 是队员, 再读]);
-    // 版本切换时立即读取所选版本的对话。
+        // 三路各自等自己的上次请求结束。慢文件夹既不拦首条对话，也不会积压下一轮请求。
+        let 在跑 = false, 概况, 运行进度, 头签, 条签, 权限签, 材料签;
+        const 轮询 = (快, 请求) => {
+            let timer, 正读 = false;
+            const 安排 = () => {
+                if (signal.aborted || 正读) return;
+                clearTimeout(timer);
+                timer = setTimeout(刷新, 在跑 && !document.hidden ? 快 : 5000);
+            };
+            const 刷新 = async () => {
+                if (signal.aborted || 正读) return;
+                clearTimeout(timer);
+                正读 = true;
+                try { if (!document.hidden) await 请求(); }
+                catch { /* 概况和材料失败不覆盖对话，下一轮各自重试。 */ }
+                finally { 正读 = false; 安排(); }
+            };
+            return { 刷新, 安排, 取消: () => clearTimeout(timer) };
+        };
+        const 更新运行 = () => {
+            const 新 = !!(运行进度 || 概况?.在跑);
+            if (新 && !在跑) {
+                在跑 = true;
+                // 对话先于概况到达时，及时从空闲轮询切回运行节奏。
+                for (const 路 of 读取们) 路.安排();
+            }
+            在跑 = 新;
+            const 值 = { ...概况, 在跑, 运行进度 }, 签 = JSON.stringify(值);
+            if (签 !== 头签) {
+                头签 = 签;
+                if (概况) set头(值);
+                else set头(旧 => ({ ...旧, ...值 }));
+            }
+        };
+        const 对话 = 轮询(是队员 ? 2000 : 550, async () => {
+            const 上次 = 运行进度;
+            try {
+                const 值 = await 平台({ 动作: 'Codex对话', 编号: node.id }, signal);
+                if (signal.aborted) return;
+                if (!Array.isArray(值?.条们)) throw new Error(译('暂时无法读取对话记录'));
+                const 正文 = JSON.stringify(值.条们), 权限 = JSON.stringify(值.权限们 || []);
+                if (正文 !== 条签) { 条签 = 正文; set条们(值.条们); }
+                if (权限 !== 权限签) { 权限签 = 权限; set权限们(值.权限们 || []); }
+                set错('');
+                运行进度 = 是队员 ? undefined : 值.运行进度;
+            } catch (error) {
+                if (signal.aborted) return;
+                运行进度 = undefined;
+                权限签 = undefined;
+                set权限们([]);
+                set错(error?.message || 译('暂时无法读取对话记录'));
+            }
+            更新运行();
+            if (上次 && !运行进度) void 状态.刷新();
+        });
+        const 状态 = 轮询(2000, async () => {
+            const 结果 = 是队员 ? { ok: true, value: { 在跑: 队员Of(node.root, node.id)?.状态 === '在做' } }
+                : await 读('external-run', { id: node.id, 视图: '工作' });
+            if (signal.aborted || !结果?.ok) return;
+            概况 = 结果.value;
+            更新运行();
+        });
+        const 文件 = 轮询(2000, async () => {
+            const 料 = await 读('materials', { view: 'live', scope: 'self', path: '', offset: '0', limit: '200', query: '', kind: '', id: String(node.id) });
+            if (signal.aborted || !料?.ok) return;
+            const 签 = JSON.stringify(料.items || []);
+            if (签 !== 材料签) { 材料签 = 签; set材料(new Map((料.items || []).map(x => [x.path, x]))); }
+        });
+        const 读取们 = [对话, 状态, 文件];
+        const 关 = () => { controller.abort(); for (const 路 of 读取们) 路.取消(); };
+        const 可见性变化 = () => {
+            if (document.hidden) { 关(); set权限们([]); }
+            else set再读(n => n + 1);
+        };
+        document.addEventListener?.('visibilitychange', 可见性变化);
+        for (const 路 of 读取们) void 路.刷新();
+        return () => { 关(); document.removeEventListener?.('visibilitychange', 可见性变化); };
+    }, [node.root, node.id, 是队员, 再读, active]);
+    // 同一节点的版本共用编号。先阻止旧响应回写，保留输入框，重新核对所选版本。
     react.useEffect(() => {
-        const 听 = e => { if (e.detail?.root === node.root && String(e.detail?.id) === String(node.id)) { 贴底.current = true; set再读(n => n + 1); } };
+        const 听 = e => {
+            if (e.detail?.root !== node.root || String(e.detail?.id) !== String(node.id)) return;
+            读取中.current?.abort();
+            版本.current++;
+            贴底.current = true;
+            读过的夹.current.clear();
+            分叉中.current = false;
+            set权限处理中(false);
+            set条们(null); set头(null); set权限们([]); set错(''); set分支操作(null);
+            set材料(new Map()); set附件料(new Map());
+            set再读(n => n + 1);
+        };
         window.addEventListener('blueprint:external-reload', 听);
         return () => window.removeEventListener('blueprint:external-reload', 听);
     }, [node.root, node.id]);
+    react.useEffect(() => {
+        const changed = event => {
+            const { root, id, patch } = event.detail || {};
+            if (root !== node.root || String(id) !== String(node.id) || !patch || !Object.hasOwn(patch, '外部模型')) return;
+            set头(previous => ({ ...previous, 选模型: patch.外部模型 })); set再读(value => value + 1);
+        };
+        window.addEventListener('blueprint-node-information-changed', changed);
+        return () => window.removeEventListener('blueprint-node-information-changed', changed);
+    }, [node.root, node.id]);
     // 新内容来了、原来就在底下：跟到底（和普通对话一样）。
-    react.useLayoutEffect(() => { const 滚区 = 滚.current; if (滚区 && 贴底.current) 滚区.scrollTop = 滚区.scrollHeight; }, [条们, 头?.在跑]);
+    const 记位置 = () => { const 区 = 滚.current; 贴底.current = !区 || 区.scrollHeight - 区.scrollTop - 区.clientHeight < 40; };
+    react.useLayoutEffect(() => { const 滚区 = 滚.current; if (active && 滚区 && 贴底.current) 滚区.scrollTop = 滚区.scrollHeight; }, [active, 条们, 头?.在跑, 材料, 附件料, 权限们]);
     // 你发的附件（存在 素材/Brief/…）：按所在文件夹读一次文件卡要的信息，画在你那句话下面（11-26）。
     react.useEffect(() => {
-        const 夹们 = [...new Set((条们 || []).flatMap(条 => 条.谁 === '你' ? (条.附件们 || []).map(x => String(x.path || '').split('/').slice(0, -1).join('/')) : []))].filter(夹 => 夹 && !读过的夹.current.has(夹));
-        if (!夹们.length) return;
-        夹们.forEach(夹 => 读过的夹.current.add(夹));
-        void Promise.all(夹们.map(夹 => fetch('/studio/api/materials?' + new URLSearchParams({ session: node.root, view: 'assets', path: 夹, offset: '0', limit: '200', query: '', kind: '' }), { credentials: 'same-origin', cache: 'no-store' })
-            .then(r => r.json()).catch(() => null))).then(结果们 => set附件料(was => { const 新 = new Map(was); for (const 料 of 结果们) for (const x of 料?.items || []) 新.set(x.path, x); return 新; }));
-    }, [条们, node.root]);
+        const signal = 读取中.current?.signal;
+        if (!active || !signal || signal.aborted) return;
+        const 夹们 = new Set((条们 || []).flatMap(条 => 条.谁 === '你' ? (条.附件们 || []).map(x => String(x.path || '').split('/').slice(0, -1).join('/')) : []));
+        for (const 夹 of 夹们) {
+            if (!夹 || 读过的夹.current.has(夹)) continue;
+            读过的夹.current.add(夹);
+            const 放弃 = () => 读过的夹.current.delete(夹);
+            signal.addEventListener('abort', 放弃, { once: true });
+            void fetch('/studio/api/materials?' + new URLSearchParams({ session: node.root, view: 'assets', path: 夹, offset: '0', limit: '200', query: '', kind: '' }),
+                { credentials: 'same-origin', cache: 'no-store', signal }).then(r => r.json()).then(料 => {
+                if (signal.aborted || !料?.items?.length) return;
+                signal.removeEventListener('abort', 放弃);
+                set附件料(was => { const 新 = new Map(was); for (const x of 料.items) 新.set(x.path, x); return 新; });
+            }).catch(() => {});
+        }
+    }, [条们, node.root, active, 再读]);
     // 改过、后来被删掉的文件（11-26，和普通节点对话一样）：打开这页时查一次，不在的写「已删除」、不给「看」。
     const 查文件 = react.useMemo(() => 文件查询(node.root), [node.root, node.id]);
-    const 删了 = use已删文件(Codex改过的(条们, node.root), 查文件);
+    const 改过的 = react.useMemo(() => Codex改过的(条们, node.root), [条们, node.root]);
+    const 删了 = use已删文件(改过的, 查文件);
     const 发了 = () => { 贴底.current = true; set再读(n => n + 1); };
     const 回权限 = async (请求, 选项) => {
+        if (权限处理中 || 读取中.current?.signal.aborted) return;
+        const 本版 = 版本.current;
         set权限处理中(true);
         try {
             await 平台({ 动作: 'ACP权限', 编号: node.id, 请求, 选项 });
+            if (本版 !== 版本.current || !还在看.current) return;
             set权限们(旧 => 旧.filter(项 => 项.id !== 请求)); 发了();
-        } catch (error) { set错(error.message); }
-        finally { set权限处理中(false); }
+        } catch (error) { if (本版 === 版本.current && 还在看.current) set错(error.message); }
+        finally { if (本版 === 版本.current && 还在看.current) set权限处理中(false); }
     };
     const 看 = 路 => Promise.resolve().then(() => Codex打开(node.root, 路, onOpenFile)).catch(failure => set错(failure?.message || 译('文件暂时打不开，可能还在写入，请稍后重试。')));
     // 项目外的（Codex 生成的图先落在 ~/.codex 里）打不开，不给「看」；它拷进项目的那份在文件廊里。
@@ -255,7 +352,7 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
             const 工具们 = 条.工具们 || [], 有失败 = 工具们.some(项 => 项.状态 === '失败');
             return h('details', { key: 键, className: 'bpx-c-tool', 'data-bad': 有失败 ? '' : undefined },
                 h('summary', {}, 译('调用工具 {count} 次', { count: 工具们.length })),
-                h('ul', {}, 工具们.map((项, 序) => h('li', { key: 序 }, h('code', {}, 项.名 || 译('工具')), h('span', {}, 译(项.状态))))));
+                h('ul', {}, 工具们.map((项, 序) => h('li', { key: 序 }, h('code', {}, 项.名 || 译('工具')), h('span', {}, Codex工具状态(项.状态))))));
         }
         if (条.类 === '改文件') {
             const 们 = 条.文件们 || [], 名 = 们.map(x => Codex文件名(x.路径)).join('、');
@@ -285,16 +382,16 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
     };
     // 每个文件只摆一次，摆在最后点到它的那一条下面（同一个文件改了几次，看到的是最后那次之后）。
     // 出的图例外（11-26 用户：「能不能他生一张就能看一张」）：摆在出图那一行，出一张摆一张，后面话里再点到也不挪；文件廊的信息还没读到时先用记录里的路径画卡。
-    const 卡在 = {}, 图卡 = new Map();
-    if (条们) {
-        const 最后 = new Map();
-        条们.forEach((条, i) => {
+    const { 卡在, 图卡 } = react.useMemo(() => {
+        const 卡在 = {}, 图卡 = new Map(), 最后 = new Map();
+        条们?.forEach((条, i) => {
             if (条.类 === '图' && !项目外(Codex相对(node.root, 条.文件))) { const 路 = Codex相对(node.root, 条.文件); if (!图卡.has(路)) 图卡.set(路, { i, at: 条.at }); return; }
             for (const 路 of Codex条文件(条, node.root, 家.谁)) if (!图卡.has(路)) 最后.set(路, i);
         });
         for (const [路, { i }] of 图卡) (卡在[i] ||= []).push(路);
         for (const [路, i] of 最后) if (!图卡.has(路)) (卡在[i] ||= []).push(路);
-    }
+        return { 卡在, 图卡 };
+    }, [条们, node.root, 家.谁]);
     const 卡料 = 路 => 材料.get(路) || (图卡.has(路) ? { path: 路, id: 路, title: Codex文件名(路), kind: 'image', opening: 'preview', session: node.root, modified: Date.parse(图卡.get(路).at) || Date.now(), history: [],
         ...(删了.has(路) ? { available: false, unavailableReason: 译('这个文件已经删掉了') } : { available: true }) } : null);
     const 员 = 是队员 ? 队员Of(node.root, node.id) : null, 带队号 = 员?.带队 || String(node.id).split('.').slice(0, -1).join('.');
@@ -304,7 +401,7 @@ function BlueprintCodexChat({ node, pin, onOpenFile, onOpenMaterial, onOpenBranc
     const 小字 = 是队员 ? 译('{id} 开的队员', { id: 带队号 }) : 头 ? [头.model, 头.effort, 头.在跑 && 头.用时 != null ? 译('进行中 · 已用 {time}', { time: 时长文(头.用时) }) : ''].filter(Boolean).join(' · ') : '';
     return h('div', { className: 'bpx-page bpx-codex' },
         小字 ? h('div', { className: 'bpx-c-head' }, h('span', { className: 'bpx-xtag' }, 家.角标), h('span', {}, 小字)) : null,
-        h('div', { ref: 滚, className: 'bpx-scroll', 'data-conversation-scroll': '' }, h('div', { className: 'bpx-content bpx-c-flow' },
+        h('div', { ref: 滚, onScroll: 记位置, className: 'bpx-scroll', 'data-conversation-scroll': '' }, h('div', { className: 'bpx-content bpx-c-flow' },
             pin,
             条们 == null ? h('p', { className: 'bpx-empty-line', role: 'status' }, 错 || 译('正在读取…'))
                 : !条们.length && !头?.在跑 ? h('p', { className: 'bpx-empty-line' }, Codex队员 ? 译('还没有对话。') : 译('还没有对话。在下面对它说第一句，它就开始做。')) : 条们.flatMap((条, i) => {
@@ -664,12 +761,23 @@ function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 
     react.useEffect(() => {
         if (本地选 !== undefined && 本地选?.model === 头?.选模型?.model && 本地选?.effort === 头?.选模型?.effort) set本地选(undefined);
     }, [本地选, 头?.选模型?.model, 头?.选模型?.effort]);
+    react.useEffect(() => {
+        if (!根 || typeof window === 'undefined') return;
+        const changed = event => {
+            if (event.detail?.root === 根 && String(event.detail.id) === String(编号) && Object.hasOwn(event.detail.patch || {}, '外部模型')) set本地选(event.detail.patch.外部模型);
+        };
+        window.addEventListener('blueprint-node-information-changed', changed);
+        return () => window.removeEventListener('blueprint-node-information-changed', changed);
+    }, [根, 编号]);
     const 模型们 = (目录?.模型们 || []).filter(m => m.id);
     const 模型条 = id => 模型们.find(m => m.id === id);
     const 已启动 = 头?.model ? { model: 头.model, effort: 头.effort } : null;
     const 读到 = 目录?.当前;
     const 模型 = 选?.model || 已启动?.model || 项目?.model || 读到?.model || '';
-    const 模型名 = id => 模型条(id)?.名字 || id || (目录 ? 译('未读取到') : 译('正在读模型…'));
+    const 模型名 = id => {
+        const 名 = 模型条(id)?.名字;
+        return 名 === '原生默认模型' ? 译('原生默认模型') : 名 || id || (目录 ? 译('未读取到') : 译('正在读模型…'));
+    };
     const 档名 = e => e === 'off' ? 译('关闭思考') : e === 'default' ? 译('模型默认') : e.charAt(0).toUpperCase() + e.slice(1);
     const 档们Of = id => (模型条(id)?.档们 ?? (id?.startsWith('magpie:') || (家.ACP && id !== 读到?.model) ? [] : 目录?.档们) ?? []).filter(Boolean);
     const 可选档们 = 档们Of(模型);
@@ -681,7 +789,11 @@ function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 
     const 展示档们 = 档 && !可选档们.includes(档) ? [档, ...可选档们] : 可选档们;
     const 存 = async 外部模型 => {
         set菜单(''); set存着(true); set话('');
-        try { const r = await 平台({ 动作: '设外部模型', 编号, 外部模型 }); set本地选(r?.模型 ?? null); }
+        try {
+            const shared = globalThis.__blueprintShared;
+            if (await shared?.setNodeInformationExternalModel?.(根, 编号, 外部模型)) set本地选(外部模型);
+            else { const r = await 平台({ 动作: '设外部模型', 编号, 外部模型 }); set本地选(r?.模型 ?? null); }
+        }
         catch (failure) { set话(failure?.message || String(failure)); }
         finally { set存着(false); }
     };
@@ -713,13 +825,18 @@ function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 
         if (!文 || 发着 || (家.ACP && 头?.在跑) || 存着) return;
         if (附件们.some(x => !x.data)) { set话(译('有附件没读出来，先移除它')); return; }
         const 需要节点设置 = !只说话 && !头?.在跑;
-        if (需要节点设置 && (!模型 || (!档 && (!档位已知 || 可选档们.length)))) {
-            set话(译(模型 ? '请选择思考强度' : '请选择模型')); return;
-        }
         set发着(true); set话('');
         try {
-            await 平台({ 动作: '对节点说', 编号, 话: 文, ...(需要节点设置 && (选?.model !== 模型 || (选?.effort || '') !== 档)
-                ? { 外部模型: { model: 模型, effort: 档 } } : {}),
+            const shared = globalThis.__blueprintShared, pendingModel = shared?.nodeInformationPendingModel?.(根, 编号);
+            await shared?.flushNodeInformation?.(根, 编号);
+            const saved = pendingModel ? shared?.nodeInformationExternalModel?.(根, 编号) : null;
+            if (需要节点设置 && pendingModel && !saved?.model) { set话(译('请选择模型')); return; }
+            const 发模型 = saved?.model || 模型, 发档 = saved?.model ? saved.effort || '' : 档;
+            if (需要节点设置 && (!发模型 || (!发档 && (!档位已知 || 可选档们.length))) && !saved?.model) {
+                set话(发模型 ? 译('请选择思考强度') : 译('请选择模型')); return;
+            }
+            await 平台({ 动作: '对节点说', 编号, 话: 文, ...(需要节点设置 && !saved?.model && (选?.model !== 发模型 || (选?.effort || '') !== 发档)
+                ? { 外部模型: { model: 发模型, effort: 发档 } } : {}),
                 ...(附件们.length ? { 附件们: 附件们.map(x => ({ name: x.name, data: x.data })) } : {}) });
             set字(''); 附件们.forEach(x => x.预览 && URL.revokeObjectURL(x.预览)); set附件们([]); 发了();
         } catch (failure) { set话(failure?.message || String(failure)); }
@@ -738,7 +855,7 @@ function BlueprintExternalComposer({ 家, 头, 平台, 根, 编号, 发了, 错 
         h('div', { 'data-menu-group-heading': '', className: 'bpx-m-heading' }, 标题), 们);
     const 组 = (标题, 们) => h('div', { className: 类们(M('groups'), 'bpx-m-groups'), role: 'menu', 'aria-label': 标题 }, 分组(标题, 们));
     const 档标题 = 家.ACP ? 译('思考强度') : 译('推理等级');
-    const 模型选项 = m => 选项('m' + m.id, 模型 === m.id, m.名字 || m.id, () => 挑模型(m));
+    const 模型选项 = m => 选项('m' + m.id, 模型 === m.id, 模型名(m.id), () => 挑模型(m));
     const 网关模型 = m => m.来源 === 'magpie' || m.id.startsWith('magpie:');
     const 网关模型们 = 展示模型们.filter(网关模型);
     const 菜单体 = 菜单 === 'model' ? (网关模型们.length

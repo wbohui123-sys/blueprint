@@ -1,15 +1,17 @@
 // 从旧系统 node/src/项目名称.js 拷来（2026-11-09 搬回 Blueprint 前端时，旧包不复活，只拷这些纯小工具）。
 import { readFile, writeFile, rename } from 'node:fs/promises'
 import { join, basename } from 'node:path'
+import { 目录键 } from '../../../defaults/src/项目路径.js'
 import { randomUUID } from 'node:crypto'
 const 文档夹名 = '系统文档'
 /* 同一个项目的所有写排一条队（原 roster 的 排队）。 */
 const 队 = new Map()
 async function 排队(根, fn) {
-  const 前 = 队.get(根) || Promise.resolve()
+  const key = 目录键(根)
+  const 前 = 队.get(key) || Promise.resolve()
   const 这次 = 前.catch(() => {}).then(fn)
-  队.set(根, 这次)
-  try { return await 这次 } finally { if (队.get(根) === 这次) 队.delete(根) }
+  队.set(key, 这次)
+  try { return await 这次 } finally { if (队.get(key) === 这次) 队.delete(key) }
 }
 
 export const 项目待命名 = '正在理解任务…'

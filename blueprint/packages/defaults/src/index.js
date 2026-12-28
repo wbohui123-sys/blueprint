@@ -9,7 +9,7 @@
  */
 export * from './内核/index.js'
 export { 范围Of, 许可, 隔离规则, 隔离命令, 装边界 } from './隔离.js'
-export { 开场段, 结构变了话, 开工话, 继续话, 分工确认了话, 用户回了话, 位置Of, 类型叫法, 专家段, 钩子节点 } from './看得到.js'
+export { 开场段, 准备节点关系, 结构变了话, 开工话, 继续话, 分工确认了话, 用户回了话, 位置Of, 类型叫法, 专家段, 钩子节点 } from './看得到.js'
 export { 流水夹路径, 流水文件Of, 记原话, 全部原话, 原话行, 删原话 } from './记忆/流水.js'
 export { 会话器Of, 排, 排完, 都排完, 记住, 会话的编号, 会话号Of } from './会话器.js'
 export { 类型的执行者, 是外部worker, 外部执行者Of, 开工外部worker, 外部worker在跑, 外部worker收尾中, 外部worker清单, 停外部worker, 停项目外部worker, 听外部worker变化 } from './外部agent/外部worker.js'

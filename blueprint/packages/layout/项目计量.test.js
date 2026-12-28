@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { 路径键 } from './项目数据.js';
 const source = readFileSync(new URL('../../../viewer/界面语言.js', import.meta.url), 'utf8').replace(/^export /gm, '') + '\n' + readFileSync(new URL('./项目计量.js', import.meta.url), 'utf8');
 function render(props) {
   const context = { Intl, performance: { now: () => 1000 },
     react: { useState: initial => [initial, () => {}], useRef: initial => ({ current: initial }), useEffect() {} },
     h: (tag, props, ...children) => ({ tag, props, children }), BlueprintToolbarQuotas: 'BlueprintToolbarQuotas' };
+  context.路径键 = 路径键;
   vm.runInNewContext(source + '\nthis.render = BlueprintProjectMetrics;', context);
   return context.render(props);
 }
@@ -50,6 +52,7 @@ function mountedMetrics(initialProps) {
     },
     h: (tag, props, ...children) => ({ tag, props, children }), BlueprintToolbarQuotas: 'BlueprintToolbarQuotas',
   };
+  context.路径键 = 路径键;
   vm.runInNewContext(source + '\nthis.render = BlueprintProjectMetrics;', context);
   const render = () => {
     cursor = 0; dirty = false; tree = context.render(props);
@@ -178,6 +181,7 @@ test('DeepSeek 余额：有就接在那一格里，赠金只在停上去的字�
   const 用 = 余额 => { const context = { Intl, performance: { now: () => 1000 },
       react: { useState: initial => [initial, () => {}], useRef: initial => ({ current: initial }), useEffect() {} },
       h: (tag, props, ...children) => ({ tag, props, children }), BlueprintToolbarQuotas: 'BlueprintToolbarQuotas' };
+    context.路径键 = 路径键;
     vm.runInNewContext(source + '\nuseDeepSeek余额 = () => 余额值;\nthis.render = BlueprintProjectMetrics;', Object.assign(context, { 余额值: 余额 }));
     return JSON.stringify(context.render({ active: true, project: { root: 'r', path: '/p' }, data: null, read() {} })); };
   const 有 = 用({ 充值: [{ 币: 'CNY', 数: 86.321 }], 赠金: [{ 币: 'CNY', 数: 10 }] });
@@ -196,5 +200,17 @@ test('项目里没有会话（全是外置节点）：按文件夹问统计，�
   await mounted.flush();
   assert.deepEqual(JSON.parse(JSON.stringify(问们[0])), { 项目: '/ext', 要: '项目统计' });
   assert.match(mounted.text(), /01:02:03/);
+  mounted.dispose();
+});
+
+test('Windows 顶栏接收同一路径的大小写与斜杠变化，忽略其他盘的计时', async () => {
+  const read = async () => ({ ...metricFixture(0), 工作时间: { ...clockFixture(65000, false, 100, 1), project: 'd:/工作/DEMO/' } });
+  const props = { active: true, project: { path: 'D:\\工作\\Demo' }, data: null, read };
+  const mounted = mountedMetrics(props);
+  await mounted.flush();
+  assert.match(mounted.text(), /00:01:05/);
+  await mounted.update({ ...props, data: { clock: { ...clockFixture(92000, false, 200, 2), project: 'C:\\工作\\Demo' } } });
+  await mounted.advance(1000);
+  assert.match(mounted.text(), /00:01:05/);
   mounted.dispose();
 });

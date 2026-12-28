@@ -8,6 +8,7 @@ const blueprintSettingsSource = {
 };
 function BlueprintSettingsDock({ active = true, className = '' }) {
     const host = react.useRef(null);
+    use界面语言(react);
     react.useLayoutEffect(() => {
         if (!active) return;
         const target = host.current;
@@ -33,7 +34,8 @@ function BlueprintSettingsDock({ active = true, className = '' }) {
         swap();
         const observer = new MutationObserver(swap);
         observer.observe(target, { childList: true, subtree: true });
-        return () => observer.disconnect();
+        const unsubscribe = 订语言(swap);
+        return () => { unsubscribe(); observer.disconnect(); };
     }, []);
     return h('div', { ref: host, className: 'bp-settings-dock ' + className, role: 'group', 'aria-label': 译('设置入口') });
 }

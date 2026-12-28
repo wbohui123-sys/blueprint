@@ -1,8 +1,8 @@
 /** 产物是现有会话事实的只读投影。记录来源，不把文件修改次数冒充内容快照。 */
 import { open, realpath, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { resolve, extname, basename, sep, isAbsolute } from 'node:path'
-import { 检查产物, 网页入口, 允许产物路径, 允许预览路径, 文本产物扩展名, 项目内产物路径 } from './借来的/产物.js'
+import { resolve, extname, basename, win32 } from 'node:path'
+import { 产物路径规则, 检查产物, 网页入口, 允许产物路径, 允许预览路径, 文本产物扩展名, 项目内产物路径 } from './借来的/产物.js'
 import { nativeFileManager, openNativeAssociatedPath, revealNativePath } from '@deepseek-ai/dsh-native-command'
 import { 展开工具调用 } from './借来的/杂项.js'
 import { 是上下文消息, 工具调用Of, 工具结果Of, 工具结果失败 } from './借来的/消息协议.js'
@@ -41,6 +41,7 @@ export function 产物引用(events, session, root, inherited = 0, options = {})
 export function 续产物引用(state, events, session, root, inherited = 0, { materials = false } = {}) {
   if (!state || state.next > events.length || (state.next && events[state.next - 1]?.seq !== state.lastSeq))
     state = { calls: new Map(), refs: [], seen: new Set(), cwd: root, next: 0, lastSeq: undefined, start: 0 }
+  const api = 产物路径规则(root)
   const { calls, refs, seen } = state
   let cwd = state.cwd
   const add =(path, ev, callId, source, title, any = false, directory = cwd, input = path) => {
@@ -64,7 +65,7 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
     const effective = 展开工具调用(name, args)
     name = effective.name; args = effective.arguments
     const parsed = argsOf(args)
-    const directory = 命令工具(name) && typeof parsed.workdir === 'string' ? resolve(cwd, parsed.workdir) : cwd
+    const directory = 命令工具(name) && typeof parsed.workdir === 'string' ? api.resolve(cwd, parsed.workdir) : cwd
     calls.set(id, { name, args: parsed, cwd: directory })
     // 提问还在等用户回答时，也展示其中明确引用的文件，不等待 tool/result。
     if (emitReferences && name === 'ask_user_question') {
@@ -77,7 +78,7 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
   }
   for (let index = state.next; index < events.length; index++) {
     const ev = events[index], d = ev.data || {}, blocks = d.message?.content || []
-    if (ev.type === 'working-directory/change' && typeof d.cwd === 'string' && isAbsolute(d.cwd)) cwd = d.cwd
+    if (ev.type === 'working-directory/change' && typeof d.cwd === 'string' && api.isAbsolute(d.cwd)) cwd = d.cwd
     const invoked = 工具调用Of(ev)
     if (invoked) register(invoked.callId, invoked.name, invoked.arguments, ev, index >= inherited)
     if (ev.type === 'assistant/message') {
@@ -112,7 +113,7 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
     // finish 的相关文件（10-22）：和交回前那段说明一起，作交付入口列在对话里。先按当时的目录认，那里没有再按项目根（同 finish 的核对）。
     if (call.name === 'finish' && Array.isArray(call.args.files)) {
       for (const path of call.args.files) if (typeof path === 'string')
-        add(path, ev, b.toolCallId, '交付入口', undefined, true, existsSync(resolve(call.cwd, path)) ? call.cwd : root)
+        add(path, ev, b.toolCallId, '交付入口', undefined, true, existsSync(api.resolve(call.cwd, path)) ? call.cwd : root)
     }
     if (materials && (call.name === 'next' || call.name === 'finish') && Array.isArray(call.args.items_done)
         && !call.args.wrong_stage && !/这一问记作 Q\d+|用户刚说了话/.test(textOf(b.content))) {
@@ -122,7 +123,7 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
       }
     }
     const a = call.args
-    const directory = ['bash','pwsh','job_output'].includes(call.name) && typeof d.meta?.cwd === 'string' && isAbsolute(d.meta.cwd) ? d.meta.cwd : call.cwd
+    const directory = ['bash','pwsh','job_output'].includes(call.name) && typeof d.meta?.cwd === 'string' && api.isAbsolute(d.meta.cwd) ? d.meta.cwd : call.cwd
     if (materials) {
       const body = textOf(b.content)
       if (['read','read_image','read_audio','read_video'].includes(call.name)) {
@@ -141,8 +142,11 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
       }
       if (['bash','pwsh','job_output'].includes(call.name)) {
         quoted(body, ev, b.toolCallId, '输出引用', directory)
-        for (const line of body.split('\n')) if (/^(?:素材\/|\.blueprint-(?:tmp|evidence)\/)/.test(line.trim()) || line.trim().startsWith(root + '/') || line.trim().startsWith(root + sep))
-          add(line.trim(), ev, b.toolCallId, '输出引用', undefined, false, directory)
+        for (const line of body.split('\n')) {
+          const path = line.trim()
+          if (/^(?:素材|\.blueprint-(?:tmp|evidence))[/\\]/.test(path) || api.isAbsolute(path))
+            add(path, ev, b.toolCallId, '输出引用', undefined, false, directory)
+        }
       }
     }
     // media_call 出的图、视频、音频（落在 素材/AI生成）：回执里 files 的每一个当写出的文件，出一个就在那一步下面摆卡、文件廊跟着多一项
@@ -163,7 +167,20 @@ export function 续产物引用(state, events, session, root, inherited = 0, { m
     if (命令工具(call.name) || call.name === 'job_output') {
       // 只收回执里明确出现且实际存在的路径，不解析 shell 程序来猜它写了什么。
       for (const line of textOf(b.content).split('\n')) {
-        for (const m of line.matchAll(/(?:^|[\s`'"·])([^\s`'"<>（）]+\.(?:png|jpe?g|gif|webp|svg|avif|md|markdown|html?|pdf|pptx?|docx?|xlsx?|mp4|webm|mp3|wav|command))(?=$|[\s`'"（）:,])/gi))
+        // PowerShell 的 FullName 常是一整行。先保留带空格的路径，跨盘时也不能再把最后半截当成本地文件。
+        let rest = line
+        if (api === win32) {
+          const whole = line.trim().replace(/^FullName\s*:\s*/i, '')
+          if (/^(?:[a-z]:|[\\/]{2}|\.{1,2}[\\/]|素材[\\/])/i.test(whole)) {
+            add(whole, ev, b.toolCallId, '输出引用', undefined, false, directory)
+            continue
+          }
+          rest = line.replace(/(["'`])([^"'\x60\r\n]+)\1/g, (all, quote, value) => {
+            add(value, ev, b.toolCallId, '输出引用', undefined, false, directory)
+            return ' '
+          })
+        }
+        for (const m of rest.matchAll(/(?:^|[\s`'"·])([^\s`'"<>（）]+\.(?:png|jpe?g|gif|webp|svg|avif|md|markdown|html?|pdf|pptx?|docx?|xlsx?|mp4|webm|mp3|wav|command))(?=$|[\s`'"（）:,])/gi))
           add(m[1], ev, b.toolCallId, '输出引用', undefined, false, directory)
       }
     }
@@ -187,6 +204,7 @@ export function 定位产物引用(root, refs, input, { seq, callId } = {}, even
   if (paths.length === 1) return paths[0]
   if (paths.length > 1) throw new Error('这条记录的文件入口不唯一')
   // 头部输入不必成为产物：只核对真实调用中的文件参数和当时目录。
+  const api = 产物路径规则(root)
   let cwd = root, candidate
   const call = (id, name, args) => {
     if (!callId || id !== callId) return
@@ -198,13 +216,13 @@ export function 定位产物引用(root, refs, input, { seq, callId } = {}, even
       return typeof value === 'string' ? [value] : []
     })
     if (inputs.some(value => normalize(value) === wanted)) candidate = 产物路径(root, input, {
-      cwd: 命令工具(effective.name) && typeof a.workdir === 'string' ? resolve(cwd, a.workdir) : cwd,
+      cwd: 命令工具(effective.name) && typeof a.workdir === 'string' ? api.resolve(cwd, a.workdir) : cwd,
       any: true, includeTemporary: true, includeEvidence: true,
     })?.path
   }
   for (const event of events) {
     const d = event.data || {}
-    if (event.type === 'working-directory/change' && typeof d.cwd === 'string' && isAbsolute(d.cwd)) cwd = d.cwd
+    if (event.type === 'working-directory/change' && typeof d.cwd === 'string' && api.isAbsolute(d.cwd)) cwd = d.cwd
     const invoked = 工具调用Of(event)
     if (invoked) call(invoked.callId, invoked.name, invoked.arguments)
     if (event.type === 'assistant/message') for (const block of d.message?.content || [])

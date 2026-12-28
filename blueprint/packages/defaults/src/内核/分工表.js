@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { dirname, join, resolve } from 'node:path'
 import { 开信息库, 你 } from './库.js'
 import { 听, 事件们, 结构事件们, 记事件 } from './事件.js'
-import { 节点Of, 根们, 下一层们, 节点叫法 } from './节点.js'
+import { 节点Of, 根们, 归属子节点, 直接母节点们, 节点叫法 } from './节点.js'
 
 export const 蓝图夹 = '.blueprint'
 export const 分工表相对 = join(蓝图夹, '分工表.md')
@@ -57,10 +57,11 @@ export function 分工表文字(根) {
   const 行们 = []
   const 放 = (节, 层) => {
     const 类 = 节点叫法(节)
-    const 上 = 节.上一层 ? `，接在 ${号名(节点Of(库, 节.上一层) ?? { 编号: 节.上一层, 名字: "" })}后面` : ''
+    const 母们 = 直接母节点们(库, 节)
+    const 上 = 母们.length ? `，接在 ${母们.map(号名).join('、')}后面` : ''
     const 述 = 一行(节.缩略) || 一行(节.描述)
     行们.push(`${'  '.repeat(层)}- ${号名(节)}（${类}${上}）${述 ? `：${述}` : ''}`)
-    for (const 下 of 下一层们(库, 节.编号)) 放(下, 层 + 1)
+    for (const 下 of 归属子节点(库, 节.编号)) 放(下, 层 + 1)
   }
   for (const 根节 of 根们(库)) 放(根节, 0)
   return 行们.join('\n')

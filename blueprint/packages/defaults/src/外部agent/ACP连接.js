@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { 关进程树 } from './关进程树.js'
 
 // 逐行 JSON 的进程生命周期和带请求号的响应由两种协议共用。
 export function JSON行连接(spec, 名, 收, 退出 = () => {}, 带号 = (消息, id) => ({ ...消息, id })) {
@@ -7,7 +8,7 @@ export function JSON行连接(spec, 名, 收, 退出 = () => {}, 带号 = (消�
   const 等收尾 = spec.退出后 ? Promise.withResolvers() : null
   let child
   try {
-    child = spawn(spec.argv[0], spec.argv.slice(1), { cwd: spec.cwd, env: spec.env, stdio: ['pipe', 'pipe', 'pipe'], detached: 分组 })
+    child = spawn(spec.argv[0], spec.argv.slice(1), { cwd: spec.cwd, env: spec.env, stdio: ['pipe', 'pipe', 'pipe'], detached: 分组, windowsHide: true })
   } catch (error) {
     spec.退出后?.()
     throw error
@@ -22,18 +23,14 @@ export function JSON行连接(spec, 名, 收, 退出 = () => {}, 带号 = (消�
     退出(error)
     for (const 响应 of 等.values()) 响应(error)
   }
-  const 信号 = name => {
-    if (!child.pid) return
-    try { process.kill(分组 ? -child.pid : child.pid, name) } catch {}
-  }
   const 关 = () => {
     if (关了 || 已退出) return 等收尾?.promise
     关了 = true
     退了(new Error(名 + ' 连接已关闭'))
     child.stdin.end()
     // Windows runner 管着 Job。先给 Pi 机会在 EOF 上保存会话，再按需结束整棵进程树。
-    if (!等收尾) 信号('SIGTERM')
-    停钟 = setTimeout(() => 信号('SIGKILL'), 3000)
+    if (!等收尾) 关进程树(child)
+    停钟 = setTimeout(() => 关进程树(child, 'SIGKILL'), 3000)
     停钟.unref()
     return 等收尾?.promise
   }

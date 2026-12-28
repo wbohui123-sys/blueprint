@@ -14,11 +14,16 @@
 /* 画板点阵（12-02 用户嫌纯白太素，挑了点阵）：格子那套四层背景的位置换成点——第三层（每 24 格）是细点，第二层（每 120 格）是同样的点；
    两层跟着镜头平移缩放（画布.js 的 摆 给 backgroundSize／Position）。缩小到 0.4 以下细点淡没，只剩每 120 一粒，免得密成一片灰。
    点色从墨色调出来，夜间墨色是浅的，点跟着变成比底亮一点的灰。 */
-[data-blueprint-soft-workbench] .bpc-viewport {
+[data-blueprint-soft-workbench] .bpc-grid {
   --soft-dot-major:color-mix(in srgb,var(--soft-ink) 20%,transparent);
   --soft-dot:color-mix(in srgb,var(--soft-ink) calc(clamp(0,(var(--bpc-z,1) - .4) * 2.5,1) * 20%),transparent);
   background-color:var(--workspace);
   background-image:none,radial-gradient(circle,var(--soft-dot-major) .9px,transparent 1.3px),radial-gradient(circle,var(--soft-dot) .9px,transparent 1.3px),none;
+}
+[data-blueprint-soft-workbench] .bpc-home-sheet {
+  --sheet-major:color-mix(in srgb,var(--soft-ink) 8.4%,transparent);
+  --sheet-minor:color-mix(in srgb,var(--soft-ink) 6%,transparent);
+  background-image:none,radial-gradient(circle,var(--sheet-major) .75px,transparent 1px),radial-gradient(circle,var(--sheet-minor) .6px,transparent .9px),none;
 }
 [data-blueprint-soft-workbench] .bpc .bpc-wires .bpc-zone {
   fill:none;
@@ -466,7 +471,7 @@
   background:var(--skin-reading);
   border-color:var(--skin-line);
 }
-[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc :is(.bpc-running-group,.bpc-vs-head) {
+[data-blueprint-soft-workbench]:not([data-blueprint-soft-night]) .bpc .bpc-running-group {
   background:var(--skin-reading);
   border-color:var(--skin-line);
 }

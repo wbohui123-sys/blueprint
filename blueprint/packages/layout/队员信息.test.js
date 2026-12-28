@@ -17,7 +17,7 @@ test('队员的节点信息照图上拼：名字、编号、状态、谁开的�
   const tree = { nodes: [{ node_id: 'N1', 号: 'N1', 名字: '带队' }, { node_id: 'N1.1', 号: 'N1.1', 名字: '写测试', 上一层: 'N1', 状态: '在做', 队员: true, 会话: 'c1' }] }
   const 页 = ctx.Body({ doc: { root: '/p', id: 'N1.1', session: 'c1', 队员: true }, tree, status: new Map() })
   assert.equal(读过.length, 0, '不去后台读节点信息')
-  const 信息 = 页.children.find(c => c?.type === ctx.Info)
+  const 信息 = 页.children.flatMap(c => c?.children || []).find(c => c?.type === ctx.Info)
   assert.ok(信息, '直接画信息，不是「正在读取」')
   const { info } = 信息.props
   assert.deepEqual([info.id, info.name, info.队员, info.state, info.parent?.id], ['N1.1', '写测试', true, '在做', 'N1'])

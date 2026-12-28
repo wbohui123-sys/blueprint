@@ -69,7 +69,7 @@ export function 会话器Of(api, 根) {
   const 活着的 = 编号 => api.会话.活着的(会话号Of(根, 编号))
   /** 用谁的模型：写了一个节点编号、它在内存里，就用它的；否则 null（默认模型）。 */
   const 调用者Of = 谁 => (谁 ? 活着的(谁) : null) ?? null
-  const 技能们Of = 节 => { try { return api.技能们Of?.(根, { 编号: 节.编号, 类型: 节.类型 }, []) ?? [] } catch { return [] } }
+  const 技能们Of = 节 => { try { return api.技能们Of?.(根, 节, []) ?? [] } catch { return [] } }
   async function 拿(编号, { 谁 = null, 叉自 = null, 种子 = [], 导入历史 } = {}) {
     const 库 = 库Of()
     const 节 = 库 && 节点Of(库, 编号)
@@ -102,7 +102,7 @@ export function 会话器Of(api, 根) {
       return !!a && a.status !== undefined && a.status !== 'idle'
     },
     拿,
-    async 叫醒(编号, 文, { 谁 = null } = {}) { api.会话.唤醒(await 拿(编号, { 谁 }), 文) },
+    async 叫醒(编号, 文, { 谁 = null } = {}) { await api.会话.唤醒(await 拿(编号, { 谁 }), 文, { 根, 编号 }) },
     async 插(编号, 文) { const a = 活着的(编号); if (a) a.steer?.(api.话 ? api.话(文) : 文) },
   }
 }

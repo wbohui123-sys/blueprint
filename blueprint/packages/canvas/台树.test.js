@@ -1,13 +1,207 @@
 // 图纸（自由蓝图 11-22）：最上面一排是各个第一个节点，并排；每个节点后面接的排在它下面一排，照序从左往右；父卡对着下面那一排居中。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { 台树, 排台树, 台树规格, 柔和台树规格, 层次, 连下面, 类型字, 方案节点号, 节点叫法, 收起树, 后面几个Of } from './台树.js';
+import { 台树, 排台树, 台树规格, 前加号边距, 柔和台树规格, 层次, 连下面, 类型字, 方案节点号, 节点叫法, 收起树, 后面几个Of, 拖出占位, 自由落位, 左加范围 } from './台树.js';
+import { 视野独立空位 } from './独立摆放.js';
 
 const 尺 = { 宽: () => 200, 高: () => 86 };
 const 节 = (编号, 上一层 = null, 序 = 0, extra = {}) => ({ 编号, 类型: '普通', 名字: '名' + 编号, 描述: '做' + 编号, 上一层, 序, 下一层们: [], 状态: '没开始', 会话: null, ...extra });
 const 后台树 = 们 => ({ 根们: 们.filter(n => !n.上一层).map(n => n.编号), 节点们: Object.fromEntries(们.map(n => [n.编号, n])) });
 /** 游戏（N1）后面接美术 N2、建模 N3（序反着给）；美术后面接 boss N4；另有一个根 N5。 */
 const 例 = () => 台树(后台树([节('N1'), 节('N3', 'N1', 1, { 类型: '专家', 大师: '建模大师' }), 节('N2', 'N1', 0, { 类型: 'codex' }), 节('N4', 'N2'), 节('N5', null, 1)]));
+
+function 检查树框(果, vis, 尺) {
+  const 号们 = 果.树框们.flatMap(框 => 框.们);
+  assert.deepEqual(号们.sort(), vis.map(n => n.node_id).sort());
+  for (const [i, 框] of 果.树框们.entries()) {
+    assert.deepEqual(框.们, 连下面(vis, 框.根));
+    const { x, y, w, h } = 框;
+    const 内含 = (p, 宽, 高) => p.x > x && p.y > y && p.x + 宽 < x + w && p.y + 高 < y + h;
+    assert.ok(果.界.x0 <= x && 果.界.x1 >= x + w && 果.界.y0 <= y && 果.界.y1 >= y + h);
+    for (const 另 of 果.树框们.slice(i + 1))
+      assert.ok(x + w + 12 <= 另.x || 另.x + 另.w + 12 <= x || y + h + 12 <= 另.y || 另.y + 另.h + 12 <= y, '框之间留有间隙');
+    const 卡们 = vis.filter(n => 框.们.includes(n.node_id));
+    for (const n of 卡们) assert.ok(内含(果.pos[n.node_id], 尺.宽(n), 尺.高(n)));
+    assert.deepEqual([
+      Math.min(...卡们.map(n => 果.pos[n.node_id].x)) - x,
+      Math.min(...卡们.map(n => 果.pos[n.node_id].y)) - y,
+      x + w - Math.max(...卡们.map(n => 果.pos[n.node_id].x + 尺.宽(n))),
+      y + h - Math.max(...卡们.map(n => 果.pos[n.node_id].y + 尺.高(n))),
+    ], [12, 12, 12, 12], '外框只围住卡片和收件箱，四边留白一致');
+    const 占 = 果.占位.find(b => b.独立根 === 框.根);
+    for (const 加 of [...果.前加号们, ...果.组加号们]) if (框.们.includes(加.节点 ?? 加.上一层))
+      assert.ok(加.x > 占.x && 加.y > 占.y && 加.x + 台树规格.加号边 < 占.x + 占.w && 加.y + 台树规格.加号边 < 占.y + 占.h,
+        '悬浮加号在排版预留的区域内');
+  }
+}
+
+test('每棵树都有完整的框，旧根和新建的独立 Agent 默认对齐，单卡和收起树也一样', () => {
+  const 树 = 台树(后台树([节('N1'), 节('N2', 'N1'), 节('N3', 'N1', 1),
+    节('N16', null, 1, { 名字: '333' }), 节('N22', null, 2, { 名字: '888', 独立摆放: {} })]));
+  const 尺 = { 宽: () => 198, 高: n => n.号 === 'N1' ? 226 : 86, 本高: () => 86 };
+  assert.deepEqual(树.nodes.filter(n => n.可接入).map(n => n.号), ['N1', 'N16', 'N22']);
+  assert.equal(台树(后台树([节('N1')])).nodes[0].可接入, false);
+  for (const 方向 of ['横', '竖']) for (const { nodes } of [树, 收起树(树, new Set(['N1']))]) {
+    const 果 = 排台树(nodes, 尺, { ...台树规格, 方向 }, 树.连线们);
+    检查树框(果, nodes, 尺);
+    assert.deepEqual([...果.自由分支.keys()], ['N1', 'N16', 'N22']);
+    const 轴 = 方向 === '横' ? 'x' : 'y';
+    assert.equal(果.pos.N1[轴], 果.pos.N16[轴]);
+    assert.equal(果.pos.N16[轴], 果.pos.N22[轴]);
+  }
+  assert.deepEqual(排台树([], 尺).树框们, []);
+});
+
+test('拖动任一根只取整到图纸像素，靠近、压框或压卡均不改变其他树的位置', () => {
+  for (const 方向 of ['横', '竖']) {
+    const 规格 = { ...台树规格, 方向 };
+    const vis = 台树(后台树([节('N1'), 节('N2', 'N1'), 节('N16', null, 1), 节('N22', null, 2, { 独立摆放: {} })])).nodes;
+    const 果 = 排台树(vis, 尺, 规格);
+    for (const 拖的 of ['N1', 'N16', 'N22']) {
+      const 邻 = 果.pos[拖的 === 'N22' ? 'N16' : 'N22'];
+      for (const 想放 of [{ x: -115.4, y: -88.8 }, { x: 邻.x + 211, y: 邻.y - 5 }, { x: 邻.x + 183, y: 邻.y + 7 }, 邻]) {
+        const 位置 = 自由落位(想放, { 果, 拖的, 尺, vis, 规格 });
+        assert.deepEqual(位置, { x: Math.round(想放.x), y: Math.round(想放.y) });
+        const 新 = 排台树(vis.map(n => n.号 === 拖的 ? { ...n, 独立摆放: 位置 } : n), 尺, 规格);
+        assert.deepEqual(新.pos[拖的], 位置);
+        for (const n of vis) if (!连下面(vis, 拖的).includes(n.号)) assert.deepEqual(新.pos[n.号], 果.pos[n.号]);
+        assert.deepEqual(新.线们, 果.线们);
+      }
+    }
+  }
+});
+
+test('拖出有后代的子树，按分离后整棵树的尺寸预览，松手后位置不偏移', () => {
+  for (const 方向 of ['横', '竖']) {
+    const 规格 = { ...台树规格, 方向 }, vis = 例().nodes;
+    const 果 = 排台树(vis, 尺, 规格), 场 = { 果, 尺, 拖的: 'N2', vis, 规格 };
+    const 几何 = 拖出占位(场);
+    assert.equal(几何, 拖出占位(场));
+    const 位置 = 自由落位(果.pos.N5, 场);
+    assert.deepEqual(位置, 果.pos.N5);
+    const 拖后 = vis.map(n => n.号 === 'N2' ? { ...n, 上一层: null, 序: 2, 独立摆放: 位置 } : n);
+    const 新 = 排台树(拖后, 尺, 规格);
+    assert.deepEqual(新.pos.N2, 位置);
+    assert.deepEqual(新.自由分支.get('N2'), 几何.相对界);
+    assert.deepEqual(新.树框们.find(框 => 框.根 === 'N2').们, ['N2', 'N4']);
+  }
+});
+
+test('新独立卡在当前视野避让整棵树，画外节点和其他卡都保持原位', () => {
+  const 视野 = { x0: -160, y0: -120, x1: 920, y1: 810 };
+  const 原节点 = [节('N0'), 节('N1', 'N0'), 节('N2', 'N0', 1), 节('N3', 'N1'),
+    节('N19', null, 1, { 独立摆放: { x: 6000, y: 250 } })];
+  for (const 方向 of ['横', '竖']) {
+    const 规格 = { ...台树规格, 方向 };
+    const vis = 台树(后台树(原节点)).nodes;
+    const 原 = 排台树(vis, 尺, 规格);
+    const { nodes: [新] } = 台树(后台树([节('N20', null, 2)]));
+    const 草 = 排台树([新], 尺, 规格), 框 = 草.占位[0];
+    const 盒 = { x: 框.x - 草.pos.N20.x, y: 框.y - 草.pos.N20.y, w: 框.w, h: 框.h };
+    const 空位 = 视野独立空位(视野, 盒, [...原.树框们, ...原.占位]);
+    const 保存 = 排台树([...vis, { ...新, 独立摆放: 空位 }], 尺, 规格);
+    assert.deepEqual(保存.pos, { ...原.pos, N20: 空位 });
+    const 新框 = 保存.占位.find(b => b.独立根 === 'N20');
+    assert.ok(新框.x >= 视野.x0 && 新框.x + 新框.w <= 视野.x1);
+    assert.ok(新框.y >= 视野.y0 && 新框.y + 新框.h <= 视野.y1);
+    assert.ok(原.树框们.every(b => 新框.x + 新框.w <= b.x || b.x + b.w <= 新框.x || 新框.y + 新框.h <= b.y || b.y + b.h <= 新框.y));
+    assert.notDeepEqual(视野独立空位(视野, 盒, 保存.占位), 空位);
+  }
+});
+
+test('有可见空位时优先留在画面里，视野全满时才找画外的最近空位', () => {
+  const 盒 = { x: -10, y: -10, w: 60, h: 60 };
+  const 视野 = { x0: 0, y0: 0, x1: 400, y1: 300 };
+  assert.deepEqual(视野独立空位(视野, 盒, []), { x: 180, y: 130 });
+  assert.deepEqual(视野独立空位(视野, 盒, [{ x: -200, y: -30, w: 520, h: 360 }]), { x: 342, y: 130 });
+  const 满 = { x: -20, y: -20, w: 440, h: 340 };
+  assert.deepEqual(视野独立空位(视野, 盒, [满]), { x: 180, y: -82 });
+});
+
+test('前置节点占用目标左侧空位，横竖两种排法都只添加节点和连线', () => {
+  const 原树 = 例();
+  const 原节点们 = [...原树.nodes, { ...节('N16', null, 3, { 独立摆放: {} }), node_id: 'N16', 号: 'N16' }];
+  const 前置 = { ...节('N17', null, 4, { 名字: '222', 独立摆放: {} }), node_id: 'N17', 号: 'N17' };
+  const 新线 = { 从: 'N17', 到: 'N3' };
+  for (const 方向 of ['横', '竖']) {
+    const 规格 = { ...台树规格, 方向 };
+    const 原图 = 排台树(原节点们, 尺, 规格, 原树.连线们);
+    const 图 = 排台树([...原节点们, 前置], 尺, 规格, [...原树.连线们, 新线]);
+    const { N17, ...原有 } = 图.pos;
+    assert.deepEqual(原有, 原图.pos);
+    assert.deepEqual(图.线们, [...原图.线们, { ...新线, ...(方向 === '竖' ? { 竖: true } : {}), 色: 'ink' }]);
+    assert.ok(N17.x + 200 < 图.pos.N3.x);
+    for (const box of 原图.占位) assert.ok(N17.x + 200 <= box.x || box.x + box.w <= N17.x || N17.y + 86 <= box.y || box.y + box.h <= N17.y);
+  }
+});
+
+test('把无关的树拖到前置卡旁时，已排好的前置卡和其他手动根都保留原位', () => {
+  const 树 = 台树({ ...后台树([节('N1'), 节('N16', null, 1), 节('N21', null, 2), 节('N22', null, 3)]),
+    连线们: [{ 从: 'N21', 到: 'N1' }] });
+  for (const 方向 of ['横', '竖']) {
+    const 规格 = { ...台树规格, 方向 };
+    const 原 = 排台树(树.nodes, 尺, 规格, 树.连线们);
+    const 位置 = { x: 原.pos.N21.x - 183, y: 原.pos.N21.y + 3 };
+    const 拖后 = 树.nodes.map(n => ['N16', 'N22'].includes(n.号) ? { ...n, 独立摆放: 位置 } : n);
+    const 排 = 排台树(拖后, 尺, 规格, 树.连线们);
+    assert.deepEqual(排.pos, { ...原.pos, N16: 位置, N22: 位置 });
+  }
+});
+
+test('两张并行母卡共用四个直接子节点，横竖排都只出现一组、一条汇合线，每卡各有同层加号', () => {
+  const 母们 = ['N1', 'N6'], 子们 = ['N2', 'N3', 'N4', 'N5'];
+  const 图 = 台树({ ...后台树([...母们.map((id, i) => 节(id, null, i, { 并行母组: '策划' })),
+    ...子们.map((id, i) => 节(id, 'N1', i)), 节('N7', 'N2')]),
+    连线们: [...母们.flatMap(从 => 子们.map(到 => ({ 从, 到 }))), { 从: 'N2', 到: 'N7' }] });
+  const 范围 = 左加范围(图);
+  for (const id of 子们) assert.deepEqual(范围(id), { 母们, 子们 });
+  assert.deepEqual(范围('N6'), { 母们: [], 子们: 母们 });
+  for (const 方向 of ['横', '竖']) {
+    const 规格 = { ...台树规格, 方向 }, 轴 = 方向 === '横' ? 'y' : 'x';
+    const 排 = 排台树(图.nodes, 尺, 规格, 图.连线们);
+    assert.equal(排.树框们.length, 1);
+    assert.deepEqual(排.组们[0].们, 母们);
+    assert.deepEqual(排.组加号们.map(x => x.节点).sort(), [...母们, ...子们, 'N7'].sort());
+    assert.equal(new Set(Object.values(排.pos).map(p => [p.x, p.y].join(','))).size, 7);
+    const 共享 = 排.线们.filter(l => Number.isFinite(l.汇合));
+    assert.equal(共享.length, 8);
+    assert.equal(new Set(共享.map(l => 排.pos[l.从][轴] + l.汇合)).size, 1);
+    for (const 母 of 母们) {
+      assert.deepEqual(连下面(图.nodes, 母), [母]);
+      assert.equal(后面几个Of(图.nodes).get(母), 5);
+      const 收 = 收起树(图, new Set([母]));
+      assert.deepEqual(收.nodes.map(n => n.node_id), 母们);
+      assert.equal(排台树(收.nodes, 尺, 规格, 收.连线们).树框们.length, 1);
+    }
+  }
+});
+
+test('777 → N1 有空位时按卡片中心直连，移动过的卡优先用保存的位置', () => {
+  const 原 = 后台树([节('N1'), 节('N21', null, 1, { 名字: '777', 独立摆放: {} })]);
+  const 树 = 台树({ ...原, 连线们: [{ 从: 'N21', 到: 'N1' }] });
+  const 规格 = { ...台树规格, 方向: '横', 顶: 326 };
+  const 前卡 = 树.nodes.find(n => n.号 === 'N21');
+  assert.equal(前卡.可接入, false);
+  for (const 源高 of [88, 74]) {
+    const 本高 = n => n.号 === 'N21' ? 源高 : 88;
+    const 尺 = { 宽: () => 200, 高: n => 本高(n) + (n.号 === 'N1' ? 120 : 0), 本高 };
+    const { pos } = 排台树(树.nodes, 尺, 规格, 树.连线们);
+    assert.equal(pos.N1.y, 326);
+    assert.equal(pos.N21.y + 源高 / 2, pos.N1.y + 44);
+    assert.equal(pos.N21.x + 200 + 72, pos.N1.x);
+  }
+  const 移动 = { x: -480, y: 192 };
+  const 拖过 = 树.nodes.map(n => n === 前卡 ? { ...n, 独立摆放: 移动 } : n);
+  assert.deepEqual(排台树(拖过, 尺, 规格, 树.连线们).pos.N21, 移动);
+});
+
+test('接入入口依据完整连线判断，收起目标也不会把已连上的卡当成独立分支', () => {
+  const 原 = 后台树([节('N1'), 节('N3', 'N1'), 节('N17', null, 1, { 独立摆放: {} }), 节('N18', 'N17')]);
+  const 树 = 台树({ ...原, 连线们: [{ 从: 'N1', 到: 'N3' }, { 从: 'N17', 到: 'N18' }, { 从: 'N17', 到: 'N3' }] });
+  const 可接入 = 图 => 图.nodes.find(n => n.号 === 'N17').可接入;
+  assert.equal(可接入(收起树(树, new Set(['N1']))), false);
+  assert.equal(可接入(台树({ ...树, 连线们: 树.连线们.slice(0, 2) })), true);
+});
 
 test('Antigravity 卡用短名显示旧的默认名，保留自定义名称', () => {
   const 原图 = 后台树([
@@ -69,11 +263,31 @@ test('排图：根们在最上面一排并排；后面的在下一排、照序�
   assert.equal(pos.N2.y, 顶 + 86 + 层距);
   assert.equal(pos.N4.y, 顶 + 2 * (86 + 层距));
   assert.ok(pos.N2.x < pos.N3.x, '序 0 的在左');
-  assert.equal(pos.N3.x - (pos.N2.x + 200), 列缝, 'N3 只和 N2 让开一个列缝：N2 后面那一排的加号在下一排，碍不着 N3（11-26 贴紧排）');
+
+  assert.equal(pos.N3.x - (pos.N2.x + 200), 列缝, '两张相邻卡的列缝能容下并行入口');
   assert.equal(pos.N1.x + 100, Math.round((pos.N2.x + pos.N3.x + 200) / 2), '父对着下面那一排居中');
   assert.equal(pos.N2.x, 左);
-  assert.equal(pos.N5.x, 左 + (200 * 2 + 列缝 + 留) + 根缝, '第二棵树在第一棵整棵（连那一排末尾加号的位置）的右边');
+  assert.equal(pos.N5.x, 左 + (2 * 200 + 列缝 + 留) + 根缝, '第二棵树与第一棵树的控件保持间距');
   assert.equal(pos.N4.x, pos.N2.x, '只有一个后面的：上下对齐');
+});
+
+test('两棵分支默认排开，叠放时保留两棵分支的坐标、后代和连线', () => {
+  const 图 = 台树(后台树([
+    节('N1'), 节('N2', 'N1'), 节('N3', null, 1, { 独立摆放: {} }), 节('N4', 'N3'), 节('N5', null, 2, { 独立摆放: {} }),
+  ])).nodes;
+  for (const 方向 of ['竖', '横']) {
+    const 规格 = { ...台树规格, 方向 }, 自动 = 排台树(图, 尺, 规格);
+    const 主 = 排台树(图.slice(0, 2), 尺, 规格);
+    assert.deepEqual(自动.pos.N1, 主.pos.N1);
+    assert.deepEqual(自动.pos.N2, 主.pos.N2);
+    assert.ok(方向 === '竖' ? 自动.pos.N3.x > 主.界.x1 : 自动.pos.N3.y > 主.界.y1);
+    const 放了 = 排台树(图.map(n => n.号 === 'N3' ? { ...n, 独立摆放: 主.pos.N1 } : n), 尺, 规格);
+    assert.deepEqual(放了.pos.N1, 主.pos.N1);
+    assert.deepEqual(放了.pos.N3, 主.pos.N1);
+    assert.deepEqual(放了.pos.N4, 主.pos.N2);
+    assert.deepEqual(放了.pos.N5, 自动.pos.N5);
+    assert.deepEqual(放了.线们.map(l => [l.从, l.到]), [['N1', 'N2'], ['N3', 'N4']]);
+  }
 });
 
 test('线：每个父到它后面的一根竖着的直角线，在两排正中拐弯', () => {
@@ -83,12 +297,27 @@ test('线：每个父到它后面的一根竖着的直角线，在两排正中�
   assert.deepEqual(果.框们, [], '没有区框（渲染器靠有框们认出这是宿主排的）');
 });
 
-test('根那一排最右边旁边一个加号；空图没有（画布在中间画）', () => {
-  const 果 = 排台树(例().nodes, 尺);
-  assert.equal(果.根加号.x, 果.pos.N5.x + 200 + 台树规格.加号缝);
-  assert.equal(果.根加号.y, 台树规格.顶 + (86 - 18) / 2);
+test('母节点加号横排在左，竖排在上，均不与其他节点重叠', () => {
+  for (const 方向 of ['竖', '横']) {
+    const 果 = 排台树(例().nodes, 尺, { ...台树规格, 方向 });
+    const 边 = 台树规格.加号边;
+    assert.equal(果.前加号们.length, 5);
+    for (const 加 of 果.前加号们) {
+      const 卡 = 果.pos[加.节点];
+      if (方向 === '横') {
+        assert.equal(加.x + 边 + 前加号边距, 卡.x);
+        assert.equal(加.y + 边 / 2, 卡.y + 86 / 2);
+      } else {
+        assert.equal(加.y + 边 + 6, 卡.y);
+        assert.equal(加.x + 边 / 2, 卡.x + 200 / 2);
+      }
+      for (const { x, y } of Object.values(果.pos)) {
+        assert.ok(加.x + 边 <= x || x + 200 <= 加.x || 加.y + 边 <= y || y + 86 <= 加.y);
+      }
+    }
+  }
   const 空 = 排台树([], 尺);
-  assert.equal(空.根加号, null);
+  assert.deepEqual(空.前加号们, []);
   assert.deepEqual(空.pos, {});
   assert.deepEqual(空.组们, []);
 });
@@ -146,7 +375,6 @@ test('横排（工具条上切）：根们在最左边一列竖着排，每棵�
   assert.ok(pos.N2.y < pos.N3.y, '序 0 的在上');
   assert.equal(pos.N1.y + 43, Math.round((pos.N2.y + pos.N3.y + 86) / 2), '父对着右边那一列居中');
   assert.ok(果.线们.every(l => !l.竖 && l.折距 === 36));
-  assert.equal(果.根加号.x, pos.N5.x + Math.round((200 - 18) / 2), '根那一列最下面一个的下方');
   const 组 = Object.fromEntries(果.组们.map(g => [String(g.上一层), g]));
   assert.deepEqual([组.N1.交起, 组.N1.深起], [pos.N2.y, pos.N2.x]);
 });
@@ -185,14 +413,19 @@ test('父卡对着后面那张卡对齐，后面那张自己还接着节点（�
   assert.equal(竖.pos.N1.x, 竖.pos.N2.x, '竖排：N1 和 N2 左右对齐');
 });
 
-test('每个有后面节点的卡，它后面那一排最后一个旁边一个加号（加同一层的），对着那一排居中', () => {
-  const 果 = 排台树(例().nodes, 尺), { 加号缝, 加号边 } = 台树规格;
-  const 按 = Object.fromEntries(果.组加号们.map(加 => [加.上一层, 加]));
-  assert.deepEqual(Object.keys(按).sort(), ['N1', 'N2']);
-  assert.equal(按.N1.x, 果.pos.N3.x + 200 + 加号缝);
-  assert.equal(按.N1.y, 果.pos.N3.y + Math.round((86 - 加号边) / 2));
-  assert.equal(按.N2.x, 果.pos.N4.x + 200 + 加号缝);
-  assert.ok(按.N2.y > 果.pos.N3.y + 86, 'N2 那一排的加号在 N3 下面一排，碰不到它');
+test('每张卡各自有并行加号，横排向下、竖排向右，根卡与挪动过的卡也一样', () => {
+  const nodes = 例().nodes.map(n => n.号 === 'N2' ? { ...n, 卡片偏移: { x: 7, y: -4 } } : n);
+  const { 加号缝, 加号边 } = 台树规格;
+  for (const 方向 of ['横', '竖']) {
+    const 果 = 排台树(nodes, 尺, { ...台树规格, 方向 });
+    const 按 = new Map(果.组加号们.map(加 => [加.节点, 加]));
+    assert.equal(按.size, nodes.length);
+    for (const { node_id: 号 } of nodes) {
+      const { x, y } = 果.pos[号];
+      assert.equal(按.get(号).x, x + (方向 === '横' ? (200 - 加号边) / 2 : 200 + 加号缝));
+      assert.equal(按.get(号).y, y + (方向 === '横' ? 86 + 加号缝 : (86 - 加号边) / 2));
+    }
+  }
 });
 
 test('贴紧排（11-26）：兄弟只和前面那些在同一层真正占着的地方让开，不被后面几列铺开的树撑远；该让的照样让开', () => {
@@ -209,8 +442,8 @@ test('贴紧排（11-26）：兄弟只和前面那些在同一层真正占着的
   const 号们 = 们.map(n => n.编号);
   for (const a of 号们) for (const b of 号们) if (a < b) assert.ok(!撞(a, b), `${a} 和 ${b} 不重叠`);
   for (const 加 of 组加号们) for (const b of 号们)
-    assert.ok(!(加.x >= pos[b].x && 加.x < pos[b].x + 200 && 加.y < pos[b].y + 86 && pos[b].y < 加.y + 加号边), `${加.上一层} 那一排的加号不压在 ${b} 上`);
-  const 加7 = 组加号们.find(加 => 加.上一层 === 'N7');
+    assert.ok(!(加.x >= pos[b].x && 加.x < pos[b].x + 200 && 加.y < pos[b].y + 86 && pos[b].y < 加.y + 加号边), `${加.节点} 的并行加号不压在 ${b} 上`);
+  const 加7 = 组加号们.find(加 => 加.节点 === 'N11');
   assert.ok(加7.y >= pos.N11.y + 86 + 加号缝 - 1, 'N7 那一排末尾的加号照样留着地方');
 });
 

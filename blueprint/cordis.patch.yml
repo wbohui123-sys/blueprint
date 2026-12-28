@@ -24,12 +24,18 @@
     # 驾驶舱（11-13）：左窗「插槽」「任务」、全局设置里的「底座」「预设」（读写 /studio/api/platform）。
     - id: blueprint-platform
       name: '@blueprint/platform'
-    # 界面里的终端面板：终端的注册表和 bash。终端接口（terminal-controller）dsh-web-app 自己就插了，这里不再插第二遍——
+    # 界面里的终端面板：终端注册表和当前系统的 shell。终端接口（terminal-controller）dsh-web-app 自己就插了，这里不再插第二遍——
     # 一字不差的同名行会让 dsh 以为 Blueprint 的条目还在用，插件页卸不掉 Blueprint（12-02 撞过）。
     - id: terminal-registry
       name: '@deepseek-ai/dsh-terminal'
     - id: terminal-bash
       name: '@deepseek-ai/dsh-terminal-bash'
+      disabled: !!js process.platform === 'win32'
+    - id: terminal-pwsh
+      name: '@deepseek-ai/dsh-terminal-bash'
+      disabled: !!js process.platform !== 'win32'
+      config:
+        shellDialect: pwsh
     # Codex、Claude Code（11-30）：不再插 dsh 的 Codex 提供方那一行。Blueprint 的 Codex／Claude Code 节点自己起程序（defaults 外部agent），
     # 只要提供方的包在（程序位置、登录检测从包里找），模型和写入权限照节点自己的设置。包由「Agent 选择」页的安装按钮装（只装包、不启用官方插件），
     # 用户自己在插件页启用了官方的也行：官方插件挂的 subagent_codex、subagent_claude_code 由节点插件在节点身上拿掉（host 外部委派.js），
@@ -37,5 +43,7 @@
     # 界面的宿主那半：挂到 /studio，读 信息.db（项目名单、节点树、节点信息、清单）、会话、产物、文件。
     - id: blueprint-studio
       name: '@blueprint/studio'
+      config:
+        storeCatalogUrl: 'https://renshengyice.com/blueprint-store/catalog.json'
     - id: blueprint-media
       name: '@blueprint/studio/media-settings'

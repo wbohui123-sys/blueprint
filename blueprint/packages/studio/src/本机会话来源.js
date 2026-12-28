@@ -1,27 +1,17 @@
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { readdir, readFile, lstat } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { Agent按类型 } from '../../defaults/src/外部agent/目录.js'
 import { Pi设置目录, 程序位置 } from '../../defaults/src/外部agent/程序.js'
 import { 对话记录相对 } from '../../defaults/src/外部agent/Codex会话.js'
 import { 开信息库, 节点们, 现在的会话 } from '../../defaults/src/内核/index.js'
 import { Magpie模型提供方 } from '../../defaults/src/外部agent/Magpie.js'
+import { 忽略不存在, 目录, 文件状态, 读JSON, 时间Of, 取消息, 文Of, 短标题, 读记录 } from './会话记录.js'
+import { 创建原生历史来源, 有原生历史来源 } from './原生会话来源.js'
 
-const 忽略不存在 = error => {
-  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
-}
-const 目录 = path => readdir(path, { withFileTypes: true }).catch(error => { 忽略不存在(error); return [] })
-const 文件状态 = path => lstat(path).catch(忽略不存在)
-const 读JSON = text => { try { return JSON.parse(text) } catch { return null } }
-const 时间Of = 值 => Number.isFinite(值) ? 值 : Date.parse(值) || 0
 const 记录号 = (...部分) => createHash('sha256').update(部分.join('\0')).digest('hex')
 const 安全版本 = 号 => String(号).replace(/[^\w.-]/g, '_')
-const 取消息 = (role, text, at, model, provider) => ({ role, text, at: 时间Of(at), model, provider })
-const 文Of = content => typeof content === 'string' ? content
-  : (Array.isArray(content) ? content : []).filter(块 => 块?.type === 'text' && typeof 块.text === 'string').map(块 => 块.text).join('\n')
 
 export function DSH对话消息(事件) {
   return 事件.flatMap(条 => {
@@ -39,15 +29,6 @@ export function DSH对话设置(事件, 消息们) {
   const 选 = 事件.findLast(条 => 条.type === 'model/selection' && 条.data?.provider && 条.data?.model)?.data
     || (消息们 ?? DSH对话消息(事件)).findLast(条 => 条.role === 'assistant' && 条.provider && 条.model)
   return 选 && { provider: 选.provider, model: 选.model, reasoningEffort: 选.reasoningEffort }
-}
-
-async function* 读记录(文件) {
-  const 流 = createReadStream(文件, { encoding: 'utf8' })
-  const 行们 = createInterface({ input: 流, crlfDelay: Infinity })
-  try {
-    for await (const 行 of 行们) { const 记录 = 读JSON(行); if (记录) yield 记录 }
-  } catch (error) { 忽略不存在(error) }
-  finally { 流.destroy() }
 }
 
 export function 本机已安装(key) {
@@ -118,8 +99,7 @@ async function Pi项目(文件, 模式 = '详情', 状态) {
   if (!头) return null
   const 摘要 = { id: 记录号('pi', 头.id), 原会话: 头.id, cwd: 头.cwd || '',
     at: (状态 ?? await 文件状态(文件))?.mtimeMs || 时间Of(头.timestamp) }
-  const 短句 = 文 => 文.replace(/\s+/g, ' ').trim().slice(0, 60)
-  if (模式 === '摘要') return 有话 ? { ...摘要, title: 标题 || 短句(首句) } : null
+  if (模式 === '摘要') return 有话 ? { ...摘要, title: 标题 || 短标题(首句) } : null
   const 消息们 = []
   const 走过 = new Set()
   let 模型, effort
@@ -139,7 +119,7 @@ async function Pi项目(文件, 模式 = '详情', 状态) {
   消息们.reverse()
   if (!消息们.length) return null
   const model = 模型 ? (模型[0] === Magpie模型提供方 ? `magpie:${模型[1]}` : 模型.join('/')) : ''
-  return { ...摘要, title: 标题 || 短句(消息们.find(项 => 项.role === 'user')?.text || ''), 消息们, 设置: { model, effort } }
+  return { ...摘要, title: 标题 || 短标题(消息们.find(项 => 项.role === 'user')?.text || ''), 消息们, 设置: { model, effort } }
 }
 
 async function Pi摘要(文件) {
@@ -194,10 +174,11 @@ async function 读Kimi(项) {
   return { ...项, 消息们, 设置 }
 }
 
-export function 创建导入环境({ 项目根们, 列出DSH, 读取DSH,
+export function 创建导入环境({ 项目根们, 根, 列出DSH, 读取DSH, 原生选项,
   Pi目录 = join(Pi设置目录(), 'sessions'), Kimi目录 = join(homedir(), '.kimi-code', 'sessions'), 已安装 = 本机已安装 } = {}) {
   let 项目对话
-  return { 列出DSH, 读取DSH, Pi目录, Kimi目录, 已安装, 项目对话们: () => 项目对话 ??= 项目保存的对话(项目根们) }
+  return { 列出DSH, 读取DSH, Pi目录, Kimi目录, 已安装, 原生: 创建原生历史来源({ ...原生选项, 根, 已安装 }),
+    项目对话们: () => 项目对话 ??= 项目保存的对话(项目根们) }
 }
 
 export function 本机会话适配(Agent) {
@@ -212,15 +193,22 @@ export function 本机会话适配(Agent) {
       return 们.filter(Boolean)
     }
     if (key === 'kimiCode') return Kimi项目们(环境.Kimi目录)
-    return []
+    if (!有原生历史来源(key)) return []
+    return (await 环境.原生.名单(key)).map(项 => ({ ...项, id: 记录号(key, 项.原会话) }))
   }
-  const 有原生 = key === 'pi' || key === 'kimiCode'
+  const 有原生 = key === 'pi' || key === 'kimiCode' || 有原生历史来源(key)
   return {
     范围: 有原生 ? 'local-and-blueprint' : 'blueprint',
     async 名单(环境) {
-      const [原生, 项目] = await Promise.all([原生们(环境), 项目们(环境)])
+      const [原生结果, 项目结果] = await Promise.allSettled([原生们(环境), 项目们(环境)])
+      if (项目结果.status === 'rejected') throw 项目结果.reason
+      const 保存的 = 项目结果.value
+      if (原生结果.status === 'rejected' && !保存的.length) throw 原生结果.reason
+      const 原生 = 原生结果.status === 'fulfilled' ? 原生结果.value : []
       const 原生会话 = new Set(原生.map(项 => 项.原会话))
-      return [...new Map(原生.map(项 => [项.id, 项])).values(), ...项目.filter(项 => !原生会话.has(项.原会话))]
+      const 唯一 = new Map()
+      for (const 项 of 原生) if (!唯一.has(项.id)) 唯一.set(项.id, 项)
+      return [...唯一.values(), ...保存的.filter(项 => !原生会话.has(项.原会话))]
         .sort((a, b) => b.at - a.at)
     },
     async 读取(id, 环境) {
@@ -239,6 +227,15 @@ export function 本机会话适配(Agent) {
           const 设置 = (await 读项目对话(项目记录)).设置
           return { ...会话, 设置: { model: 会话.设置?.model || 设置?.model, effort: 会话.设置?.effort || 设置?.effort } }
         }
+      } else if (有原生历史来源(key)) {
+        const 保存的 = await 项目们(环境)
+        const 项目记录 = 保存的.find(条 => 条.id === id)
+        if (项目记录) return 读项目对话(项目记录)
+        const 项 = (await 原生们(环境)).find(条 => 条.id === id)
+        if (!项) return null
+        const 原生 = await 环境.原生.读取(key, 项)
+        const 同会话 = 保存的.find(条 => 条.原会话 === 项.原会话)
+        return 原生?.消息们.length || !同会话 ? 原生 : 读项目对话(同会话)
       }
       const 项 = (await 项目们(环境)).find(条 => 条.id === id)
       return 项 ? 读项目对话(项) : null

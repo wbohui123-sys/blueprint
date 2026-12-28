@@ -82,7 +82,7 @@ async function 用Kimi服务(spec, 操作) {
     return await 操作(请求)
   } finally {
     clearTimeout(钟)
-    进程?.关()
+    await 进程?.关()
   }
 }
 

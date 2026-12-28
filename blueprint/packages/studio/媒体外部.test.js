@@ -3,14 +3,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { 开信息库, 关信息库, 开节点 } from '../defaults/src/index.js'
 import { 平台HTTP } from './src/平台入口.js'
 import { 外部run实时产物 } from './src/外部run产物.js'
-import { MEDIA_NS } from './src/借来的/媒体服务.js'
+import { MEDIA_NS, callMedia, 更新媒体归档路径 } from './src/借来的/媒体服务.js'
 
 async function 假服务(t) {
   const 收到 = []
@@ -53,8 +53,23 @@ test('外部节点的媒体：GET 分工工具带上两把的说明和参数（�
   assert.deepEqual(readFileSync(果.files[0].path).subarray(0, 4), Buffer.from('89504e47', 'hex'))
   assert.equal(服.收到.find(x => x.路 === '/v1/images/generations').体.prompt, '废土王城')
   const 记录 = readFileSync(join(根, '系统文档', '外部run', 号, '对话.jsonl'), 'utf8').trim().split('\n').map(行 => JSON.parse(行))
-  assert.deepEqual(记录.map(条 => [条.谁, 条.类, 条.文件]), [['claude', '图', join('素材', 'AI生成', 果.files[0].path.split('/').at(-1))]], '出的图记进它的对话：对话、文件廊都看得到')
+  assert.deepEqual(记录.map(条 => [条.谁, 条.类, 条.文件]), [['claude', '图', `素材/AI生成/${basename(果.files[0].path)}`]], '出的图记进它的对话：对话、文件廊都看得到')
   assert.ok((await 外部run实时产物(根, 号)).文件们.some(f => f.位置.endsWith('.png')), '文件廊里有这张图')
   const [码3] = await 发({ 动作: '媒体调用', 项目: 根, 编号: 'N99', 参数: {} })
   assert.equal(码3, 400, '不是这个项目的节点')
+})
+
+test('媒体目录归档更新原生路径的旧回执，查询返回画廊使用的相对路径', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'bp-媒体归档-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const id = '12345678-1234-1234-1234-123456789abc'
+  const receipts = join(root, '.blueprint-evidence', 'media')
+  const destination = join('素材', '归档')
+  await mkdir(receipts, { recursive: true })
+  await mkdir(join(root, destination), { recursive: true })
+  await writeFile(join(root, destination, '图片.png'), 'fixture')
+  await writeFile(join(receipts, `${id}.json`), JSON.stringify({ result: { files: [{ path: join('旧图', '图片.png') }] } }))
+  await 更新媒体归档路径(root, [{ from: '旧图', to: destination }])
+  const result = await callMedia({}, { action: 'status', job: id }, { root })
+  assert.equal(result.files[0].path, '素材/归档/图片.png')
 })

@@ -40,6 +40,13 @@ export async function 固定节点模型(ctx, 根, 编号, 会话建议, signal)
   return 选
 }
 
+/** 新版 dsh 在准备每一步时固定模型，节点的档位需要提前写入会话。 */
+export async function 同步节点模型(ctx, agent, 根, 编号, signal) {
+  if (typeof agent?.model?.select !== 'function') return
+  const 选 = await 固定节点模型(ctx, 根, 编号, agent.model.current(), signal)
+  await agent.model.select(选)
+}
+
 /** 这个项目的模型；没设、读不懂 → null。 */
 export function 项目模型(根) {
   try {

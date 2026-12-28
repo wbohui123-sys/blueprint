@@ -469,18 +469,84 @@ test('外部节点切版本：对话页听画布那一声，是这个节点就�
   听({ detail: { root: '/p', id: 'N5' } })
   assert.equal(设们.length, 前, '别的节点不动')
   听({ detail: { root: '/p', id: 'N4' } })
-  assert.equal(设们.length, 前 + 1, '这个节点：重读一次')
+  assert.equal(设们.slice(前).filter(([i]) => i === 5).length, 1, '这个节点：重读一次')
+  assert.equal(设们.find(([i]) => i === 0)?.[1], null, '旧版本正文已清除')
+  assert.equal(设们.find(([i]) => i === 3)?.[1].length, 0, '旧版本权限已清除')
+})
+
+function 外部读取场景() {
+  const ctx = 页(), 请求 = [], 状态 = [], 定时 = new Map(), 清理 = [], 听 = new Map()
+  const 事件 = { addEventListener: (name, f) => 听.set(name, f), removeEventListener: name => 听.delete(name) }
+  Object.assign(ctx, { document: { ...事件, hidden: false }, window: 事件, AbortController, URLSearchParams,
+    fetch: (url, { signal }) => new Promise(resolve => 请求.push({
+      url, signal, async 返回(value) { resolve({ json: async () => value }); await new Promise(setImmediate) },
+    })),
+    setTimeout: (f, ms) => { 定时.set(f, ms); return f }, clearTimeout: f => 定时.delete(f),
+    use界面语言() {}, 文件查询: () => null, use已删文件: () => new Set(),
+  })
+  ctx.react = {
+    useState(value) {
+      const i = 状态.length
+      状态.push(typeof value === 'function' ? value() : value)
+      return [状态[i], x => { 状态[i] = typeof x === 'function' ? x(状态[i]) : x }]
+    },
+    useRef: current => ({ current }), useEffect: f => { const off = f(); if (off) 清理.push(off) },
+    useLayoutEffect() {}, useMemo: f => f(),
+  }
+  const node = { root: '/p', id: 'N3', 外部: { 执行者: 'Pi', ACP: 'pi' } }
+  ctx.BlueprintCodexChat({ node })
+  return { 请求, 状态, 定时, 换版: () => 听.get('blueprint:external-reload')({ detail: node }), 退出: () => 清理.forEach(off => off()) }
+}
+
+test('概况和材料迟到时对话仍先显示并继续刷新，概况不能抹掉较新的进度', async () => {
+  const { 请求, 状态, 定时, 退出 } = 外部读取场景()
+  const [对话, 概况, 材料] = 请求
+  assert.match(对话.url, /platform$/)
+  const 记录 = [{ 类: '话', 谁: 'pi', 文: '第一条' }]
+  await 对话.返回({ ok: true, value: { 条们: 记录, 运行进度: { 阶段: '工具' } } })
+  assert.equal(状态[0], 记录)
+  assert.equal(状态[1].在跑, true)
+  assert.deepEqual([...定时.values()], [550])
+  定时.keys().next().value()
+  assert.equal(请求.length, 4)
+  assert.equal(请求[3].url, 对话.url)
+  await 请求[3].返回({ ok: true, value: { 条们: [...记录], 运行进度: { 阶段: '输出' } } })
+  assert.equal(状态[0], 记录, '相同内容保留原数组')
+  await 概况.返回({ ok: true, value: { 在跑: false, model: 'model' } })
+  assert.equal(状态[1].运行进度.阶段, '输出')
+  assert.equal(状态[1].在跑, true)
+  await 材料.返回({ ok: true, items: [{ path: '成果.md' }] })
+  assert.ok(状态[6].has('成果.md'))
+  退出()
+  assert.equal(定时.size, 0)
+})
+
+test('切版本或离开外部节点时立即中断三路读取，晚到的权限、旧对话和材料均无效', async () => {
+  for (const 操作 of ['换版', '退出']) {
+    const 场景 = 外部读取场景(), { 请求, 状态, 定时 } = 场景
+    场景[操作]()
+    assert.equal(请求.length, 3)
+    assert.ok(请求.every(x => x.signal.aborted))
+    await 请求[0].返回({ ok: true, value: { 条们: [{ 文: '旧记录' }], 权限们: [{ id: '旧权限' }] } })
+    await 请求[1].返回({ ok: true, value: { 在跑: true } })
+    await 请求[2].返回({ ok: true, items: [{ path: '旧成果.md' }] })
+    assert.equal(状态[0], null)
+    assert.equal(状态[1], null)
+    assert.equal(状态[3].length, 0)
+    assert.equal(状态[6].size, 0)
+    assert.equal(定时.size, 0)
+  }
 })
 
 test('外置节点读对话失败时仍刷新完成状态，恢复后显示结束记录', async () => {
   const ctx = 页()
-  const 定时们 = [], 状态 = []
+  const 定时们 = new Set(), 状态 = []
   let 序 = 0, 时 = 0, 在跑 = true
   const 旧条们 = [{ 谁: 'pi', 类: '话', 文: '还在做' }]
   const 新条们 = [...旧条们, { 谁: 'pi', 类: '结束', 状态: 'completed' }]
   let 对话响应 = { ok: true, value: { 条们: 旧条们, 运行进度: { 阶段: '工具' } } }
   Object.assign(ctx, { document: { hidden: false }, window: { addEventListener() {}, removeEventListener() {} }, AbortController, URLSearchParams,
-    Date: class extends Date { static now() { return 时 } }, setTimeout: f => 定时们.push(f), clearTimeout() {},
+    Date: class extends Date { static now() { return 时 } }, setTimeout: f => { 定时们.add(f); return f }, clearTimeout: f => 定时们.delete(f),
     use界面语言() {}, 文件查询: () => null, use已删文件: () => new Set() })
   ctx.react = {
     useState(初始) {
@@ -493,7 +559,7 @@ test('外置节点读对话失败时仍刷新完成状态，恢复后显示结�
   ctx.fetch = async url => ({ json: async () => url.includes('external-run') ? { ok: true, value: { 在跑 } } :
     url.includes('/materials?') ? { ok: true, items: [] } : 对话响应 })
   vm.runInContext('this.Chat = BlueprintCodexChat;', ctx)
-  const 下一次 = async () => { 时 += 2100; 定时们.shift()(); await new Promise(setImmediate) }
+  const 下一次 = async () => { 时 += 2100; for (const f of [...定时们]) f(); await new Promise(setImmediate) }
   ctx.Chat({ node: { root: '/p', id: 'N3', 外部: { 执行者: 'Pi', ACP: 'pi' } } })
   await new Promise(setImmediate)
   assert.equal(状态[1].在跑, true)

@@ -118,7 +118,8 @@
 [data-blueprint-engineering-skin] .bpc[data-engineering-focus=dead] .bpc-stage>.ncompact:not(.o-dead) {
   opacity:.48;
 }
-[data-blueprint-engineering-skin] .bpc[data-engineering-focus] .bpc-stage>.ncompact:is(:hover,:focus-within,.sel) {
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus] .bpc-stage>.ncompact:is(:hover,:focus-within,.sel),
+[data-blueprint-engineering-skin] .bpc[data-engineering-focus] .bpc-vs-preview>.ncompact {
   opacity:1;
 }
 

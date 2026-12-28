@@ -47,8 +47,9 @@ export function 允许产物路径(path, options = {}) {
 }
 
 // 盘符只有在 Windows 项目里才是本地绝对路径。跨盘、跨共享时 relative 仍会返回绝对路径。
+export const 产物路径规则 = root => /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(root) ? win32 : posix
 export function 项目内产物路径(root, value, cwd = root) {
-  const api = /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(root) ? win32 : posix
+  const api = 产物路径规则(root)
   if (/[\0\r\n]/.test(value) || (/^[a-z][a-z\d+.-]*:/i.test(value) && !(api === win32 && /^[a-z]:[\\/]/i.test(value)))) return null
   const rel = api.relative(api.resolve(root), api.resolve(root, cwd, value))
   if (api.isAbsolute(rel) || rel === '..' || rel.startsWith('..' + api.sep) || (api === win32 && rel.includes(':'))) return null

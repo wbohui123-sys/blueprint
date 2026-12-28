@@ -4,9 +4,9 @@
  * media_call 调用它们生成或理解图片、视频、音频，结果落这个节点所在项目的 素材/AI生成。调用的实现在 studio 的 借来的/媒体服务.js（旧版原样）。
  * 11-30（要求账构 206）：拆出 `媒体目录`、`媒体调用`，Codex、Claude Code 节点经 blueprint 的 MCP 服务也用这两个（studio 平台入口.js 接住）。
  */
-import { resolve, join, relative, basename, extname, dirname } from 'node:path'
-import { existsSync } from 'node:fs'
-import { mkdir, rename } from 'node:fs/promises'
+import { resolve, join, relative, basename, extname } from 'node:path'
+import { constants, existsSync } from 'node:fs'
+import { mkdir, copyFile, unlink } from 'node:fs/promises'
 import { createMediaManager, callMedia, MEDIA_OPERATIONS, sessionMediaAttachments, 更新媒体归档路径 } from '../../studio/src/借来的/媒体服务.js'
 
 /** 生成的文件先落在 .blueprint-tmp/生成/<任务>/（旧版原样），这里挪进 素材/AI生成/（同名加 -2、-3），回执里的路径跟着改。1.1.8 是节点交工时挪（上架.js），新结构没有交工这一步，生成完就挪。 */
@@ -18,8 +18,15 @@ async function 挪进素材(root, files) {
     await mkdir(夹, { recursive: true })
     const 扩 = extname(源), 名 = basename(源, 扩)
     let 目标 = join(夹, 名 + 扩)
-    for (let i = 2; existsSync(目标); i++) 目标 = join(夹, `${名}-${i}${扩}`)
-    await rename(源, 目标)
+    // 多个节点可能同时完成同名作品。目标名必须在写入时独占，避免后到的覆盖先到的。
+    for (let i = 2; ; i++) {
+      try { await copyFile(源, 目标, constants.COPYFILE_EXCL); break }
+      catch (error) {
+        if (error.code !== 'EEXIST') throw error
+        目标 = join(夹, `${名}-${i}${扩}`)
+      }
+    }
+    await unlink(源)
     移动们.push({ from: relative(root, 源), to: relative(root, 目标) })
     file.path = relative(root, 目标)
   }
@@ -54,9 +61,19 @@ export async function 媒体目录(ctx, { session = null, signal } = {}) {
   }
 }
 
-/** 调一次（media_call）：生成的挪进项目的 素材/AI生成/，回执里的路径写成完整路径。 */
+// 同一项目同一 job 的并发查询共用下载和归档。提交和不同任务不互相等待。
+const 查询中 = new Map()
 export async function 媒体调用(ctx, args, { root, signal, session = null }) {
   if (!root) throw new Error('媒体调用缺少当前项目会话')
+  const key = args.action === 'status' && JSON.stringify([resolve(root), args.job])
+  if (key && 查询中.has(key)) return 查询中.get(key)
+  const task = 调用并归档(ctx, args, { root, signal, session })
+  if (!key) return task
+  查询中.set(key, task)
+  try { return await task } finally { 查询中.delete(key) }
+}
+
+async function 调用并归档(ctx, args, { root, signal, session }) {
   const result = await callMedia(ctx, args, { root, cwd: root, signal, session })
   if (Array.isArray(result.files)) result.files = await 挪进素材(root, result.files)
   return { ...result, ...(Array.isArray(result.files) ? { files: result.files.map(file => ({ ...file, path: resolve(root, file.path) })) } : {}) }

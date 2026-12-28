@@ -8,13 +8,14 @@ function BlueprintProjectMetrics({ project, data, read, active }) {
     const session = project?.root || project?.sessionIds?.[0] || '';
     // 11-28 用户：「好像开外置节点的时候不记录运行时间」——节点全是 Codex、Claude Code 的项目没有会话，原来就一直不问、写「—」；没有会话就按文件夹问。
     const root = session || project?.path || '';
-    const revision = project?.path && data?.tree?.project === project.path ? (data.treeVersion ?? data.tree.event_count) : null;
+    const key = 路径键(project?.path);
+    const revision = key && 路径键(data?.tree?.project) === key ? (data.treeVersion ?? data.tree.event_count) : null;
     const clock = data?.clock;
     const acceptClock = value => {
-        if (!value || value.project !== project?.path) return;
+        if (!key || 路径键(value?.project) !== key) return;
         const previous = clockRef.current;
         // 同一毫秒按服务端序号认新旧；重复快照不重置本地计时起点。
-        if (!previous || previous.project !== value.project || value.asOf > previous.asOf
+        if (!previous || 路径键(previous.project) !== key || value.asOf > previous.asOf
             || (value.asOf === previous.asOf && (value.sequence ?? 0) > (previous.sequence ?? 0))) {
             clockRef.current = { ...value, receivedAt: performance.now() };
         }
@@ -61,7 +62,7 @@ function BlueprintProjectMetrics({ project, data, read, active }) {
     const 余额 = 余额段(useDeepSeek余额(active));
     if (!active || !project?.path) return null;
     const value = state.root === root ? state.value : null, cost = value?.deepseek;
-    const currentClock = clockRef.current?.project === project.path ? clockRef.current : null;
+    const currentClock = 路径键(clockRef.current?.project) === key ? clockRef.current : null;
     const stale = currentClock?.running && performance.now() - currentClock.receivedAt > 45000;
     const milliseconds = currentClock?.known ? currentClock.workedMs + (currentClock.running ? Math.min(45000, performance.now() - currentClock.receivedAt) : 0) : null;
     const elapsed = milliseconds === null ? '—' : [Math.floor(milliseconds / 3600000), Math.floor(milliseconds / 60000) % 60, Math.floor(milliseconds / 1000) % 60].map(value => String(value).padStart(2, '0')).join(':');

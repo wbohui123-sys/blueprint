@@ -4,9 +4,9 @@
  * 最后是 Blueprint 自带的 `blueprint/技能/`（11-22 段二：分工 skill 在这里；自带的另外挂到每个节点上，`自带技能们`）。
  * 同名的前面盖后面。配给谁记在装配的 `experts` 里；真被叫去干活才长成一块子节点（结构那边做）。
  */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { parse } from 'yaml'
 import { bundle根 } from './插件目录.js'
 
@@ -42,14 +42,17 @@ export function 读技能(路径) {
 }
 
 /** 一个技能文件夹里的每一份：[技能]。 */
-function 一夹的(夹) {
+function 一夹的(夹, 仅本地 = false) {
   if (!existsSync(夹)) return []
+  // 运行时可以使用链接，分享正文时不跨过技能目录或文件的链接。
+  if (仅本地 && (!lstatSync(夹).isDirectory() || lstatSync(dirname(夹)).isSymbolicLink())) return []
   const 们 = []
   for (const 名 of readdirSync(夹)) {
     if (名.startsWith('.')) continue
     const p = join(夹, 名)
     let 文件 = null
-    try { 文件 = statSync(p).isDirectory() ? join(p, 'SKILL.md') : 名.endsWith('.md') ? p : null } catch {}
+    try { 文件 = (仅本地 ? lstatSync : statSync)(p).isDirectory() ? join(p, 'SKILL.md') : 名.endsWith('.md') ? p : null } catch {}
+    if (仅本地 && 文件 && !lstatSync(文件,{throwIfNoEntry:false})?.isFile()) continue
     const 技 = 文件 && existsSync(文件) ? 读技能(文件) : null
     if (技) 们.push(技)
   }
@@ -57,9 +60,9 @@ function 一夹的(夹) {
 }
 
 /** 这个项目看得到的专家：名 → 专家。同名的前面那一处盖后面的。 */
-export function 专家们(根) {
+export function 专家们(根, {仅本地=false} = {}) {
   const 表 = new Map()
-  for (const 夹 of [...技能夹们(根)].reverse()) for (const 技 of 一夹的(夹)) 表.set(技.名, 技)
+  for (const 夹 of [...技能夹们(根)].reverse()) for (const 技 of 一夹的(夹,仅本地)) 表.set(技.名, 技)
   return 表
 }
 

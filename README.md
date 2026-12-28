@@ -1,4 +1,4 @@
-# Blueprint 2.0
+# Blueprint 2.1.0
 
 [简体中文](README.zh-CN.md)
 

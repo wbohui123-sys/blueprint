@@ -1,6 +1,6 @@
 {
   "name": "@blueprint/bundle",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "一张蓝图，掌控全局",
@@ -37,27 +37,29 @@
     "@blueprint/files": "0.0.0",
     "@blueprint/media": "0.0.0",
     "@blueprint/platform": "0.0.0",
-    "@deepseek-ai/dsh-agent-preset-registry": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-llm": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-tool-ask-user": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-tool-subagent": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-tool-web": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-tool-fs": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-tool-fs-search": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-tool-bash": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-tool-pwsh": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-tool-jobs": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-compaction-basic": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-command-compact": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-compaction-tool-result-pruner": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-time-context": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-agent-instructions": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-agent-preset-registry": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tool-ask-user": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tool-subagent": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tool-web": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tool-fs": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tool-fs-search": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tool-bash": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tool-pwsh": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tool-jobs": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-compaction-basic": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-command-compact": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-compaction-tool-result-pruner": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-time-context": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-agent-instructions": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
     "yaml": "^2",
-    "@deepseek-ai/dsh-subagent-claude-code": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-terminal": ">=0.2.1-alpha.2 <0.3.0",
-    "@deepseek-ai/dsh-terminal-bash": ">=0.2.1-alpha.2 <0.3.0"
+    "@deepseek-ai/dsh-subagent-codex": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-subagent-claude-code": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-terminal": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-terminal-bash": ">=0.2.1-alpha.2 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
   },
-  "dependencies": {
-    "@deepseek-ai/dsh-subagent-codex": "0.2.2-rc.5"
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-subagent-codex": { "optional": true },
+    "@deepseek-ai/dsh-subagent-claude-code": { "optional": true }
   }
 }

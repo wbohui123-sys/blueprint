@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { 规整Claude桶, 记Claude额度事件, 记Claude用量, 存的Claude额度, 读Claude额度, Claude额度设置, 读用量环境 } from './src/外部agent/Claude额度.js'
 import { 程序覆盖 } from './src/外部agent/程序.js'
 import { Claude说, Claude在跑, 关项目Claude } from './src/外部agent/Claude会话.js'
-import { 开信息库, 关信息库, 开节点 } from './src/index.js'
+import { 开信息库, 关信息库, 开节点, 改外部 } from './src/index.js'
 
 const 在mac = process.platform === 'darwin'
 const 歇 = ms => new Promise(好 => setTimeout(好, ms))
@@ -107,7 +107,9 @@ test('节点在跑：收 rate_limit_event 存进按机器的那份', { skip: !�
   mkdirSync(根)
   const 原家 = process.env.CLAUDE_CONFIG_DIR; process.env.CLAUDE_CONFIG_DIR = 家
   t.after(async () => { 关项目Claude(根); await 歇(50); if (原家 === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = 原家; 关信息库(根); for (const x of [外, 家]) rmSync(x, { recursive: true, force: true }) })
-  const 号 = 开节点(开信息库(根, { 新建: true }), { 类型: 'claude-code', 名字: '架构' })
+  const 库 = 开信息库(根, { 新建: true })
+  const 号 = 开节点(库, { 类型: 'claude-code', 名字: '架构' })
+  改外部(库, 号, 外 => ({ ...外, 模型: { model: 'sonnet', effort: 'low' } }))
   await Claude说(根, 号, '看一下', { 开场: '开场' })
   await 等到(() => !Claude在跑(根, 号) && 存的Claude额度(), '做完、额度记下')
   assert.deepEqual([存的Claude额度().额度.窗们[0].剩, 存的Claude额度().额度.警告], [28, true])

@@ -16,6 +16,10 @@ export const 协议版本 = 1
 // 11-22 段二撤了关卡，只给关卡用的 finish（交回前）跟着撤。
 export const 时机们 = Object.freeze(['start', 'turn-start', 'step', 'turn-end', 'on-tool', 'on-content', 'after-compaction', 'tactic'])
 export const 插法们 = Object.freeze(['insert', 'shadow', 'mount'])
+// 旧声明仍能读取和导出。实际供给节点的只有静态开场文字与手边技能。
+export const 是开场文字 = 钩 => 钩?.when === 'start' && 钩.run === undefined && (钩.how ?? 'insert') === 'insert' && !!钩.text
+export const 是挂载技能 = 钩 => 钩?.how === 'mount' && 钩.run === undefined && ['start', 'turn-start', 'step'].includes(钩.when)
+export const 是现行文字块 = 插 => !插?.错们?.length && (插?.钩们 || []).some(钩 => 是开场文字(钩) || 是挂载技能(钩))
 // 11-13 晚撤了 messaging（节点间通信）；11-22 段二撤了关卡，交接验证（handover）、人的通道（human）跟着撤。
 export const 底座们 = Object.freeze(['memory', 'workspace', 'merge', 'skills'])
 
@@ -30,6 +34,7 @@ export const 用户夹 = () => join(homedir(), '.blueprint', 'plugins')
 export const 项目夹 = 根 => join(resolve(根), '.blueprint', 'plugins')
 
 const 名字规矩 = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const 旧提示插件 = new Set(['tactic-list', 'talk-reminder', 'image-review', 'experts'])
 
 /** 拆开 PLUGIN.md：开头 `---` 之间是声明，后面是给人看的说明。 */
 export function 拆声明(全文) {
@@ -83,6 +88,7 @@ export function 读插件(夹, 层) {
     const 错们 = 校验(声明)
     return {
       名: String(声明.name ?? ''), 标题: String(声明.title ?? ''), 一句: String(声明.summary ?? ''), 标志: String(声明.icon ?? 'dot'),
+      独立提示: 声明.standalonePrompt === true,
       版本: String(声明.version ?? ''), 协议: Number(声明.protocol), 底座: 声明.socket ?? null,
       钩们: Array.isArray(声明.hooks) ? 声明.hooks : [], 设置: 声明.settings && typeof 声明.settings === 'object' ? 声明.settings : {},
       代码: 声明.code ?? null, 适用: Array.isArray(声明.kinds) ? 声明.kinds.map(String) : null,
@@ -113,6 +119,7 @@ export function 插件们(根, { 夹们 = null } = {}) {
   for (const { 层, 夹 } of [...层们].reverse()) {
     for (const p of 子夹们(夹)) {
       const 插 = 读插件(p, 层)
+      if (旧提示插件.has(插.名)) continue
       表.set(插.名 || p.split(/[\\/]/).pop(), 插)
     }
   }

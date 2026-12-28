@@ -1,6 +1,7 @@
 // 从旧系统 node/src/项目附件.js 拷来（2026-11-09 搬回 Blueprint 前端时，旧包不复活，只拷这些纯小工具）。
 import { mkdir, lstat, writeFile } from 'node:fs/promises'
 import { join, extname } from 'node:path'
+import { Windows保留文件名 } from './Windows文件名.js'
 
 export const 项目附件上限 = { count: 20, bytes: 20 * 1024 * 1024 }
 export const 项目请求上限 = 4 * Math.ceil(项目附件上限.bytes / 3) + 1024 * 1024
@@ -14,6 +15,7 @@ export function 规范项目附件(input = []) {
   return input.map(item => {
     const name = item?.name
     if (typeof name !== 'string' || !name.trim() || name.startsWith('.')
+      || (process.platform === 'win32' && Windows保留文件名(name))
       || /[/\\:*?"<>|\u0000-\u001f\u007f]/.test(name) || Buffer.byteLength(name) > 220)
       throw new Error('附件文件名无效，请使用不含路径且长度适中的名称')
     if (typeof item.data !== 'string' || item.data.length > 4 * Math.ceil(项目附件上限.bytes / 3)

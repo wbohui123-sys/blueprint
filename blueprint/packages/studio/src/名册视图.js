@@ -184,13 +184,13 @@ export const 用户叫停的 = 用户停下的
    这和 dsh 自带模型下拉是同一个答案。
    只读不捞：冷会话读的是存档，不把它变成活 Agent。会话读不出来 → null，界面照实说读取中；
    从不抛错——画树那一路也调它，读模型出事不许连累整张图纸。 */
-export async function 会话的模型(ctx, id) {
+export async function 会话的模型(ctx, id, { 读全局 = true } = {}) {
   if (!id) return null
   let 选
   try {
     选 = await 会话观察(ctx.get('sessionQuery'), String(id),
       source => source.projections?.values?.modelSelection?.next ?? null, { projectionMode: 'all' })
-    选 ||= (ctx.get?.('agentDefaultModel') ?? ctx.agentDefaultModel)?.currentSelection?.()
+    if (读全局) 选 ||= (ctx.get?.('agentDefaultModel') ?? ctx.agentDefaultModel)?.currentSelection?.()
   } catch { return null }
   return 选?.provider && 选?.model
     ? { provider: 选.provider, model: 选.model, ...(选.reasoningEffort ? { reasoningEffort: String(选.reasoningEffort) } : {}) }

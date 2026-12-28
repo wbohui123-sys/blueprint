@@ -81,10 +81,11 @@ function 起来读() {
     const 时 = setTimeout(() => 了(null), Codex额度设置.读等)
     try {
       const where = 程序位置('codex')
-      child = spawn(where.命令[0], [...where.命令.slice(1), 'app-server'], { cwd: tmpdir(), env: 干净环境(), stdio: ['pipe', 'pipe', 'ignore'] })
+      child = spawn(where.命令[0], [...where.命令.slice(1), 'app-server'], { cwd: tmpdir(), env: 干净环境(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
     } catch { 了(null); return }
     child.once('error', () => 了(null))
     child.once('close', () => 了(null))
+    child.stdin.on('error', () => 了(null))
     const 发 = m => { try { child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n') } catch { 了(null) } }
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', 块 => {

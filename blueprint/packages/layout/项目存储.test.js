@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const source = readFileSync(new URL('./项目存储.js', import.meta.url), 'utf8');
 const tick = () => new Promise(setImmediate);
-function fixture({ native = true, workspace = null } = {}) {
+function fixture({ native = true, workspace = null, platform = 'darwin' } = {}) {
     const elements = [], calls = [], registrations = [], effects = [], events = new Map();
     let server = { defaultRoot: '/文稿/Blueprint/项目', revision: 0, roots: ['/旧位置', '/文稿/Blueprint/项目'] }, picked = '/新的保存位置', fail = false, denied = false;
     class Element {
@@ -20,7 +20,7 @@ function fixture({ native = true, workspace = null } = {}) {
     }
     const body = new Element('body');
     const window = { addEventListener: (name, listener) => events.set(name, listener), removeEventListener: name => events.delete(name),
-        ...(native ? { blueprintDesktop: { chooseProjectDirectory: async path => { calls.push(['pick', path]); return picked; },
+        ...(native ? { blueprintDesktop: { platform, chooseProjectDirectory: async path => { calls.push(['pick', path]); return picked; },
             authorizeProjectDirectory: async path => { calls.push(['authorize', path]); if (picked !== null) denied = false; return picked; } } } : {}) };
     const sandbox = { AbortController, Number, Set, console, window, 译: text => text, 订语言: () => () => {},
         document: { createElement: tag => new Element(tag), body, querySelector: () => null },
@@ -109,6 +109,16 @@ test('打开目录只请求当前位置，跨窗口更改后先更新显示并�
     assert.equal(f.api.payload().项目位置, '/另一窗口选择的位置');
     await assert.doesNotReject(f.api.ready());
     f.dispose(); assert.equal(f.events.size, 0);
+});
+
+test('Windows 的项目位置使用资源管理器标签并调用原系统打开入口', async () => {
+    const f = fixture({ platform: 'win32' }), host = f.host();
+    f.api.mount(host, { settings: true }); await tick();
+    const open = host.children[0].children[3];
+    assert.equal(open.textContent, '在资源管理器中打开');
+    open.onclick(); await tick();
+    assert.deepEqual(f.calls.at(-1), ['request', { action: 'open' }]);
+    f.dispose();
 });
 
 

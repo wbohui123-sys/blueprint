@@ -19,8 +19,9 @@ import { Agent管理目录, Agent按键, 外部Agent们 } from '../../defaults/s
 import { validateConnectionRequest } from './连接.js'
 import { ACP检查账号, ACP模型目录, ACP试跑, 查Kimi账号, 读Kimi额度 } from '../../defaults/src/外部agent/ACP会话.js'
 import { ACP模型标识 } from '../../defaults/src/外部agent/ACP模型.js'
+import { 解析豆包登录状态 } from '../../defaults/src/外部agent/DoubaoWork.js'
 import { 查Claude模型 as 查Claude模型目录 } from '../../defaults/src/外部agent/Claude会话.js'
-import { Codex当前模型, Codex连接参数 } from '../../defaults/src/外部agent/Codex会话.js'
+import { Codex当前模型, Codex连接参数, WindowsCodex沙箱参数 } from '../../defaults/src/外部agent/Codex会话.js'
 import { 查Magpie, MagpieClaude环境, Magpie关闭提示, Magpie已适配, Magpie模型档, Magpie测试键, 用Magpie模型 } from '../../defaults/src/外部agent/Magpie.js'
 import { 记分工网关 } from '../../defaults/src/外部agent/可派.js'
 import { 找命令 } from './软件.js'
@@ -52,7 +53,7 @@ function 打开Magpie应用(应用) {
 }
 
 function 跑(argv, timeout = 20000) {
-  return new Promise(done => execFile(argv[0], argv.slice(1), { env: 干净环境(), timeout, maxBuffer: 1 << 20 },
+  return new Promise(done => execFile(argv[0], argv.slice(1), { env: 干净环境(), timeout, maxBuffer: 1 << 20, windowsHide: true },
     (error, stdout, stderr) => done({ code: error ? (typeof error.code === 'number' ? error.code : -1) : 0,
       stdout: String(stdout || ''), stderr: String(stderr || ''), 超时: !!error?.killed, 出错: error && typeof error.code !== 'number' ? error.message : '' })))
 }
@@ -91,7 +92,8 @@ export async function 检查一个(key, { 刷新 = false } = {}) {
       })) : where.状态 ? 跑([...where.命令, ...where.状态], 10000) : null])
     const 登录 = 状态?.code === 0 ? true : 状态?.code === 1 ? false : null
     return { 程序: { 在: 版本.code === 0, 版本: 版本.stdout.trim(), 说明: 版本.出错 || 版本.stderr.trim() },
-      登录, 说明: 状态?.出错 || 状态?.stdout?.trim() || 状态?.stderr?.trim() || '', 登录命令: 登录命令(key) }
+      登录, 说明: 状态?.出错 || 状态?.stdout?.trim() || 状态?.stderr?.trim() || '',
+      ...(key === 'doubaoWork' ? 解析豆包登录状态(状态 || {}) : {}), 登录命令: 登录命令(key) }
   }
   const [status, version] = await Promise.all([跑([...where.命令, ...where.状态]), where.版本参数 ? 跑([...where.命令, ...where.版本参数], 10000) : null])
   const 版本 = where.版本 || version?.stdout.trim().split(/\s+/)[0] || null
@@ -138,7 +140,7 @@ export function 解析Claude试跑({ code, stdout = '', stderr = '', 超时, 出
 // 输入当场关掉：codex exec 见到管道输入会一直等它结束。
 const 跑在 = (spec, timeout) => new Promise(done => {
   const 开始 = Date.now()
-  const child = execFile(spec.argv[0], spec.argv.slice(1), { env: spec.env, cwd: spec.cwd, timeout, maxBuffer: 1 << 21 },
+  const child = execFile(spec.argv[0], spec.argv.slice(1), { env: spec.env, cwd: spec.cwd, timeout, maxBuffer: 1 << 21, windowsHide: true },
     (error, stdout, stderr) => done({ code: error ? (typeof error.code === 'number' ? error.code : -1) : 0,
       stdout: String(stdout || ''), stderr: String(stderr || ''), 超时: !!(error?.killed || error?.signal) || Date.now() - 开始 >= timeout,
       出错: error && typeof error.code !== 'number' && !error.killed && !error.signal ? error.message : '' }))
@@ -174,12 +176,14 @@ export async function 试跑子代理(key, { 管理端口, 设置 = {} } = {}) {
         const 回答 = join(根, '回答.txt')
         const 连接 = await Codex连接参数(设置.model, 干净环境())
         const 参数 = [...连接.参数, ...启动参数Of('codex', 连接.provider ? { effort: 设置.effort } : 设置)]
+        const 权限参数 = process.platform === 'win32' ? WindowsCodex沙箱参数() : ['--dangerously-bypass-approvals-and-sandbox']
         const run = await 跑在(套([...where.命令, 'exec', ...参数, '--skip-git-repo-check', '--ephemeral',
-          '--dangerously-bypass-approvals-and-sandbox', '-o', 回答, 试跑问题], 连接.env), 120000)
+          ...权限参数, '-o', 回答, 试跑问题], 连接.env), 120000)
         结果 = 解析Codex试跑({ ...run, answer: await readFile(回答, 'utf8').catch(() => '') })
       } catch (error) { 结果 = { 通过: false, 说明: error.message } }
     } else {
-      const spec = 套([...where.命令, '-p', 试跑问题, '--max-turns', '1', '--output-format', 'json', ...启动参数Of('claudeCode', 设置)])
+      const spec = 套([...where.命令, '-p', 试跑问题, '--max-turns', '1', '--output-format', 'json',
+        ...(process.platform === 'win32' ? ['--tools', '', '--no-session-persistence'] : []), ...启动参数Of('claudeCode', 设置)])
       try {
         spec.env = await MagpieClaude环境(设置.model, spec.env)
         结果 = 解析Claude试跑(await 跑在(spec, 120000))
@@ -219,6 +223,7 @@ async function 查Codex模型() {
 export const 登录命令 = (key, region) => {
   if (region !== undefined && (key !== 'kimiCode' || region !== 'mainland-cn')) throw new Error('登录区域无效')
   const where = 程序位置(key)
+  if (key === 'zcode') return process.platform === 'darwin' ? 终端命令(['/usr/bin/open', '-a', 'ZCode'], process.platform) : ''
   const env = key === 'pi' && process.platform === 'win32' ? { PI_CODING_AGENT_DIR: PiWindows设置目录() } : undefined
   return 终端命令([...where.命令, ...where.登录, ...(region ? ['--region', region] : [])], process.platform, env)
 }
@@ -226,6 +231,12 @@ export const 登录命令 = (key, region) => {
 /** 开一个终端窗口跑原生登录（macOS 终端、Windows PowerShell）；登录走对方自己的网页流程，Blueprint 不经手凭据。 */
 async function 开终端登录(key, region) {
   const command = 登录命令(key, region)
+  if (key === 'zcode') {
+    if (process.platform === 'darwin') await new Promise((resolve, reject) => {
+      execFile('/usr/bin/open', ['-a', 'ZCode'], error => error ? reject(error) : resolve())
+    })
+    return command
+  }
   try {
     await 开终端跑({ 名字: `登录-${key}`, 开头: `正在用 ${是ACP(key) ? '' : 'Blueprint 自带的 '}${名字[key]} 登录……`, 命令: command,
       结尾: '结束后回到 Blueprint，「Agent 选择」页会自动刷新。这个窗口可以关掉。' })
@@ -446,7 +457,7 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
   const 读 = async 根 => {
     const 模型 = await 全局模型(根), 记录 = await 读测试()
     const 默认 = await 默认设置.read()
-    const 设置 = 根 ? { ...读子代理开关(根), 开关: 默认.开关, 共享能力: 默认.共享能力 } : 默认
+    const 设置 = 根 ? { ...读子代理开关(根), 开关: 默认.开关, 共享能力: 默认.共享能力, 常驻: 默认.常驻 } : 默认
     const 原生测试 = Object.fromEntries(Object.keys(名字).map(key => [key, 测试结果Of(记录, key)]))
     const 可启用 = Object.fromEntries(Object.keys(名字).map(key => [key, 已通过Agent检测(记录, key)]))
     return { ...设置, 目录: Agent管理目录, ...(根 ? { 新建默认一致: JSON.stringify(验子代理设置(设置)) === JSON.stringify(验子代理设置(默认)) } : {}),
@@ -529,8 +540,23 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
     查着.set(key, 这次)
     return 这次
   }
-  const 外部状态 = async (根, { 立即 = false, 键们 } = {}) => {
+  const 外部状态 = async (根, { 立即 = false, 键们, 仅入口 = false } = {}) => {
     const 读开关 = async () => (await 默认设置.read()).开关
+    // 画布预读只用本机最近通过的记录。打开表单和提交仍走下面的实时检查。
+    if (仅入口 && !立即) {
+      const 默认 = await 默认设置.read(), 记录 = await 读测试()
+      const { 模型 } = 根 ? 读子代理开关(根) : 默认
+      const 就绪 = {}
+      for (const key of Object.keys(名字)) {
+        if (!默认.开关[key]) continue
+        if (用Magpie(key, 模型?.[key])) {
+          const model = 模型[key].model, 测 = 记录[Magpie测试键(key)]
+          就绪[key] = 默认.Magpie启用 !== false && 测?.通过 === true && 测.model === model
+            && (!Magpie目录 || Magpie目录.模型们.some(项 => 项.id === model))
+        } else 就绪[key] = 测试结果Of(记录, key)?.通过 === true
+      }
+      return { 开关: 默认.开关, 就绪 }
+    }
     const 开关 = await 读开关()
     // 确认方案只重查实际选中的外部 Agent。仅用 DSH 时只需本机开关。
     const 范围 = Object.keys(名字).filter(key => !键们 || 键们.includes(key))
@@ -651,11 +677,11 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
       })
       if (rel === '/api/subagents/switch' && req.method === 'POST') return await 排队保存(async () => {
         const { key, on, session, agent } = await 体(req), 根 = await 根Of(session)
-        if (key === '共享能力') {
+        if (key === '共享能力' || key === '常驻') {
           validateConnectionRequest(req)
-          if (typeof on !== 'boolean' || !外部Agent们.some(项 => 项.key === agent)) throw new Error('没有这个外部 Agent 的共享设置')
+          if (typeof on !== 'boolean' || !外部Agent们.some(项 => 项.key === agent)) throw new Error(`没有这个外部 Agent 的${key === '共享能力' ? '共享设置' : '常驻设置'}`)
           const 本机 = await 默认设置.read()
-          await 默认设置.write({ ...本机, 共享能力: { ...本机.共享能力, [agent]: on } })
+          await 默认设置.write({ ...本机, [key]: { ...本机[key], [agent]: on } })
           return json(res, 200, { ok: true, value: await 读(根) })
         }
         if (!Object.hasOwn(默认子代理开关, key) || typeof on !== 'boolean') throw new Error('没有这个开关')
@@ -730,5 +756,5 @@ export function 子代理HTTP(json, { 管理端口, 项目根Of, 认项目, 测�
       return json(res, 404, { ok: false, message: '没有这条 Agent 选择的接口' })
     } catch (error) { return json(res, 200, { ok: false, message: error.message }) }
   }
-  return Object.assign(http, { 外部状态, 刷新已有测试 })
+  return Object.assign(http, { 外部状态, 验模型, 刷新已有测试 })
 }

@@ -26,6 +26,13 @@ test('统一接口读写默认位置，重开保留历史根；更改失败与�
   assert.deepEqual(f.opened, [])
 })
 
+test('接受用户目录的波浪号简写，拒绝省略 Windows 盘符的根相对路径', async t => {
+  const f = await fixture(t)
+  const path = process.platform === 'win32' ? '~\\工作 项目' : '~/工作 项目'
+  assert.equal((await f.storage.setDefault(path, 0)).defaultRoot, join(f.base, '工作 项目'))
+  if (process.platform === 'win32') await assert.rejects(f.storage.setDefault('\\工作 项目', 1), /完整路径/)
+})
+
 test('打开位置只使用后端保存的目录，不接受调用方夹带路径；无效及过大请求不改变设置', async t => {
   const f = await fixture(t), value = (await f.call('GET')).data.value
   assert.equal((await f.call('POST', { action: 'open', path: '/etc' })).data.ok, true)

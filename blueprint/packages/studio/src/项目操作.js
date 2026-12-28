@@ -1,15 +1,16 @@
-import { resolve } from 'node:path'
+import path from 'node:path'
+import { 完整路径, 目录键 } from '../../defaults/src/项目路径.js'
 
 const 范围错误 = message => Object.assign(new Error(message), { code: 'project/scope-invalid' })
 
 /** 同目录的节点、接续和分叉都属于本项目；缺 cwd 的辅助会话沿父链认领。
  * 明确指向其他目录的会话不能因父链相连而被带进来。名单来自原生 session.list。
  */
-export function 项目操作会话(items, projectSessionId) {
+export function 项目操作会话(items, projectSessionId, api = path) {
   const anchor = items.find(x => String(x.sessionId) === String(projectSessionId || ''))
-  if (!anchor?.cwd) throw 范围错误('认不出当前项目，未执行操作')
-  const root = resolve(anchor.cwd)
-  const ids = new Set(items.filter(x => x.cwd && resolve(x.cwd) === root).map(x => String(x.sessionId)))
+  if (!完整路径(anchor?.cwd, api)) throw 范围错误('认不出当前项目，未执行操作')
+  const root = 目录键(anchor.cwd, api)
+  const ids = new Set(items.filter(x => 完整路径(x.cwd, api) && 目录键(x.cwd, api) === root).map(x => String(x.sessionId)))
   let added
   do {
     added = false

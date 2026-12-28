@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, rm, writeFile, chmod, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Readable } from 'node:stream'
-import { 软件HTTP, 软件安装器, 软件们 } from './src/软件.js'
+import { 找命令, 软件HTTP, 软件安装器, 软件们 } from './src/软件.js'
 
 const 款 = (key, 命令, cask = false) => ({ key, 类别: '测试', 名: key.toUpperCase(), 说: `${key} 的说明`, 命令, 包: 命令, cask })
 const 清单 = [款('a', 'bp-tool-a'), 款('b', 'bp-tool-b', true), 款('broken', 'bp-broken'), 款('app', 'bp-app', true), 款('nocmd', 'bp-nocmd')]
@@ -191,4 +191,21 @@ test('Windows：用 winget 装，带界面的软件到安装位置去找；没�
   const 记 = (await readFile(log, 'utf8')).trim().split('\n')
   assert.match(记[0], /^install --id BP\.Cli --exact --source winget /)
   assert.match(记[1], /--id BP\.Gui/)
+})
+
+test('Windows：识别带引号的 PATH、系统 WinGet 和 32 位应用安装目录', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'blueprint-software-win-paths-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const 本地 = join(root, 'local'), bin = join(root, 'other bin')
+  const 程序目录 = join(root, 'Program Files'), 程序目录32 = join(root, 'Program Files (x86)')
+  const wingetLinks = join(程序目录, 'WinGet', 'Links'), 应用目录 = join(程序目录32, 'Test 2.1', 'bin')
+  await Promise.all([bin, wingetLinks, 应用目录].map(dir => mkdir(dir, { recursive: true })))
+  const cli = join(bin, 'tool.exe'), winget = join(wingetLinks, 'ffmpeg.exe'), 应用 = join(应用目录, 'test-gui.exe')
+  await Promise.all([cli, winget, 应用].map(file => writeFile(file, '')))
+  const env = { path: ` "${bin}" ${delimiter}${join(root, 'absent')}`, pathext: '.com; .exe', localappdata: 本地,
+    programw6432: 程序目录, 'programfiles(x86)': 程序目录32 }
+  const windows = { platform: 'win32' }
+  assert.equal(找命令('tool', env, windows), cli)
+  assert.equal(找命令('ffmpeg', env, windows), winget)
+  assert.equal(找命令('test-gui', env, { ...windows, 位置们: [{ 在: 'ProgramFiles', 段: ['Test *', 'bin', 'test-gui.exe'] }] }), 应用)
 })

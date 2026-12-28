@@ -165,3 +165,21 @@ test('文件廊从每种外部 Agent 已有的回复里收录项目文件', asyn
     assert.deepEqual(页.items.map(项 => [项.path, 项.available, 项.excerpt]), [[草稿, true, '# 正文']])
   })
 })
+
+test('PowerShell 回执的空格、中文、CRLF 和 UNC 路径完整保留，跨盘结果不退化为同名文件', () => {
+  for (const root of ['D:\\工程\\Game Demo', '\\\\资料库\\共享 项目\\Game Demo']) {
+    const events = [
+      call(1, 'ps', 'pwsh', { workdir: '输出 目录' }),
+      result(2, 'ps', false, [
+        root + '\\图册\\作品 成品.png',
+        'C:\\别处\\错误 成品.pdf',
+        '生成了 "当前 报告.md"',
+        'FullName : ' + root + "\\O'Brien\\新 文件.jpg",
+        '"\\\\其他\\共享\\错 图.png"',
+        '.\\说明 资料.pdf',
+      ].join('\r\n')),
+    ]
+    for (const materials of [true, false]) assert.deepEqual(产物引用(events, 's', root, 0, { materials }).map(ref => ref.path),
+      ['图册/作品 成品.png', '输出 目录/当前 报告.md', "O'Brien/新 文件.jpg", '输出 目录/说明 资料.pdf'])
+  }
+})

@@ -5,15 +5,16 @@
 // 跟源码里的区别都在暂存那份上做，仓库不动：
 //   版本号统一成这一版；去掉 private；补上许可证、仓库地址、插件商店收录用的关键词；
 //   源码里部件之间靠链接（组合包写 peerDependencies、部件互相用相对路径引），包里改成写明的 dependencies、精确到这一版；
-//   Codex、Claude Code 的提供方改成可选的 peer：它们把 dsh 版本钉死，要用户按自己的 DeepSeek Harness 版本另装官方那份；
-//   预设框架里指向 plugins/ 的链接展开成文件（npm pack 会丢掉链接）；
+//   Codex、Claude Code 沿用组合包的可选 peer，按用户的 DeepSeek Harness 版本另装；
+//   预设框架里指向 plugins/ 的链接保存成相对路径文件（npm pack 会丢掉符号链接）；
 //   插件代码引 defaults 的相对路径（../../packages/defaults/src/）改成包名（@blueprint/defaults/src/），装成拷贝后 defaults 不在 bundle 里；
 //   studio 带上 viewer 的 界面语言.js 和 英文.json（源码里它到仓库的 viewer/ 去读）；
 //   包名换成发布用的（12-01）：源码里叫 @blueprint/…，npm 上 @blueprint 这个前缀不归我们，发布用 npm 账号 wbohui123 的前缀——
 //   组合包 @blueprint/bundle → @wbohui123/blueprint，部件 @blueprint/host → @wbohui123/blueprint-host；包里所有文字一起换。
-import { cp, mkdir, rm, readFile, writeFile, readdir } from 'node:fs/promises'
+import { cp, lstat, mkdir, readFile, readlink, readdir, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const 源 = fileURLToPath(new URL('.', import.meta.url))
@@ -29,11 +30,9 @@ await rm(台, { recursive: true, force: true })
 await mkdir(台, { recursive: true })
 const 读包 = async dir => JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
 const 写包 = (dir, 包) => writeFile(join(dir, 'package.json'), JSON.stringify(包, null, 2) + '\n')
-const 不带 = path => /\/(node_modules|\.DS_Store)(\/|$)/.test(path) || /\.test\.js$/.test(path)
+const 不带 = path => /(?:^|[\\/])(?:node_modules|\.DS_Store)(?:[\\/]|$)/.test(relative(源, path)) || /\.test\.js$/.test(path)
 const 这版 = 版本 || (await 读包(源)).version
 const 仓库地址 = 'git+https://github.com/wbohui123-sys/blueprint.git'
-const 外部提供方 = ['@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-claude-code']
-const dsh范围 = '>=0.2.1-alpha.2 <0.3.0'
 const 前缀 = '@wbohui123'
 const 总名 = `${前缀}/blueprint`
 const 包名 = 部件 => `${总名}-${部件}`
@@ -91,10 +90,17 @@ async function 够到的部件(dir, 部件们, 自己) {
   return [...到].sort()
 }
 
-// bundle：照 package.json 的 files 拷，链接跟到原件拷成文件；README 是 npm 页面和插件商店上给用户看的说明（12-01）。
+// bundle：照 package.json 的 files 拷。保留预设块相对于插件的路径，避免在包里复制另一份插件代码。
 const 总包 = await 读包(源), 总台 = join(台, 'bundle')
 for (const 项 of [...总包.files, 'package.json', 'LICENSE', 'README.md']) {
-  await cp(join(源, 项), join(总台, 项), { recursive: true, dereference: true, filter: p => !不带(p) })
+  const 链接们 = []
+  await cp(join(源, 项), join(总台, 项), { recursive: true, dereference: true, filter: async p => {
+    if (不带(p)) return false
+    if (项 !== 'presets' || !(await lstat(p)).isSymbolicLink()) return true
+    链接们.push([join(总台, relative(源, p)), (await readlink(p)).replaceAll('\\', '/')])
+    return false
+  } })
+  for (const [路径, 目标] of 链接们) await writeFile(路径, 目标, 'utf8')
 }
 async function 改引用(dir) {
   for (const 项 of await readdir(dir, { withFileTypes: true })) {
@@ -112,14 +118,11 @@ await 全换名(总台)
   const peer = {}, 依赖 = {}
   for (const [名, 范围] of Object.entries({ ...包.peerDependencies, ...包.dependencies })) {
     if (本家(名)) 依赖[名] = 这版
-    else if (外部提供方.includes(名)) peer[名] = dsh范围
     else if (名.startsWith('@deepseek-ai/')) peer[名] = 范围
     else 依赖[名] = 范围
   }
-  for (const 名 of 外部提供方) peer[名] = dsh范围
   for (const 名 of 部件们) 依赖[包名(名)] = 这版
   包.peerDependencies = peer
-  包.peerDependenciesMeta = Object.fromEntries(外部提供方.map(名 => [名, { optional: true }]))
   包.dependencies = Object.fromEntries(Object.entries(依赖).sort(([a], [b]) => a.localeCompare(b)))
   包.keywords = ['dsh-plugin', 'deepseek-harness']
   await 写包(总台, 包)
@@ -145,9 +148,26 @@ for (const 名 of 部件们) {
   台们.push(包台)
 }
 
+function npm入口() {
+  if (process.platform !== 'win32') return ['npm']
+  const 从目录找 = dir => join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js')
+  const 候选 = [process.env.npm_execpath, 从目录找(dirname(process.execPath))]
+  let 入口 = 候选.find(p => p && basename(p) === 'npm-cli.js' && existsSync(p))
+  if (!入口) {
+    const 命令们 = execFileSync('where.exe', ['npm.cmd'], { encoding: 'utf8' }).trim().split(/\r?\n/)
+    入口 = 命令们.map(cmd => 从目录找(dirname(cmd))).find(p => existsSync(p))
+  }
+  if (!入口) throw new Error('找不到 npm 的 Node.js 入口，请安装包含 npm 的 Node.js')
+  return [process.execPath, 入口]
+}
+const [npm执行, ...npm参数] = npm入口()
+const 打一包 = (包台, 目录) => execFileSync(npm执行, [...npm参数, 'pack', '--loglevel=error', '--pack-destination', 目录], {
+  cwd: 包台, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true,
+}).trim().split(/\r?\n/).at(-1)
+
 const 包文件 = {}
 for (const 包台 of 台们) {
-  const 文件 = execFileSync('npm', ['pack', '--pack-destination', 出], { cwd: 包台, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').at(-1)
+  const 文件 = 打一包(包台, 出)
   包文件[包台] = join(出, 文件)
   console.log(join(出, 文件))
 }
@@ -166,7 +186,7 @@ for (const 包台 of 台们) {
   包.bundleDependencies = 部件们.map(包名)
   await 写包(单台, 包)
   await mkdir(单出, { recursive: true })
-  const 文件 = execFileSync('npm', ['pack', '--pack-destination', 单出], { cwd: 单台, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').at(-1)
+  const 文件 = 打一包(单台, 单出)
   console.log(join(单出, 文件))
 }
 await rm(台, { recursive: true, force: true })

@@ -11,7 +11,8 @@ export const blueprintNightSkin = {
     version: 1, id: 'night-monitor', name: 'Blueprint 夜间',
     colors: { header: '#000000', canvas: '#0B0B0B', surface: '#282828', accent: '#DADADA' },
 };
-const blueprintBuiltinSkinIds = ['graphite', blueprintNightSkin.id, blueprintSoftSkin.id, blueprintSoftNightSkin.id];
+export const blueprintMinimalSkin = { id: 'blueprint-minimal', nightId: 'blueprint-minimal-night' };
+const blueprintBuiltinSkinIds = ['graphite', blueprintNightSkin.id, blueprintMinimalSkin.id, blueprintMinimalSkin.nightId, blueprintSoftSkin.id, blueprintSoftNightSkin.id];
 const blueprintRetiredSkinIds = ['editorial-paper', 'engineering-blueprint', 'cinema-night', 'character-studio', 'corporate-organization'];
 export const blueprintSkinFileLimit = 8192;
 export const blueprintSkinExample = {

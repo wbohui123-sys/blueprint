@@ -1,13 +1,16 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { open, readdir, readFile } from 'node:fs/promises'
+import { createZstdDecompress, zstdDecompress } from 'node:zlib'
+import { promisify } from 'node:util'
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { join, basename } from 'node:path'
+import { join, basename, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { Codex家, 读头 } from '../../defaults/src/外部agent/Codex队员文件.js'
 import { 加载ClaudeSDK } from '../../defaults/src/外部agent/程序.js'
 import { Agent目录 } from '../../defaults/src/外部agent/目录.js'
 import { 本机会话适配, 创建导入环境 } from './本机会话来源.js'
+import { 短标题 } from './会话记录.js'
 
 const 页长 = 40
 const 会话号格式 = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -18,7 +21,6 @@ const 文Of = 内容 => typeof 内容 === 'string' ? 内容 : (Array.isArray(内
   .map(块 => 块.text).join('\n')
 const 时间Of = 值 => Number.isFinite(值) ? 值 : Date.parse(值)
 const 消息 = (role, text, at, model = '', effort = '') => ({ role, text, at: 时间Of(at), model, effort })
-const 短标题 = 字 => 字.replace(/\s+/g, ' ').trim().slice(0, 60)
 const 是环境提示 = 字 => /^\s*(<environment_context>|# AGENTS\.md instructions)/.test(字)
 const Codex内部会话 = 头 => 头.thread_source === 'guardian_review' || 头.thread_source === 'subagent' || 头.source?.subagent != null
 
@@ -27,11 +29,72 @@ async function 目录(路径) {
   catch (error) { if (error.code === 'ENOENT') return []; throw error }
 }
 
-async function Codex文件们(家, 深度 = 3) {
+async function Codex文件们(家, 深度 = 3, 匹配 = 历史文件) {
   const 项们 = await 目录(家)
-  if (深度 === 0) return 项们.filter(项 => 项.isFile() && 历史文件.test(项.name)).map(项 => join(家, 项.name))
+  if (深度 === 0) return 项们.filter(项 => 项.isFile() && 匹配.test(项.name)).map(项 => join(家, 项.name))
   const 子们 = 项们.filter(项 => 项.isDirectory() && /^\d+$/.test(项.name))
-  return (await Promise.all(子们.map(项 => Codex文件们(join(家, 项.name), 深度 - 1)))).flat()
+  return (await Promise.all(子们.map(项 => Codex文件们(join(家, 项.name), 深度 - 1, 匹配)))).flat()
+}
+
+async function 压缩Codex头(文件) {
+  const 流 = createReadStream(文件, { end: 1024 * 1024 - 1 })
+  const 解压 = createZstdDecompress()
+  流.on('error', e => 解压.destroy(e)).pipe(解压)
+  try {
+    let 行 = ''
+    解压.setEncoding('utf8')
+    for await (const 块 of 解压) {
+      行 += 块
+      if (行.length > 1024 * 1024) return null
+      if (行.includes('\n')) break
+    }
+    const 头 = 读JSON(行.split('\n', 1)[0])
+    return 头?.type === 'session_meta' ? 头.payload : null
+  } catch { return null } finally { 流.destroy(); 解压.destroy() }
+}
+
+const 解一帧 = promisify(zstdDecompress)
+// 切换过 DSH_HOME 的老项目。只读项目对应的会话开头，逐帧核对，不加载或迁移会话。
+export async function 旧DSH系统原文(根, id, 家 = join(homedir(), '.dsh')) {
+  if (!id.startsWith('session-') || !会话号格式.test(id.slice(8))) return ''
+  const cwd = resolve(根)
+  const 项目 = cwd.replace(/[/:\\]+/g, '-').replace(/^-+/, '').replace(/[^a-zA-Z0-9._-]/g,
+    字 => '~' + 字.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0'))
+  const 目录名 = '--' + (项目 || 'root').slice(0, 251) + '--'
+  let 文件
+  try {
+    文件 = await open(join(家, 'sessions', 目录名, id, 'session.v4.jsonl.zstd'), 'r')
+    const { buffer, bytesRead } = await 文件.read(Buffer.alloc(1024 * 1024))
+    let 位置 = 0, 已核对 = false
+    for (let i = 0; i < 32 && 位置 < bytesRead; i++) {
+      const 帧 = await 解一帧(buffer.subarray(位置, bytesRead), { info: true, maxOutputLength: 2 * 1024 * 1024 })
+      位置 += 帧.engine.bytesWritten
+      for (const 行 of 帧.buffer.toString().split('\n').filter(Boolean)) {
+        const 条 = JSON.parse(行)
+        if (!已核对) {
+          if (条.type !== 'session' || 条.id !== id || 条.cwd !== cwd) return ''
+          已核对 = true
+        } else if (条.type === 'system/message') return 文Of(条.data?.message?.content)
+      }
+    }
+  } catch { /* 缺失、损坏或非兼容格式，保留无记录状态。 */ }
+  finally { await 文件?.close() }
+  return ''
+}
+
+/** 只读节点已关联会话的原生提示，不启动 Agent 或读取对话正文。 */
+export async function 读Codex原生提示(id) {
+  if (typeof id !== 'string' || !会话号格式.test(id)) return ''
+  const 家 = Codex家()
+  const 匹配 = new RegExp('^rollout-.*-' + id + '\\.jsonl(?:\\.zst)?$')
+  const 文件们 = (await Promise.all([Codex文件们(join(家, 'sessions'), 3, 匹配), Codex文件们(join(家, 'archived_sessions'), 0, 匹配)])).flat()
+  for (const 文件 of 文件们) {
+    const 头 = 文件.endsWith('.zst') ? await 压缩Codex头(文件) : 读头(文件)
+    if (头?.id === id && typeof 头.base_instructions?.text === 'string' && 头.base_instructions.text.trim()) {
+      return 头.base_instructions.text
+    }
+  }
+  return ''
 }
 
 async function Codex列表(页, { 指定, 匹配 } = {}) {
@@ -189,11 +252,11 @@ export async function 导入来源列表(环境 = 创建导入环境()) {
 }
 
 export async function 外部会话列表(key, 页, 搜索 = '', 环境 = 创建导入环境()) {
-  const 规整 = 字 => 字.normalize('NFKC').toLowerCase()
+  const 规整 = 字 => String(字 ?? '').normalize('NFKC').toLowerCase()
   const 词们 = 规整(搜索).trim().split(/\s+/).filter(Boolean)
   const 匹配 = 词们.length ? ({ title, cwd }) => {
-    const 摘要 = 规整(`${title}\n${cwd}`)
-    return 词们.every(词 => 摘要.includes(词))
+    const 标题 = 规整(title), 目录 = 规整(cwd).replaceAll('\\', '/')
+    return 词们.every(词 => 标题.includes(词) || 目录.includes(词.replaceAll('\\', '/')))
   } : null
   const 来源 = 来源Of(key)
   const 起 = 页 * 页长

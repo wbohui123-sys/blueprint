@@ -14,8 +14,9 @@ function workspace(initial) {
       if (!deps || next.some((value, i) => !Object.is(value, deps[i]))) { memo = fn(); deps = next; }
       return memo;
     } },
-    renderSlot: (_name, props) => props, actions: {}, 图纸分身: null, set加节点设置页() {}, hideWorkbenchToolbar: false, setSeatProject() {}, TOP: 56,
-    workListSession: null, workList: { data: null }, workspaceVisible: true, projects: [], projectSnapshot: { preferences: {} }, openProject() {}, 主页蓝图们: [], 主页Ref: { current: {} }, 空白页: false,
+    renderSlot: (_name, props) => props, actions: {}, 图纸分身: null, set加节点设置页() {}, hideWorkbenchToolbar: false, setSeatProject() {}, 设画廊打开() {}, 记草稿改动() {}, TOP: 56,
+    workListSession: null, workList: { data: null }, workspaceVisible: true, projectOpen: true, entryState: 'workspace', entryBusy: false,
+    projects: [], projectSnapshot: { preferences: {} }, openProject() {}, 主页蓝图们: [], 主页Ref: { current: {} }, 空白页: false, 可打开环境: false,
     BlueprintViewSwitch: 'ViewSwitch', h: (type, props) => ({ type, props }), switchView() {},
   });
   const render = state => {

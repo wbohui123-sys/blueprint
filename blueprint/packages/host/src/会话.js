@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage, BlockAssembler } from '@deepseek-ai/dsh-llm'
 import { Magpie模型提供方 } from '../../defaults/src/外部agent/Magpie.js'
-import { 项目模型 } from './模型.js'
+import { 项目模型, 同步节点模型 } from './模型.js'
 
 export const 预设名 = 'blueprint'
 export const 来路 = 'plugin:blueprint'
@@ -52,7 +52,7 @@ export function 会话服务(ctx, { 技能们Of = () => [] } = {}) {
      * `新号`：新开时用这个会话号（调用方先把号记到节点上，会话开起来那一刻宿主就认得出它）。
      * `叉自`、`种子`（11-18 拆分）：新开的从 `叉自` 那个会话做完的那段分叉（`种子` 是那段事件，`影子.js` 的 做完的前缀），
      * preset 和模型照 `叉自`，前缀才对得上缓存。
-     * 开会话时给出模型建议，节点自己的配置优先。首次请求会把模型和有效档位固定到节点。
+     * 开会话时给出模型建议，节点自己的配置优先。
      */
     // 思考档来自节点自己的选择，未设置时由模型能力提供。
     // `团队`（11-25）：team 节点的会话打开 dsh 自带的智能体团队（`agentTeams.setEnabled`，和模型菜单里「启用智能体团队协作」那个开关是同一件事），
@@ -94,12 +94,22 @@ export function 会话服务(ctx, { 技能们Of = () => [] } = {}) {
         },
       })
       const 开的 = 注册表().get(新)
-      if (项目的0) { try { 开的?.session?.append?.('model/selection', 选) } catch (e) { 喊('项目的模型没记进会话', e) } }
+      if (项目的0) {
+        try {
+          if (typeof 开的?.model?.select === 'function') await 开的.model.select(开的.model.current() ?? 选)
+          else 开的?.session?.append?.('model/selection', 选)
+        } catch (e) { 喊('项目的模型没记进会话', e) }
+      }
       return 带队({ agent: 开的, 会话: 新, 新开: true })
     },
 
     /** 送一轮话、让它跑。 */
-    唤醒: (agent, 文) => agent.followup(话(文)),
+    async 唤醒(agent, 文, { 根, 编号 } = {}) {
+      if (根 && 编号) {
+        try { await 同步节点模型(ctx, agent, 根, 编号) } catch (e) { 喊('节点模型没同步', e) }
+      }
+      return agent.followup(话(文))
+    },
     /** 新信息要现在给它：在跑就插进下一步，没跑就叫醒。 */
     插(agent, 文) { if (agent.status && agent.status !== 'idle') agent.steer(话(文)); else agent.followup(话(文)) },
     /** 放一句话进它的会话，不让它跑：它下一步才读到。 */

@@ -15,13 +15,14 @@
  * 这里只多做三件：看文件记下来；还有队员在做就不关服务（原来带队的一轮做完就关，正在做的队员会跟着被杀掉）；卡上暂停、开始、说话（只在用户点了才）打到那条 thread 上。
  */
 import { spawn } from 'node:child_process'
+import { 关进程树 } from './关进程树.js'
 import { appendFile, mkdir, readFile, copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join, basename, dirname, extname, isAbsolute, relative } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { 开信息库, 文档夹 } from '../内核/库.js'
-import { 节点Of, 改外部, 记看到结构 } from '../内核/节点.js'
+import { 节点Of, 改外部 } from '../内核/节点.js'
 import { 待你的, 放收件, 改收件类 } from '../内核/收件.js'
 import { 隔离命令 } from '../隔离.js'
 import { 喊 } from '../会话事件.js'
@@ -31,7 +32,7 @@ import { Codex的分工MCP参数 } from './分工MCP.js'
 import { 记更新 as 记额度更新, 记读到的 as 记读到的额度 } from './Codex额度.js'
 import { 记原话, 记一轮 } from '../记忆/流水.js'
 import { 记快照 } from '../快照.js'
-import { 结构变了话 } from '../看得到.js'
+import { 准备节点关系 } from '../看得到.js'
 import { 外置节点选项, 完成节点选项, 记外置节点选项 } from './节点模型.js'
 import { 记队员, 记队员结束 } from '../内核/队员.js'
 import { 回纸条们 } from '../内核/纸条.js'
@@ -126,41 +127,72 @@ export async function 读Codex对话(根, 编号) {
   catch (error) { if (error.code === 'ENOENT') return []; throw error }
 }
 
+export function WindowsCodex沙箱参数(platform = process.platform) {
+  // Windows 使用 Codex 的原生沙箱，不请求管理员权限，也不改用户的 config.toml。
+  return platform === 'win32' ? ['-c', 'windows.sandbox="unelevated"', '-c', 'sandbox_mode="workspace-write"'] : []
+}
+
+function Windows写入策略(cwd) {
+  return process.platform === 'win32' ? { sandboxPolicy: {
+    type: 'workspaceWrite', writableRoots: [cwd], networkAccess: true,
+    excludeTmpdirEnvVar: true, excludeSlashTmp: true,
+  } } : {}
+}
+
 async function Codex命令(根, 编号, model) {
   const where = 程序位置('codex'), 范围 = 外部范围(根, { 编号 }, 'codex')
   范围.写 = [...范围.写, join(process.env.CODEX_HOME || join(homedir(), '.codex'))]
   // 挂上 Blueprint 的 MCP 服务（只有 propose_nodes），它就能和普通节点一样摆分工方案（11-26）。
   // Codex 自带的记忆照用户自己的设置（11-30，要求账记 42：「Codex 记忆开不开是用户自己的事，我们不管」；11-27 起关过）。
   const 连接 = await Codex连接参数(model, 干净环境())
-  return { ...隔离命令({ argv: [...where.命令, 'app-server', ...Codex的分工MCP参数(根, 编号), ...连接.参数],
+  return { ...隔离命令({ argv: [...where.命令, 'app-server', ...Codex的分工MCP参数(根, 编号), ...连接.参数, ...WindowsCodex沙箱参数()],
     cwd: 范围.根, env: 连接.env }, 范围), provider: 连接.provider }
 }
 
 const Codex客户 = { clientInfo: { name: 'blueprint', version: '1' } }
 const Codex请求 = (method, params) => ({ jsonrpc: '2.0', method, ...(params ? { params } : {}) })
 
-/** 读当前有效的 Codex 配置；只有未配置模型或思考档时才查原生模型目录。 */
-export async function Codex当前模型(根, 设置 = {}) {
-  if (设置.model && 设置.effort) return { model: 设置.model, effort: 设置.effort }
-  const 临时 = 根 ? null : await mkdtemp(join(tmpdir(), 'Blueprint-Codex模型-'))
+// 查询项目目录下的原生配置或技能。仅初始化连接，不创建线程。
+async function 查询Codex(根, model, 读取) {
   let 线
   try {
-    const spec = await Codex命令(根 || 临时, null, 设置.model)
+    const spec = await Codex命令(根, null, model)
     线 = JSON行连接(spec, 'Codex', (m, 回) => {
       if (m.id != null && !m.method) 回(m.id, m.error ? new Error(m.error.message) : null, m.result)
     })
     const 请 = (method, params) => 线.请(Codex请求(method, params), method, 6500)
     await 请('initialize', Codex客户)
     线.发(Codex请求('initialized'))
-    const { config } = await 请('config/read', { cwd: spec.cwd, includeLayers: false })
-    const model = 设置.model || config?.model || '', effort = 设置.effort || config?.model_reasoning_effort || ''
-    if (model && effort) return { model, effort }
-    const { data = [] } = await 请('model/list', { limit: 100 })
-    const 模型ID = 请求模型(model)
-    const 项 = data.find(行 => 模型ID ? 行.model === 模型ID || 行.id === 模型ID : 行.isDefault)
-    return 项 || model ? { model: model || 项.model, effort: effort || 项?.defaultReasoningEffort || '' } : null
+    return await 读取(请, spec.cwd)
   } finally {
     线?.关()
+  }
+}
+
+export async function Codex技能目录(根) {
+  return 查询Codex(根, '', async (请, cwd) => {
+    const { data } = await 请('skills/list', { cwds: [cwd] })
+    const 目录 = data?.find(项 => 项.cwd === cwd) ?? (data?.length === 1 ? data[0] : null)
+    if (!Array.isArray(目录?.skills)) throw new Error('Codex 没有返回技能目录')
+    return { 技能: 目录.skills.filter(技 => 技.name && 技.enabled !== false), 部分失败: !!目录.errors?.length }
+  })
+}
+
+/** 读当前有效的 Codex 配置；只有未配置模型或思考档时才查原生模型目录。 */
+export async function Codex当前模型(根, 设置 = {}) {
+  if (设置.model && 设置.effort) return { model: 设置.model, effort: 设置.effort }
+  const 临时 = 根 ? null : await mkdtemp(join(tmpdir(), 'Blueprint-Codex模型-'))
+  try {
+    return await 查询Codex(根 || 临时, 设置.model, async (请, cwd) => {
+      const { config } = await 请('config/read', { cwd, includeLayers: false })
+      const model = 设置.model || config?.model || '', effort = 设置.effort || config?.model_reasoning_effort || ''
+      if (model && effort) return { model, effort }
+      const { data = [] } = await 请('model/list', { limit: 100 })
+      const 模型ID = 请求模型(model)
+      const 项 = data.find(行 => 模型ID ? 行.model === 模型ID || 行.id === 模型ID : 行.isDefault)
+      return 项 || model ? { model: model || 项.model, effort: effort || 项?.defaultReasoningEffort || '' } : null
+    })
+  } finally {
     if (临时) await rm(临时, { recursive: true, force: true })
   }
 }
@@ -168,7 +200,8 @@ export async function Codex当前模型(根, 设置 = {}) {
 /** 起一个 app-server（这个节点一个），初始化好。 */
 async function 起服务(根, 编号, model) {
   const spec = await Codex命令(根, 编号, model)
-  const child = spawn(spec.argv[0], spec.argv.slice(1), { cwd: spec.cwd, env: spec.env, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
+  const child = spawn(spec.argv[0], spec.argv.slice(1), { cwd: spec.cwd, env: spec.env, stdio: ['pipe', 'pipe', 'pipe'],
+    detached: process.platform !== 'win32', windowsHide: true })
   await new Promise((ok, bad) => { child.once('spawn', ok); child.once('error', bad) })
   const 会 = { 根, 编号, child, 号: 0, 等: new Map(), 线程: null, 回合: null, 最后说: '', 开: Date.now(), 错尾: '', 空间: spec.cwd,
     provider: spec.provider, 队: Promise.resolve(), 完了: new Set(), 子们: new Map() }
@@ -189,6 +222,12 @@ async function 起服务(根, 编号, model) {
     const 时 = setTimeout(() => { 会.等.delete(id); bad(new Error(`Codex 没回 ${method}`)) }, Codex会话设置.请求等)
     会.等.set(id, { ok: v => { clearTimeout(时); ok(v) }, bad: e => { clearTimeout(时); bad(e) } })
     try { child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n') } catch (error) { clearTimeout(时); 会.等.delete(id); bad(error) }
+  }).then(回 => {
+    if (process.platform === 'win32' && ['thread/start', 'thread/resume', 'thread/fork'].includes(method)
+      && 回?.result && 回.result.sandbox?.type !== 'workspaceWrite') {
+      throw Object.assign(new Error('Codex 未确认 Windows 工作区写入沙箱，无法运行此节点'), { code: 'CODEX_WINDOWS_SANDBOX' })
+    }
+    return 回
   })
   会.告 = (method, params) => { try { child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, ...(params ? { params } : {}) }) + '\n') } catch { /* 进程没了 */ } }
   try { await 会.请('initialize', Codex客户) }
@@ -212,6 +251,7 @@ export async function Codex分叉(根, 母, 轮, _名字, { 末句, 用最新 } 
       : 匹配.length === 1 ? 轮们.indexOf(匹配[0]) : 用最新 ? 轮们.findLastIndex(已完成) : -1
     if (截 < 0) throw new Error(读?.error?.message || 'Codex 找不到可分叉的已完成轮次')
     const 回 = await 会.请('thread/fork', { threadId, lastTurnId: 轮们[截].id, cwd: 会.空间,
+      ...(process.platform === 'win32' ? { approvalPolicy: 'never', sandbox: 'workspace-write' } : {}),
       ...(会.provider ? { modelProvider: 会.provider, model: 请求模型(模型) } : {}) })
     const 新 = 回?.result?.thread
     if (!新?.id || 新.id === threadId) throw new Error(回?.error?.message || 'Codex 没有返回独立的分支会话')
@@ -244,7 +284,8 @@ function 发话完(会) {
   if (!会.发话中 && 会.等收工 && !会.收尾 && !有人在做(会)) void 收工(会)
 }
 
-const 线程参数 = (会, { model, effort }) => ({ cwd: 会.空间, approvalPolicy: 'never', sandbox: 'danger-full-access',
+const 线程参数 = (会, { model, effort }) => ({ cwd: 会.空间, approvalPolicy: 'never',
+  sandbox: process.platform === 'win32' ? 'workspace-write' : 'danger-full-access',
   ...(model ? { model: 请求模型(model) } : {}), ...(会.provider ? { modelProvider: 会.provider } : {}),
   ...(effort ? { config: { model_reasoning_effort: effort } } : {}) })
 
@@ -313,7 +354,7 @@ async function 接线程(会, 节, 模型) {
     if (来源 && (来源 === Magpie供应商) !== !!会.provider) { 接(await 切模型来源(会, 旧, 共)); return false }
     let r
     try { r = await 会.请('thread/resume', { ...共, threadId: 旧 }); if (r?.result?.thread?.id) { 接(r.result); return false } }
-    catch (error) { if (节.外部.分支 || 会.provider || 来源 === Magpie供应商) throw error }
+    catch (error) { if (error.code === 'CODEX_WINDOWS_SANDBOX' || 节.外部.分支 || 会.provider || 来源 === Magpie供应商) throw error }
     if (r?.error?.data?.type === 'modelProviderMismatch' || r?.error?.data?.type === 'modelProviderNotConfigured' ||
       会.provider || 来源 === Magpie供应商) throw new Error(r?.error?.message || 'Codex 无法接续已有会话')
     if (节.外部.分支) throw new Error('Codex 分支会话接不上')
@@ -524,12 +565,12 @@ function 挂收件(根, 编号, 类) {
   } catch (error) { 喊(`Codex 节点 ${编号} 的收件没挂上`, error) }
 }
 
-/** 关掉服务：先从表里拿掉（马上再说话就起新的，不用这个正在退的）；整组发 SIGTERM，它开的 node_repl、code-mode-host 跟着退。 */
+/** 关掉服务：先从表里拿掉（马上再说话就起新的），同时结束它开的 node_repl、code-mode-host。 */
 function 关(会) {
   会.已关 = true
   if (会.盯) { clearInterval(会.盯); 会.盯 = null }
   if (会话们.get(键(会.根, 会.编号)) === 会) 会话们.delete(键(会.根, 会.编号))
-  try { process.kill(-会.child.pid, 'SIGTERM') } catch { try { 会.child.kill('SIGTERM') } catch { /* 已经没了 */ } }
+  关进程树(会.child)
 }
 function 退了(会, code) {
   const k = 键(会.根, 会.编号)
@@ -595,14 +636,12 @@ export async function Codex说(根, 编号, 话, { 开场 = '', 谁 = '你', 记
       throw error
     }
     await 记(根, 编号, { 谁, 类: '话', 文, ...(记成 || {}) })
-    // 图上的结构变过（开、改、挪、删节点）：话前面带上新的分工表（11-30，要求账记 39；新开的会话开场里已经有了）。
-    const 带开场 = 新开 && String(开场).trim()
-    if (带开场) 记看到结构(库, 编号)
-    const 结构话 = 带开场 ? '' : 结构变了话(根, 编号)
-    const input = [{ type: 'text', text: 新开 && String(开场).trim() ? `${String(开场).trim()}\n\n${文}` : 结构话 ? `${结构话}\n\n${文}` : 文 }]
+    const 线程 = 会.线程, 实际开场 = 新开 ? String(开场 ?? '').trim() : ''
+    const 关系 = 准备节点关系(根, 编号, { 开场: 实际开场, 会话: 线程 })
+    const input = [{ type: 'text', text: [实际开场, 关系.更新, 文].filter(Boolean).join('\n\n') }]
     if (会.回合 && !会.收尾) {
-      const r = await 会.请('turn/steer', { threadId: 会.线程, expectedTurnId: 会.回合, input })
-      if (!r?.error) return 'steer'
+      const r = await 会.请('turn/steer', { threadId: 线程, expectedTurnId: 会.回合, input })
+      if (!r?.error) { 关系.已送(线程); return 'steer' }
       模型 = await 确认模型(会, 节, 选)
     }
     // 上轮完成事件先写入状态和模型，再开始新一轮。
@@ -618,9 +657,11 @@ export async function Codex说(根, 编号, 话, { 开场 = '', 谁 = '你', 记
     改(根, 编号, e => ({ ...e, executor: 'codex', state: 'running', startedAt: new Date().toISOString(), ...会.实际, reason: undefined }))
     变了()
     let r
-    try { r = await 会.请('turn/start', { threadId: 会.线程, input, ...(模型.model ? { model: 请求模型(模型.model) } : {}), ...(模型.effort ? { effort: 模型.effort } : {}) }) }
+    try { r = await 会.请('turn/start', { threadId: 线程, input, ...Windows写入策略(会.空间),
+      ...(模型.model ? { model: 请求模型(模型.model) } : {}), ...(模型.effort ? { effort: 模型.effort } : {}) }) }
     catch (error) { r = { error: { message: error.message || String(error) } } }
     if (r?.error) { 关(会); 改(根, 编号, e => ({ ...e, state: 'blocked', reason: r.error.message })); 变了(); throw new Error(r.error.message || 'Codex 没开成这一轮') }
+    关系.已送(线程)
     const 这轮 = r?.result?.turn?.id
     if (这轮 && !会.完了.has(这轮) && !会.回合) 会.回合 = 这轮
     return 'start'
@@ -700,7 +741,8 @@ export async function Codex队员说(根, 员, 话) {
       catch (error) { r = { error: { message: error.message || String(error) } } }
       if (r?.error) { 关了吧(); throw new Error(`接不上 ${员.编号} 的 Codex 会话：${r.error.message || '没回'}`) }
     }
-    const r = await 会.请('turn/start', { threadId: 线, input, ...(模型.model ? { model: 请求模型(模型.model) } : {}), ...(模型.effort ? { effort: 模型.effort } : {}) })
+    const r = await 会.请('turn/start', { threadId: 线, input, ...Windows写入策略(会.空间),
+      ...(模型.model ? { model: 请求模型(模型.model) } : {}), ...(模型.effort ? { effort: 模型.effort } : {}) })
     if (r?.error) { 关了吧(); throw new Error(r.error.message || `${员.编号} 没开成这一轮`) }
     子.回合 = r?.result?.turn?.id || '在做'
     记队员(库, { 会话: 线 })

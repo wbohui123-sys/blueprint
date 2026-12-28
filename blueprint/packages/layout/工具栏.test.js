@@ -11,7 +11,7 @@ function load(extra = {}) {
         return { getSnapshot: () => value, subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
             set: next => { value = next; for (const listener of listeners) listener(); } };
     } }), ...extra, react: { createContext: value => ({ value }), ...extra.react } });
-    vm.runInContext(界面语言 + '\n' + readFileSync(new URL('./工具窗口.js', import.meta.url), 'utf8').replace(/^export /gm, '') + '\n' + readFileSync(new URL('./工具栏.js', import.meta.url), 'utf8') + '\nthis.api = { latestChangesAddress, 记忆夹地址, 会话相对路径, 系统打开文件夹, 记忆夹提及, createWorkspaceTools, workspacePanelCells, planReviewIdentity, workspaceTabPages, workspaceTabVisible, revealWorkspaceToolTab, BlueprintToolPanels };', context);
+    vm.runInContext(界面语言 + '\n' + readFileSync(new URL('./工具窗口.js', import.meta.url), 'utf8').replace(/^export /gm, '') + '\n' + readFileSync(new URL('./文件预览.js', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('./工具栏.js', import.meta.url), 'utf8') + '\nthis.api = { latestChangesAddress, 预览文件地址, 会话相对路径, 系统打开文件夹, 记忆夹提及, createWorkspaceTools, workspacePanelCells, planReviewIdentity, workspaceTabPages, workspaceTabVisible, revealWorkspaceToolTab, BlueprintToolPanels };', context);
     return context.api;
 }
 function context(services, overrides = {}) {
@@ -138,7 +138,8 @@ function previewLayout(records, expanded = true, host = 'float') {
         tabs: Object.fromEntries(records.map(tab => [tab.id, tab])),
         nodes: Object.fromEntries(records.map(tab => ['pane-' + tab.id, { id: 'pane-' + tab.id, kind: 'pane', host, tabs: [tab.id], activeTabId: tab.id }])) };
 }
-function renderPreviews(layout, { hidden = [], full = null, windows = {}, geometry = {}, closeTab = () => {} } = {}) {
+function renderPreviews(layout, { hidden = [], full = null, windows = {}, geometry = {}, closeTab = () => {},
+    presentation = { syncPresentation() {}, reportAutoFullscreen() {} } } = {}) {
     const effects = [], floated = [], focused = [], updates = [], shown = [];
     const snapshot = { hidden: { session: hidden }, selection: {}, full: { session: full }, open: {}, windows };
     const state = { subscribe: () => () => {}, getSnapshot: () => snapshot };
@@ -151,12 +152,26 @@ function renderPreviews(layout, { hidden = [], full = null, windows = {}, geomet
     const root = api.BlueprintToolPanels({ sessionId: 'session', useStore: pick => pick({ bySession: { session: { layout } } }),
         actions: { floatTab: (...args) => floated.push(args), focusTab: (...args) => focused.push(args) }, active: true, state,
         update(change) { updates.push(change); Object.assign(snapshot, change); }, show: (...args) => shown.push(args), width: 440,
-        useShortcuts: pick => pick({}), syncPresentation() {}, reportAutoFullscreen() {}, closeTab });
+        useShortcuts: pick => pick({}), ...presentation, closeTab });
     const elements = [];
     const walk = item => { if (Array.isArray(item)) item.forEach(walk); else if (item && typeof item === 'object') { elements.push(item); item.children?.forEach(walk); } };
     walk(root);
     return { effects, floated, focused, updates, shown, elements };
 }
+
+test('工具窗打开和卸载都按宿主协议上报，DSH 0.4 带会话号，旧版由面板报告自动全屏', () => {
+    for (const legacy of [false, true]) {
+        const reports = [], auto = [];
+        const presentation = { syncPresentation: (...args) => reports.push(args) };
+        if (legacy) presentation.reportAutoFullscreen = value => auto.push(value);
+        const { effects } = renderPreviews(previewLayout([reviewTab('review', newReviewWindow)]), { presentation });
+        const cleanups = effects.map(effect => effect());
+        for (const cleanup of cleanups) if (typeof cleanup === 'function') cleanup();
+        assert.deepEqual(JSON.parse(JSON.stringify(reports)), [true, false].map(shown =>
+            [...(legacy ? [] : ['session']), { shown, track: false, fullscreen: false }]));
+        assert.deepEqual(auto, legacy ? [false, false] : []);
+    }
+});
 
 test('同一审批跨页面随机地址只呈现一页，保留聚焦记录；不同审批和会话仍独立', () => {
     const api = load();
@@ -355,19 +370,16 @@ test('窗头叉关闭本窗全部页签及合并预览别名，其他工具页�
     assert.equal(renderPreviews(layout).elements.filter(item => item.props['data-tool-window'] === 'files').length, 0);
 });
 
-test('对话里的链接写的是记忆里的路径（notes/…）：项目根下没有、记忆夹里有，就开记忆夹那一份；根下有、绝对路径、本来就在记忆夹的照原样（11-18）', async () => {
-    const { 记忆夹地址 } = load();
-    const ctx = { get: name => name === 'sessions' ? { list: { getSnapshot: () => ({ byId: { 's-1': { cwd: '/项目/塔防/' } } }) } } : undefined };
+test('文件预览优先项目根，再查记忆夹，绝对路径不重复拼接', async () => {
+    const { 预览文件地址 } = load();
     const 有们 = new Set(['/项目/塔防/.blueprint/memory/notes/D3/开场三十秒.md', '/项目/塔防/README.md']);
-    const 有 = async 路 => 有们.has(路);
-    const 地址 = 路 => 'dsh-resource://file/session/s-1/' + 路.split('/').map(encodeURIComponent).join('/');
-    assert.equal(await 记忆夹地址(ctx, 地址('notes/D3/开场三十秒.md'), 有), 地址('.blueprint/memory/notes/D3/开场三十秒.md'));
-    assert.equal(await 记忆夹地址(ctx, 地址('README.md'), 有), null, '项目根下有就照原样');
-    assert.equal(await 记忆夹地址(ctx, 地址('notes/没有这个.md'), 有), null, '哪儿都没有：照原样开，预览自己说找不到');
-    assert.equal(await 记忆夹地址(ctx, 地址('.blueprint/memory/notes/x.md'), 有), null);
-    assert.equal(await 记忆夹地址(ctx, 'dsh-resource://file/session/s-1//项目/塔防/a.md', 有), null, '绝对路径照原样');
-    assert.equal(await 记忆夹地址(ctx, 地址('notes/D3/开场三十秒.md').replace('s-1', 's-2'), 有), null, '认不出是哪个会话就照原样');
-    assert.equal(await 记忆夹地址(ctx, 'https://example.com/a.md', 有), null);
+    const 地址 = async 路 => decodeURIComponent(await 预览文件地址('s-1', 路, '/项目/塔防/', { 有: async 文件 => 有们.has(文件) }));
+    const 头 = 'dsh-resource://file/session/s-1//项目/塔防/';
+    assert.equal(await 地址('notes/D3/开场三十秒.md'), 头 + '.blueprint/memory/notes/D3/开场三十秒.md');
+    assert.equal(await 地址('README.md'), 头 + 'README.md');
+    assert.equal(await 地址('notes/没有这个.md'), 头 + 'notes/没有这个.md');
+    assert.equal(await 地址('.blueprint/memory/notes/x.md'), 头 + '.blueprint/memory/notes/x.md');
+    assert.equal(await 地址('/项目/塔防/a.md'), 头 + 'a.md');
 });
 
 test('对话里点的链接指向文件夹：先问后台是不是文件夹，是就交给系统打开（.app 启动、普通文件夹进访达）；不是、查不到、开不了照原样进预览（11-21）', async () => {
@@ -376,6 +388,10 @@ test('对话里点的链接指向文件夹：先问后台是不是文件夹，�
     assert.deepEqual({ ...会话相对路径(地址('build/mac/StellarSiege.app')) }, { session: 's-1', path: 'build/mac/StellarSiege.app' });
     assert.deepEqual({ ...会话相对路径(地址('build/mac') + '/') }, { session: 's-1', path: 'build/mac' }, '末尾斜杠去掉');
     assert.deepEqual({ ...会话相对路径(地址('素材/星际 塔防.md') + '?line=3') }, { session: 's-1', path: '素材/星际 塔防.md' });
+    assert.deepEqual({ ...会话相对路径(地址('素材\\在这.md')) }, { session: 's-1', path: '素材/在这.md' });
+    assert.equal(会话相对路径(地址('D:盘符相对.md')), null);
+    assert.equal(会话相对路径(地址('\\\\host\\share\\a.md')), null);
+    assert.equal(会话相对路径(地址('folder\\..\\a.md')), null);
     assert.equal(会话相对路径('dsh-resource://file/session/s-1//Applications/Safari.app'), null, '绝对路径照原样');
     assert.equal(会话相对路径(地址('../别的/x')), null);
     assert.equal(会话相对路径('https://example.com/x.app'), null);
@@ -443,8 +459,39 @@ test('预览栏开文件先过记忆夹那一层：会话文件地址换过再�
     dock.openResource('https://example.com/');
     dock.openResource('dsh-resource://file/session/s-1/notes/D3/a.md');
     await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
-    assert.deepEqual(开过, ['https://example.com/', 'dsh-resource://file/session/s-1/.blueprint/memory/notes/D3/a.md']);
+    assert.deepEqual(开过, ['https://example.com/', 'dsh-resource://file/session/s-1//%E9%A1%B9%E7%9B%AE/%E5%A1%94%E9%98%B2/.blueprint/memory/notes/D3/a.md']);
     for (const 撤 of effects) 撤?.();
     assert.equal(dock.openResource, 原);
 });
 
+test('旧会话缺少本地目录时只按原会话找路径，支持 Windows 反斜杠和共享目录', async () => {
+    const { 预览文件地址 } = load({ URLSearchParams, fetch: async url => {
+        assert.equal(new URL(url, 'http://localhost').searchParams.get('session'), 'old');
+        return { ok: true, json: async () => ({ sessions: [{ id: 'current', cwd: '/wrong' }, { id: 'old', cwd: '\\\\host\\共享 盘' }] }) };
+    } });
+    const result = await 预览文件地址('old', '.\\素材\\模型 #1.png', undefined, { 有: async () => true });
+    assert.equal(decodeURIComponent(result), 'dsh-resource://file/session/old///host/共享 盘/素材/模型 #1.png');
+    await assert.rejects(预览文件地址('old', '..\\别处.md', 'C:\\项目'), /缺少项目或路径/);
+    await assert.rejects(预览文件地址('old', 'D:别处.md', 'C:\\项目'), /缺少项目或路径/);
+    const 缺失 = load({ URLSearchParams, fetch: async () => ({ ok: true, json: async () => ({ sessions: [{ id: 'current', cwd: '/wrong' }] }) }) });
+    await assert.rejects(缺失.预览文件地址('old', '旧记录.md'), /缺少项目或路径/);
+});
+
+test('原生相对链接保留会话、主机、行号与片段，完整地址不被二次编码', async () => {
+    const 本机读取 = [];
+    const { createWorkspaceTools } = load({ URL, location: { href: 'http://localhost/' }, fetch: async url => { 本机读取.push(url); return { ok: false }; } });
+    const calls = [], dock = { openResource: (...args) => calls.push(args) };
+    const services = { sidebarRight: dock, sessions: { list: { getSnapshot: () => ({
+        byId: { 'run:test': { cwd: 'D:\\项目', projectionValues: { workingDirectory: 'D:\\项目\\源码' } } },
+    }) } } };
+    const scope = { get: name => services[name], effect: fn => fn() };
+    createWorkspaceTools(context(services, { inject: (deps, fn) => { if (deps.length === 1 && deps[0] === 'sidebarRight') fn(scope); } }));
+    const options = { params: { line: 12 } };
+    const uri = 'dsh-resource://file/session/run:test/';
+    const path = 'a%23b%20%25.md?host=win-01#L12';
+    await dock.openResource(uri + path, options);
+    const full = uri + 'D:/' + encodeURIComponent('项目') + '/' + encodeURIComponent('源码') + '/' + path;
+    await dock.openResource(full, options);
+    assert.deepEqual(calls, [[full, options], [full, options]]);
+    assert.deepEqual(本机读取, []);
+});
